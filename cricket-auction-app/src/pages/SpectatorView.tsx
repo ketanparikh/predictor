@@ -70,11 +70,11 @@ export const SpectatorView: React.FC = () => {
   const totalSpentAllTeams = teams.reduce((acc, t) => acc + t.totalSpent, 0);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-amber-500 selection:text-slate-950">
+    <div className="min-h-screen text-indigo-950 flex flex-col font-sans selection:bg-fuchsia-200 selection:text-indigo-950">
       {/* Top Live Broadcast Bar & Live Status Ticker */}
-      <div className="bg-gradient-to-r from-amber-600 via-amber-500 to-amber-600 text-slate-950 text-xs font-black px-4 py-1.5 flex items-center justify-between shadow-md overflow-hidden">
+      <div className="auction-chrome bg-gradient-to-r from-blue-600 via-violet-600 to-pink-500 text-white text-xs font-black px-4 py-1.5 flex items-center justify-between shadow-md overflow-hidden">
         <div className="flex items-center gap-2 flex-shrink-0">
-          <span className="w-2 h-2 rounded-full bg-slate-950 animate-ping"></span>
+          <span className="w-2 h-2 rounded-full bg-white animate-ping"></span>
           <span className="tracking-widest uppercase font-mono text-[11px]">OFFICIAL LIVE MATCH CENTRE</span>
         </div>
 
@@ -91,24 +91,24 @@ export const SpectatorView: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-1.5 font-mono text-[11px] flex-shrink-0">
-          <Flame className="w-3.5 h-3.5 fill-slate-950" />
+          <Flame className="w-3.5 h-3.5 fill-white" />
           <span>SEASON 2026</span>
         </div>
       </div>
 
       {/* Main Broadcast Header */}
-      <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-xl border-b border-slate-800/80 px-4 sm:px-6 py-3 flex items-center justify-between shadow-xl">
+      <header className="auction-chrome sticky top-0 z-40 bg-gradient-to-r from-blue-600 via-indigo-600 to-fuchsia-600 px-4 sm:px-6 py-3 flex items-center justify-between shadow-lg shadow-fuchsia-500/20">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-slate-950 font-black shadow-lg shadow-amber-500/20 flex-shrink-0">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-br from-violet-300 to-pink-400 flex items-center justify-center text-white font-black shadow-lg shadow-pink-500/30 flex-shrink-0">
             <Trophy className="w-5 h-5" />
           </div>
           <div className="min-w-0">
             <h1 className="font-black text-white text-base sm:text-lg leading-tight truncate tracking-tight">
               {tournament.name}
             </h1>
-            <div className="text-[11px] text-slate-400 font-mono flex items-center gap-2 mt-0.5">
-              <span className="flex items-center gap-1 text-emerald-400 font-bold">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <div className="text-[11px] text-indigo-100 font-mono flex items-center gap-2 mt-0.5">
+              <span className="flex items-center gap-1 text-emerald-200 font-bold">
+                <span className="w-2 h-2 rounded-full bg-emerald-300 animate-pulse"></span>
                 <span>LIVE FEED</span>
               </span>
               <span>•</span>
@@ -121,20 +121,20 @@ export const SpectatorView: React.FC = () => {
 
         {/* View-Only Badge & Fullscreen Action */}
         <div className="flex items-center gap-2 flex-shrink-0">
-          <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-mono font-bold text-xs shadow-sm">
-            <Zap className="w-3 h-3 text-emerald-400" />
+          <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white font-mono font-bold text-xs shadow-sm">
+            <Zap className="w-3 h-3 text-emerald-200" />
             <span>REAL-TIME SYNC</span>
           </div>
 
-          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800/80 border border-slate-700 text-slate-300 font-mono text-xs">
-            <Eye className="w-3.5 h-3.5 text-cyan-400" />
+          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white font-mono text-xs">
+            <Eye className="w-3.5 h-3.5 text-pink-200" />
             <span className="font-bold">Spectator View</span>
           </div>
 
           <button
             onClick={toggleFullscreen}
             title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
-            className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white transition-all cursor-pointer shadow"
+            className="p-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white transition-all cursor-pointer shadow"
           >
             {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
           </button>
@@ -142,14 +142,14 @@ export const SpectatorView: React.FC = () => {
       </header>
 
       {/* Broadcast Navigation Sub-bar */}
-      <div className="bg-slate-900/60 backdrop-blur-md border-b border-slate-800 px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 overflow-x-auto no-scrollbar">
+      <div className="bg-white/80 backdrop-blur-md border-b border-violet-200 px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 overflow-x-auto no-scrollbar">
         <div className="flex items-center gap-2 flex-shrink-0">
           <button
             onClick={() => setActiveTab('live')}
             className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
               activeTab === 'live'
-                ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 shadow-lg shadow-amber-500/25 scale-105'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
+                ? 'auction-chrome bg-gradient-to-r from-indigo-600 to-fuchsia-500 text-white shadow-lg shadow-fuchsia-500/30 scale-105'
+                : 'text-indigo-600 hover:text-fuchsia-600 hover:bg-violet-50'
             }`}
           >
             <Radio className="w-3.5 h-3.5" />
@@ -163,8 +163,8 @@ export const SpectatorView: React.FC = () => {
             onClick={() => setActiveTab('squads')}
             className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
               activeTab === 'squads'
-                ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 shadow-lg shadow-amber-500/25 scale-105'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
+                ? 'auction-chrome bg-gradient-to-r from-indigo-600 to-fuchsia-500 text-white shadow-lg shadow-fuchsia-500/30 scale-105'
+                : 'text-indigo-600 hover:text-fuchsia-600 hover:bg-violet-50'
             }`}
           >
             <Shield className="w-3.5 h-3.5" />
@@ -175,8 +175,8 @@ export const SpectatorView: React.FC = () => {
             onClick={() => setActiveTab('feed')}
             className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
               activeTab === 'feed'
-                ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 shadow-lg shadow-amber-500/25 scale-105'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
+                ? 'auction-chrome bg-gradient-to-r from-indigo-600 to-fuchsia-500 text-white shadow-lg shadow-fuchsia-500/30 scale-105'
+                : 'text-indigo-600 hover:text-fuchsia-600 hover:bg-violet-50'
             }`}
           >
             <History className="w-3.5 h-3.5" />
@@ -187,8 +187,8 @@ export const SpectatorView: React.FC = () => {
             onClick={() => setActiveTab('leaderboard')}
             className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
               activeTab === 'leaderboard'
-                ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 shadow-lg shadow-amber-500/25 scale-105'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
+                ? 'auction-chrome bg-gradient-to-r from-indigo-600 to-fuchsia-500 text-white shadow-lg shadow-fuchsia-500/30 scale-105'
+                : 'text-indigo-600 hover:text-fuchsia-600 hover:bg-violet-50'
             }`}
           >
             <TrendingUp className="w-3.5 h-3.5" />
@@ -215,11 +215,11 @@ export const SpectatorView: React.FC = () => {
             {/* Left 7 Columns: Active Player Lot Spotlight */}
             <div className="lg:col-span-7 space-y-5">
               {currentPlayer ? (
-                <div className="p-6 sm:p-7 rounded-3xl bg-slate-900 border-2 border-slate-800/80 shadow-[0_10px_40px_rgba(0,0,0,0.5)] space-y-6 relative overflow-hidden">
+                <div className="p-6 sm:p-7 rounded-3xl bg-white border-2 border-violet-200 shadow-2xl space-y-6 relative overflow-hidden">
                   {/* Background Stadium Glow Accent */}
                   <div
                     style={{
-                      background: 'radial-gradient(circle at top right, rgba(59, 130, 246, 0.15), transparent 70%)',
+                      background: 'radial-gradient(circle at top right, rgba(236, 72, 153, 0.18), rgba(79, 70, 229, 0.12) 42%, transparent 70%)',
                     }}
                     className="absolute inset-0 pointer-events-none"
                   />
@@ -346,7 +346,7 @@ export const SpectatorView: React.FC = () => {
                   </div>
                 </div>
               ) : (
-                <div className="p-10 sm:p-14 rounded-3xl bg-slate-900/90 border border-slate-800 text-center space-y-4 shadow-2xl">
+                <div className="p-10 sm:p-14 rounded-3xl bg-white border-2 border-violet-200 text-center space-y-4 shadow-2xl">
                   <div className="w-20 h-20 rounded-3xl bg-slate-800/80 mx-auto flex items-center justify-center text-4xl shadow-inner">
                     🏏
                   </div>
@@ -393,7 +393,7 @@ export const SpectatorView: React.FC = () => {
             {/* Right 5 Columns: Giant Live Bidding Board & History */}
             <div className="lg:col-span-5 space-y-5">
               {/* Giant Live Bid Spotlight Card */}
-              <div className="p-6 sm:p-7 rounded-3xl bg-gradient-to-b from-slate-900 to-slate-950 border-2 border-amber-500/60 shadow-[0_0_40px_rgba(245,158,11,0.2)] text-center space-y-4 relative overflow-hidden">
+              <div className="p-6 sm:p-7 rounded-3xl bg-white border-2 border-fuchsia-300 shadow-[0_0_40px_rgba(236,72,153,0.22)] text-center space-y-4 relative overflow-hidden">
                 <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono">
                   <div className="flex items-center gap-2">
                     <Clock className="w-4 h-4 text-amber-400" />
@@ -412,7 +412,7 @@ export const SpectatorView: React.FC = () => {
                   <div className="text-xs font-mono tracking-widest uppercase text-slate-400 font-bold">
                     CURRENT HIGH BID
                   </div>
-                  <div className="text-5xl sm:text-6xl font-black font-mono text-amber-400 tracking-tight my-2 drop-shadow-[0_4px_15px_rgba(245,158,11,0.4)] animate-bid-pop">
+                  <div className="text-5xl sm:text-6xl font-black font-mono bg-gradient-to-r from-indigo-600 to-fuchsia-500 bg-clip-text text-transparent tracking-tight my-2 animate-bid-pop">
                     {currentBid.toLocaleString()}
                     <span className="text-base font-medium text-slate-400 ml-2">pts</span>
                   </div>
@@ -424,7 +424,7 @@ export const SpectatorView: React.FC = () => {
                     <div
                       style={{
                         borderColor: currentBidder.color || '#eab308',
-                        background: `linear-gradient(135deg, ${currentBidder.color}15, rgba(2, 6, 23, 0.9))`,
+                        background: `linear-gradient(135deg, ${currentBidder.color}22, #ffffff)`,
                       }}
                       className="px-5 py-3 rounded-2xl border-2 shadow-xl flex items-center gap-3 w-full max-w-sm justify-center"
                     >
@@ -726,7 +726,7 @@ export const SpectatorView: React.FC = () => {
       </main>
 
       {/* Broadcast Footer */}
-      <footer className="mt-auto border-t border-slate-800/80 bg-slate-950/80 px-4 py-3 text-center text-xs font-mono text-slate-500">
+      <footer className="mt-auto border-t border-violet-200 bg-white/80 px-4 py-3 text-center text-xs font-mono text-indigo-500">
         <div>Official Tournament Auction Broadcast Feed • Live Sync Active ({teams.length} Teams)</div>
       </footer>
     </div>

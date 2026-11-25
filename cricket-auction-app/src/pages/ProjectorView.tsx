@@ -42,18 +42,18 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({ onClose }) => {
   }, []);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white flex flex-col justify-between p-4 sm:p-8 font-sans select-none">
+    <div className="min-h-screen text-indigo-950 flex flex-col justify-between p-4 sm:p-8 font-sans select-none">
       {/* Top TV Header Bar */}
-      <header className="flex items-center justify-between border-b border-slate-800/80 pb-4 mb-4">
+      <header className="auction-chrome flex items-center justify-between rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-fuchsia-600 px-4 sm:px-6 py-4 mb-4 shadow-lg shadow-fuchsia-500/25">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-yellow-400 flex items-center justify-center text-slate-950 text-2xl font-black shadow-lg shadow-amber-500/30">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-violet-300 to-pink-400 flex items-center justify-center text-white text-2xl font-black shadow-lg shadow-pink-500/30">
             <Trophy className="w-7 h-7" />
           </div>
           <div>
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
               {tournament.name}
             </h1>
-            <div className="text-xs sm:text-sm text-amber-400 font-mono font-semibold">
+            <div className="text-xs sm:text-sm text-pink-100 font-mono font-semibold">
               LIVE PLAYER AUCTION • {tournament.season}
             </div>
           </div>
@@ -61,17 +61,17 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({ onClose }) => {
 
         <div className="flex items-center gap-3">
           {/* Live Timer Pill */}
-          <div className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-slate-900 border border-slate-800 font-mono">
-            <Clock className={`w-5 h-5 ${timerSeconds <= 3 && isTimerRunning ? 'text-rose-400 animate-spin' : 'text-amber-400'}`} />
-            <span className="text-slate-400 text-xs uppercase font-bold">TIMER:</span>
-            <span className={`text-xl font-black ${timerSeconds <= 3 && isTimerRunning ? 'text-rose-400 animate-ping' : 'text-amber-400'}`}>
+          <div className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-white/15 border border-white/20 font-mono">
+            <Clock className={`w-5 h-5 ${timerSeconds <= 3 && isTimerRunning ? 'text-rose-200 animate-spin' : 'text-white'}`} />
+            <span className="text-indigo-100 text-xs uppercase font-bold">TIMER:</span>
+            <span className={`text-xl font-black ${timerSeconds <= 3 && isTimerRunning ? 'text-rose-200 animate-ping' : 'text-white'}`}>
               {timerSeconds}s
             </span>
           </div>
 
           <button
             onClick={toggleFullscreen}
-            className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white transition-colors"
+            className="p-2.5 rounded-xl bg-white/15 border border-white/20 text-white hover:bg-white/25 transition-colors"
             title="Toggle Fullscreen"
           >
             {isFullscreen ? <Minimize className="w-5 h-5" /> : <Maximize className="w-5 h-5" />}
@@ -79,7 +79,7 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({ onClose }) => {
 
           <button
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs transition-colors flex items-center gap-1.5"
+            className="px-4 py-2 rounded-xl bg-white text-indigo-700 hover:bg-violet-50 font-semibold text-xs transition-colors flex items-center gap-1.5"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Admin Console</span>
@@ -90,7 +90,7 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({ onClose }) => {
       {/* Main Projector Screen Grid */}
       <main className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch my-auto">
         {/* Left 7 Cols: Big Player Profile & Current Bid Hero Card */}
-        <div className="lg:col-span-7 flex flex-col justify-between space-y-6 bg-slate-900/90 border-2 border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl relative overflow-hidden">
+        <div className="lg:col-span-7 flex flex-col justify-between space-y-6 bg-white border-2 border-violet-200 rounded-3xl p-6 sm:p-8 shadow-2xl relative overflow-hidden">
           {currentPlayer ? (
             <>
               {/* Player Top Meta */}
@@ -182,13 +182,13 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({ onClose }) => {
 
 
               {/* Giant Live Bid Board in Projector Mode */}
-              <div className="p-6 rounded-2xl bg-slate-950 border-2 border-amber-500/60 text-center space-y-3 shadow-[0_0_40px_rgba(245,158,11,0.2)]">
-                <div className="text-xs sm:text-sm font-mono uppercase tracking-widest text-slate-400 font-bold">
+              <div className="p-6 rounded-2xl bg-white border-2 border-fuchsia-300 text-center space-y-3 shadow-[0_0_40px_rgba(236,72,153,0.22)]">
+                <div className="text-xs sm:text-sm font-mono uppercase tracking-widest text-violet-500 font-bold">
                   CURRENT AUCTION BID
                 </div>
-                <div className="text-5xl sm:text-7xl font-black font-mono text-amber-400 tracking-tight animate-bid-pop">
+                <div className="text-5xl sm:text-7xl font-black font-mono bg-gradient-to-r from-indigo-600 to-fuchsia-500 bg-clip-text text-transparent tracking-tight animate-bid-pop">
                   {currentBid.toLocaleString()}
-                  <span className="text-xl sm:text-2xl font-normal text-slate-400 ml-3">pts</span>
+                  <span className="text-xl sm:text-2xl font-normal text-violet-400 ml-3">pts</span>
                 </div>
 
                 {/* Highest Bidder Banner */}
@@ -214,11 +214,11 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({ onClose }) => {
             </>
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center text-center space-y-4 my-auto p-12">
-              <div className="w-24 h-24 rounded-3xl bg-slate-800 border border-slate-700 flex items-center justify-center text-5xl">
+              <div className="w-24 h-24 rounded-3xl bg-gradient-to-br from-indigo-100 to-pink-100 border border-violet-200 flex items-center justify-center text-5xl shadow-inner">
                 🏏
               </div>
-              <h2 className="text-3xl font-black text-white">Auction Lot in Standby</h2>
-              <p className="text-base text-slate-400 max-w-md font-mono">
+              <h2 className="text-3xl font-black text-indigo-950">Auction Lot in Standby</h2>
+              <p className="text-base text-violet-500 max-w-md font-mono">
                 The auctioneer is preparing the next player lot. Live bids will display here automatically.
               </p>
             </div>
@@ -226,7 +226,7 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({ onClose }) => {
         </div>
 
         {/* Right 5 Cols: Live Franchise Points Leaderboard */}
-        <div className="lg:col-span-5 bg-slate-900/90 border-2 border-slate-800 rounded-3xl p-6 shadow-2xl flex flex-col justify-between">
+        <div className="lg:col-span-5 bg-white border-2 border-violet-200 rounded-3xl p-6 shadow-2xl flex flex-col justify-between">
           <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
             <div className="flex items-center gap-2">
               <Shield className="w-5 h-5 text-amber-400" />
@@ -250,7 +250,7 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({ onClose }) => {
                     }}
                     className={`p-3 rounded-xl border flex items-center justify-between gap-3 font-mono transition-all ${
                       isLeadingThisRound
-                        ? 'border-amber-500 bg-amber-500/20 ring-2 ring-amber-400 shadow-lg'
+                        ? 'border-fuchsia-400 bg-fuchsia-50 ring-2 ring-fuchsia-300 shadow-lg'
                         : 'border-slate-800 bg-slate-950/70'
                     }`}
                   >
@@ -263,7 +263,7 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({ onClose }) => {
                         <div className="font-bold text-white text-sm truncate flex items-center gap-1.5">
                           <span>{team.name}</span>
                           {isLeadingThisRound && (
-                            <span className="px-1.5 py-0.2 rounded bg-amber-500 text-slate-950 text-[10px] font-black">
+                            <span className="px-1.5 py-0.2 rounded bg-gradient-to-r from-indigo-600 to-fuchsia-500 text-white text-[10px] font-black">
                               BIDDER
                             </span>
                           )}
@@ -285,9 +285,9 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({ onClose }) => {
       </main>
 
       {/* Projector Footer Strip */}
-      <footer className="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-500 font-mono">
+      <footer className="mt-4 pt-3 border-t border-violet-200 flex items-center justify-between text-xs text-violet-500 font-mono">
         <div>Tournament Venue Display Engine • Live Multi-Screen Sync Active</div>
-        <div className="text-amber-400">PCL Official Auction System</div>
+        <div className="font-bold bg-gradient-to-r from-indigo-600 to-fuchsia-500 bg-clip-text text-transparent">JCPL Official Auction System</div>
       </footer>
     </div>
   );

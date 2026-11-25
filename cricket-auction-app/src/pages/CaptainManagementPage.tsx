@@ -178,7 +178,7 @@ export const CaptainManagementPage: React.FC = () => {
       )}
 
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-slate-900 to-amber-950/40 border border-amber-500/20 rounded-2xl p-6 shadow-xl relative overflow-hidden">
+      <div className="bg-white border border-violet-100 rounded-2xl p-6 shadow-sm relative overflow-hidden">
         <div className="absolute -top-12 -right-12 w-48 h-48 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 relative z-10">
           <div>

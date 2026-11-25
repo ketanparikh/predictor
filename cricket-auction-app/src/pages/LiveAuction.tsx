@@ -42,39 +42,39 @@ const getGradeVisuals = (grade: string) => {
   switch (grade) {
     case 'A+':
       return {
-        badgeBg: 'bg-gradient-to-r from-amber-500/25 via-fuchsia-500/25 to-purple-500/25 text-amber-200 border-amber-400 shadow-[0_0_18px_rgba(251,191,36,0.35)]',
-        cardBorder: 'border-purple-500/50 shadow-[0_0_35px_rgba(168,85,247,0.2)]',
-        avatarBorder: 'border-amber-400 ring-2 ring-amber-400/40',
-        glowBg: 'bg-purple-500/10',
-        dotColor: 'bg-amber-400',
+        badgeBg: 'bg-gradient-to-r from-violet-100 via-fuchsia-50 to-amber-50 text-violet-800 border-violet-300',
+        cardBorder: 'border-violet-200 shadow-sm shadow-violet-200/60',
+        avatarBorder: 'border-violet-400 ring-2 ring-violet-200',
+        glowBg: 'bg-violet-50',
+        dotColor: 'bg-violet-500',
         label: 'Grade A+ (Marquee / Captain)',
       };
     case 'A':
       return {
-        badgeBg: 'bg-gradient-to-r from-amber-500/25 to-yellow-500/25 text-amber-300 border-amber-400 shadow-[0_0_15px_rgba(245,158,11,0.35)]',
-        cardBorder: 'border-amber-500/50 shadow-[0_0_35px_rgba(245,158,11,0.2)]',
-        avatarBorder: 'border-amber-400 ring-2 ring-amber-400/50',
-        glowBg: 'bg-amber-500/10',
-        dotColor: 'bg-amber-400',
+        badgeBg: 'bg-gradient-to-r from-amber-50 to-yellow-50 text-amber-800 border-amber-300',
+        cardBorder: 'border-amber-200 shadow-sm shadow-amber-200/60',
+        avatarBorder: 'border-amber-400 ring-2 ring-amber-200',
+        glowBg: 'bg-amber-50',
+        dotColor: 'bg-amber-500',
         label: 'Grade A (Elite)',
       };
     case 'B':
       return {
-        badgeBg: 'bg-gradient-to-r from-sky-500/25 to-blue-600/25 text-sky-300 border-sky-400 shadow-[0_0_15px_rgba(14,165,233,0.35)]',
-        cardBorder: 'border-sky-500/50 shadow-[0_0_35px_rgba(14,165,233,0.2)]',
-        avatarBorder: 'border-sky-400 ring-2 ring-sky-400/50',
-        glowBg: 'bg-sky-500/10',
-        dotColor: 'bg-sky-400',
+        badgeBg: 'bg-gradient-to-r from-sky-50 to-indigo-50 text-sky-800 border-sky-300',
+        cardBorder: 'border-sky-200 shadow-sm shadow-sky-200/60',
+        avatarBorder: 'border-sky-400 ring-2 ring-sky-200',
+        glowBg: 'bg-sky-50',
+        dotColor: 'bg-sky-500',
         label: 'Grade B (Core)',
       };
     case 'C':
     default:
       return {
-        badgeBg: 'bg-gradient-to-r from-emerald-500/25 to-teal-600/25 text-emerald-300 border-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.35)]',
-        cardBorder: 'border-emerald-500/50 shadow-[0_0_35px_rgba(16,185,129,0.2)]',
-        avatarBorder: 'border-emerald-400 ring-2 ring-emerald-400/50',
-        glowBg: 'bg-emerald-500/10',
-        dotColor: 'bg-emerald-400',
+        badgeBg: 'bg-gradient-to-r from-emerald-50 to-teal-50 text-emerald-800 border-emerald-300',
+        cardBorder: 'border-emerald-200 shadow-sm shadow-emerald-200/60',
+        avatarBorder: 'border-emerald-400 ring-2 ring-emerald-200',
+        glowBg: 'bg-emerald-50',
+        dotColor: 'bg-emerald-500',
         label: 'Grade C (Emerging)',
       };
   }
@@ -300,21 +300,21 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
   return (
     <div className="space-y-4">
       {/* Top Banner & Quick Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900 to-orange-950/40 border border-orange-500/20 shadow-xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-white border border-violet-100 shadow-sm">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-orange-500/10 border border-orange-500/30 flex items-center justify-center text-orange-400">
+          <div className="w-10 h-10 rounded-xl bg-violet-50 border border-violet-200 flex items-center justify-center text-indigo-600">
             <Gavel className="w-5 h-5" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-base font-extrabold text-white tracking-wide">JCPL 4 Live Auction Studio</h2>
+              <h2 className="text-base font-extrabold text-indigo-950 tracking-wide">JCPL 4 Live Auction Studio</h2>
               {isMockAuction && (
-                <span className="px-2 py-0.5 rounded-full bg-purple-500/20 border border-purple-500/50 text-purple-300 text-[10px] font-bold tracking-wider uppercase animate-pulse">
+                <span className="px-2 py-0.5 rounded-full bg-violet-100 border border-violet-200 text-violet-700 text-[10px] font-bold tracking-wider uppercase">
                   🧪 Mock Mode
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-500">
               {upcomingPlayers.length} candidates in pool • {teams.length} Registered Franchises
             </p>
           </div>
@@ -375,7 +375,7 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
 
           <button
             onClick={onOpenProjector}
-            className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-slate-950 text-xs font-black transition-all shadow flex items-center gap-1.5"
+            className="auction-chrome px-3.5 py-1.5 rounded-xl bg-[#3730A3] hover:bg-indigo-800 text-white text-xs font-black transition-all shadow-sm flex items-center gap-1.5"
           >
             <Tv className="w-3.5 h-3.5" />
             <span>Projector View</span>
@@ -477,8 +477,8 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
         {/* LEFT / CENTER: Central Live Auction Stage & Direct Sell Panel (7 cols) */}
         <div className="lg:col-span-7 space-y-4">
           {/* Main Central Stage Card */}
-          <div className={`p-6 rounded-3xl bg-slate-900 border-2 transition-all duration-300 ${currentPlayer ? gradeVisuals.cardBorder : 'border-orange-500/40 shadow-[0_0_35px_rgba(249,115,22,0.15)]'} relative overflow-hidden`}>
-            <div className={`absolute -top-16 -right-16 w-56 h-56 ${currentPlayer ? gradeVisuals.glowBg : 'bg-orange-500/10'} rounded-full blur-3xl pointer-events-none transition-colors duration-500`} />
+          <div className={`p-6 rounded-3xl bg-white border-2 transition-all duration-300 ${currentPlayer ? gradeVisuals.cardBorder : 'border-violet-200 shadow-sm'} relative overflow-hidden`}>
+            <div className={`absolute -top-16 -right-16 w-56 h-56 ${currentPlayer ? gradeVisuals.glowBg : 'bg-violet-100'} rounded-full blur-3xl pointer-events-none transition-colors duration-500`} />
 
             {currentPlayer ? (
               <div className="space-y-6">
@@ -852,19 +852,19 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
               </div>
             ) : (
               <div className="py-16 text-center space-y-4">
-                <div className="w-16 h-16 rounded-2xl bg-orange-500/10 border border-orange-500/30 mx-auto flex items-center justify-center text-orange-400">
+                <div className="w-16 h-16 rounded-2xl bg-violet-50 border border-violet-200 mx-auto flex items-center justify-center text-indigo-500">
                   <Gavel className="w-8 h-8" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-bold text-white">No Player on Auction Block</h3>
-                  <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
+                  <h3 className="text-lg font-bold text-indigo-950">No Player on Auction Block</h3>
+                  <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
                     Search any player above or click Start Next Lot to present the next candidate in the queue.
                   </p>
                 </div>
                 {upcomingPlayers.length > 0 && (
                   <button
                     onClick={() => startAuctionForPlayer(upcomingPlayers[0].id)}
-                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-slate-950 font-black text-xs transition-all shadow-lg shadow-orange-500/20"
+                    className="auction-chrome px-5 py-2.5 rounded-xl bg-[#3730A3] hover:bg-indigo-800 text-white font-black text-xs transition-all shadow-md shadow-indigo-900/20"
                   >
                     Start Lot #{upcomingPlayers[0].lotNumber || upcomingPlayers[0].auctionOrder || 1}: {upcomingPlayers[0].name}
                   </button>
@@ -1032,7 +1032,7 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
                     grade: 'A+' as PlayerGrade,
                     label: 'Grade A+',
                     desc: 'Marquee / Top Tier',
-                    color: 'from-amber-500/20 via-fuchsia-500/20 to-purple-500/20 border-purple-400/60 text-amber-200',
+                    color: 'from-violet-50 via-fuchsia-50 to-amber-50 border-violet-200 text-violet-800',
                     dot: 'bg-amber-400',
                     basePrice: rules.gradeBasePrices?.gradeAPlus || 7000,
                   },
@@ -1040,7 +1040,7 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
                     grade: 'A' as PlayerGrade,
                     label: 'Grade A',
                     desc: 'Elite (Max 2/Team)',
-                    color: 'from-amber-500/20 to-yellow-500/20 border-amber-400/60 text-amber-300',
+                    color: 'from-amber-50 to-yellow-50 border-amber-200 text-amber-800',
                     dot: 'bg-amber-400',
                     basePrice: rules.gradeBasePrices?.gradeA || 5000,
                   },
@@ -1048,7 +1048,7 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
                     grade: 'B' as PlayerGrade,
                     label: 'Grade B',
                     desc: 'Core (Max 3/Team)',
-                    color: 'from-sky-500/20 to-blue-600/20 border-sky-400/60 text-sky-300',
+                    color: 'from-sky-50 to-indigo-50 border-sky-200 text-sky-800',
                     dot: 'bg-sky-400',
                     basePrice: rules.gradeBasePrices?.gradeB || 3000,
                   },
@@ -1056,7 +1056,7 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
                     grade: 'C' as PlayerGrade,
                     label: 'Grade C',
                     desc: 'Emerging (Max 2/Team)',
-                    color: 'from-emerald-500/20 to-teal-600/20 border-emerald-400/60 text-emerald-300',
+                    color: 'from-emerald-50 to-teal-50 border-emerald-200 text-emerald-800',
                     dot: 'bg-emerald-400',
                     basePrice: rules.gradeBasePrices?.gradeC || 1000,
                   },

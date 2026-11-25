@@ -70,25 +70,25 @@ export const Dashboard: React.FC<DashboardProps> = ({
     <div className="space-y-6">
       {/* Toast Feedback */}
       {feedbackMsg && (
-        <div className="fixed top-20 right-6 z-50 p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-semibold flex items-center gap-2 shadow-2xl backdrop-blur-md animate-fade-in">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+        <div className="fixed top-20 right-6 z-50 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold flex items-center gap-2 shadow-lg animate-fade-in">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
           <span>{feedbackMsg}</span>
         </div>
       )}
 
       {/* Hero Tournament Banner */}
-      <div className="relative rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900 to-amber-950/40 border border-slate-800 p-6 sm:p-8 overflow-hidden shadow-2xl">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
+      <div className="relative rounded-2xl bg-white border border-violet-100 p-6 sm:p-8 overflow-hidden shadow-sm">
+        <div className="absolute top-0 right-0 w-96 h-96 bg-violet-200/40 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold tracking-wide">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-50 border border-violet-200 text-indigo-700 text-xs font-bold tracking-wide">
               <Trophy className="w-3.5 h-3.5" />
               <span>OFFICIAL TOURNAMENT AUCTION HUB</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-white tracking-tight">
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-indigo-950 tracking-tight">
               {tournament.name}
             </h1>
-            <p className="text-sm text-slate-400 max-w-2xl">
+            <p className="text-sm text-slate-500 max-w-2xl">
               Manage live bidding across {teams.length} franchise teams and {totalPlayers} registered tournament players, monitor real-time point budgets ({totalStartingBudget.toLocaleString()} Total Purse), validate squad compliance, and analyze player statistics.
             </p>
           </div>
@@ -96,7 +96,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <div className="flex flex-wrap items-center gap-3 flex-shrink-0">
             <button
               onClick={() => setIsAddTeamModalOpen(true)}
-              className="px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-400 hover:text-amber-300 font-bold text-sm transition-colors flex items-center gap-2 shadow cursor-pointer"
+              className="px-4 py-3 rounded-xl bg-violet-50 hover:bg-violet-100 border border-violet-200 text-indigo-700 font-bold text-sm transition-colors flex items-center gap-2 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>+ Add Team</span>
@@ -112,7 +112,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     onNavigate('live_auction');
                   }
                 }}
-                className="px-5 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-extrabold text-sm shadow-lg shadow-amber-500/25 transition-all flex items-center gap-2 transform active:scale-95 cursor-pointer"
+                className="auction-chrome px-5 py-3 rounded-xl bg-[#3730A3] hover:bg-indigo-800 text-white font-extrabold text-sm shadow-md shadow-indigo-900/20 transition-all flex items-center gap-2 transform active:scale-95 cursor-pointer"
               >
                 <Gavel className="w-4 h-4" />
                 <span>{currentPlayer ? 'Go To Live Auction Block' : 'Start Next Player Auction'}</span>
@@ -121,18 +121,18 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
             <button
               onClick={onOpenProjector}
-              className="px-4 py-3 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-sm transition-colors flex items-center gap-2 cursor-pointer"
+              className="px-4 py-3 rounded-xl bg-white hover:bg-violet-50 border border-violet-200 text-indigo-800 font-semibold text-sm transition-colors flex items-center gap-2 cursor-pointer"
             >
-              <Tv className="w-4 h-4 text-cyan-400" />
+              <Tv className="w-4 h-4 text-indigo-500" />
               <span>Launch Big Screen</span>
             </button>
 
             {onOpenQRCode && (
               <button
                 onClick={onOpenQRCode}
-                className="px-4 py-3 rounded-xl bg-cyan-950/40 hover:bg-cyan-900/50 border border-cyan-500/40 text-cyan-300 font-semibold text-sm transition-colors flex items-center gap-2 cursor-pointer shadow-sm shadow-cyan-500/10"
+                className="px-4 py-3 rounded-xl bg-white hover:bg-violet-50 border border-violet-200 text-indigo-800 font-semibold text-sm transition-colors flex items-center gap-2 cursor-pointer"
               >
-                <QrCode className="w-4 h-4 text-cyan-400" />
+                <QrCode className="w-4 h-4 text-violet-500" />
                 <span>Spectator QR & Link</span>
               </button>
             )}

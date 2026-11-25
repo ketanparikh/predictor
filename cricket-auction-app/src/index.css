@@ -28,6 +28,12 @@
     overflow-x: hidden;
   }
 
+  html[data-theme="dark"] body {
+    background: #0b0f19;
+    background-image: none;
+    color: #f3f4f6;
+  }
+
   #root {
     min-height: 100vh;
     width: 100%;

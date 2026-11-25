@@ -1,7 +1,9 @@
 import React from 'react';
 import { useAuction } from '../context/AuctionContext';
 import { ActiveNavTab } from '../types/auction';
-import { Tv, QrCode, Volume2, VolumeX, Menu, Award, Trophy, Radio } from 'lucide-react';
+import { Tv, QrCode, Menu, Award, Trophy, Radio } from 'lucide-react';
+import { ThemeToggle } from './ThemeToggle';
+import { useTheme } from '../context/ThemeContext';
 
 interface NavbarProps {
   currentTab: ActiveNavTab;
@@ -18,10 +20,14 @@ export const Navbar: React.FC<NavbarProps> = ({
   onToggleMobileMenu,
 }) => {
 
-  const { tournament, currentPlayer, rules, updateRules, players, teams } = useAuction();
+  const { tournament, currentPlayer, players, teams } = useAuction();
+  const { isDark } = useTheme();
 
   return (
-    <header className="auction-chrome sticky top-0 z-40 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-fuchsia-600 px-4 lg:px-6 py-3 flex items-center justify-between shadow-lg shadow-fuchsia-500/20">
+    <header className={isDark
+      ? 'sticky top-0 z-40 w-full bg-slate-950/80 backdrop-blur-xl border-b border-slate-800/80 px-4 lg:px-6 py-3 flex items-center justify-between'
+      : 'auction-chrome sticky top-0 z-40 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-fuchsia-600 px-4 lg:px-6 py-3 flex items-center justify-between shadow-lg shadow-fuchsia-500/20'
+    }>
       {/* Left: Branding & Mobile Menu */}
       <div className="flex items-center gap-3">
         <button
@@ -44,7 +50,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 {tournament.season}
               </span>
             </div>
-            <div className="text-[11px] text-indigo-100 truncate max-w-[250px] hidden md:block">
+            <div className={`text-[11px] truncate max-w-[250px] hidden md:block ${isDark ? 'text-slate-400' : 'text-indigo-100'}`}>
               {tournament.organizer} • {teams.length} Teams Auction Studio
             </div>
           </div>
@@ -94,11 +100,16 @@ export const Navbar: React.FC<NavbarProps> = ({
           <span className="hidden sm:inline">Spectator QR</span>
         </button>
 
+        <ThemeToggle compact />
+
         {/* Projector Mode Launch */}
         <button
           onClick={onOpenProjector}
           title="Launch Projector / TV Big Screen Mode"
-          className="px-3 py-2 rounded-lg bg-white text-indigo-700 hover:bg-violet-50 font-bold text-xs transition-all shadow-sm flex items-center gap-1.5"
+          className={isDark
+            ? 'px-3 py-2 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-xs transition-all shadow-md shadow-amber-500/20 flex items-center gap-1.5'
+            : 'px-3 py-2 rounded-lg bg-white text-indigo-700 hover:bg-violet-50 font-bold text-xs transition-all shadow-sm flex items-center gap-1.5'
+          }
         >
           <Tv className="w-4 h-4" />
           <span className="hidden xs:inline">Projector View</span>

@@ -17,11 +17,20 @@ const ROOT = path.resolve(__dirname, '..');
 const XLSX = require(path.join(ROOT, 'cricket-auction-app/node_modules/xlsx'));
 
 const FILE_S3 = path.join(ROOT, 'assets/JCPL 3 Registration Form (Responses) (4).xlsx');
-const FILE_S4_CANDIDATES = [
-  path.join(ROOT, 'assets/JCPL 4 Registeration.xlsx'),
-  path.join(ROOT, 'assets/JCPL 4 Registeration (Responses).xlsx'),
-];
-const FILE_S4 = FILE_S4_CANDIDATES.find((file) => fs.existsSync(file));
+function latestJcpl4Excel() {
+  const dir = path.join(ROOT, 'assets');
+  if (!fs.existsSync(dir)) return null;
+  const files = fs.readdirSync(dir)
+    .filter((name) => /^jcpl\s*4\s*regist/i.test(name) && /\.xlsx$/i.test(name))
+    .map((name) => {
+      const filePath = path.join(dir, name);
+      return { filePath, mtime: fs.statSync(filePath).mtimeMs };
+    })
+    .sort((a, b) => b.mtime - a.mtime);
+  return files[0]?.filePath || null;
+}
+
+const FILE_S4 = latestJcpl4Excel();
 
 function normalizeName(name) {
   return String(name || '')

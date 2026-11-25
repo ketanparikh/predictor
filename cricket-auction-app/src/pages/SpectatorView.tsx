@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useAuction } from '../context/AuctionContext';
+import { useTheme } from '../context/ThemeContext';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { RoleBadge } from '../components/RoleBadge';
+import { PlayerPhoto } from '../components/PlayerPhoto';
 import {
   Trophy,
-  Clock,
   Shield,
   Users,
   History,
@@ -32,8 +34,8 @@ export const SpectatorView: React.FC = () => {
     players,
     transactions,
     bidHistory,
-    timerSeconds,
   } = useAuction();
+  const { isDark } = useTheme();
 
   const [activeTab, setActiveTab] = useState<'live' | 'squads' | 'feed' | 'leaderboard'>('live');
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -69,12 +71,26 @@ export const SpectatorView: React.FC = () => {
   const totalPurseAllTeams = teams.reduce((acc, t) => acc + t.startingBudget, 0);
   const totalSpentAllTeams = teams.reduce((acc, t) => acc + t.totalSpent, 0);
 
+  const tabBtn = (active: boolean) =>
+    `px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
+      active
+        ? isDark
+          ? 'bg-gradient-to-r from-amber-500/15 to-yellow-500/10 text-amber-300 border border-amber-500/40 shadow-sm scale-105'
+          : 'auction-chrome bg-gradient-to-r from-indigo-600 to-fuchsia-500 text-white shadow-lg shadow-fuchsia-500/30 scale-105'
+        : isDark
+          ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/70'
+          : 'text-indigo-600 hover:text-fuchsia-600 hover:bg-violet-50'
+    }`;
+
   return (
-    <div className="min-h-screen text-indigo-950 flex flex-col font-sans selection:bg-fuchsia-200 selection:text-indigo-950">
+    <div className={`min-h-screen flex flex-col font-sans ${isDark ? 'text-slate-100 selection:bg-amber-500/30' : 'text-indigo-950 selection:bg-fuchsia-200 selection:text-indigo-950'}`}>
       {/* Top Live Broadcast Bar & Live Status Ticker */}
-      <div className="auction-chrome bg-gradient-to-r from-blue-600 via-violet-600 to-pink-500 text-white text-xs font-black px-4 py-1.5 flex items-center justify-between shadow-md overflow-hidden">
+      <div className={isDark
+        ? 'bg-amber-500 text-slate-950 text-xs font-black px-4 py-1.5 flex items-center justify-between shadow-md overflow-hidden'
+        : 'auction-chrome bg-gradient-to-r from-blue-600 via-violet-600 to-pink-500 text-white text-xs font-black px-4 py-1.5 flex items-center justify-between shadow-md overflow-hidden'
+      }>
         <div className="flex items-center gap-2 flex-shrink-0">
-          <span className="w-2 h-2 rounded-full bg-white animate-ping"></span>
+          <span className={`w-2 h-2 rounded-full animate-ping ${isDark ? 'bg-slate-950' : 'bg-white'}`}></span>
           <span className="tracking-widest uppercase font-mono text-[11px]">OFFICIAL LIVE MATCH CENTRE</span>
         </div>
 
@@ -91,13 +107,16 @@ export const SpectatorView: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-1.5 font-mono text-[11px] flex-shrink-0">
-          <Flame className="w-3.5 h-3.5 fill-white" />
+          <Flame className={`w-3.5 h-3.5 ${isDark ? 'fill-slate-950' : 'fill-white'}`} />
           <span>SEASON 2026</span>
         </div>
       </div>
 
       {/* Main Broadcast Header */}
-      <header className="auction-chrome sticky top-0 z-40 bg-gradient-to-r from-blue-600 via-indigo-600 to-fuchsia-600 px-4 sm:px-6 py-3 flex items-center justify-between shadow-lg shadow-fuchsia-500/20">
+      <header className={isDark
+        ? 'sticky top-0 z-40 bg-slate-950/90 backdrop-blur-xl border-b border-slate-800 px-4 sm:px-6 py-3 flex items-center justify-between'
+        : 'auction-chrome sticky top-0 z-40 bg-gradient-to-r from-blue-600 via-indigo-600 to-fuchsia-600 px-4 sm:px-6 py-3 flex items-center justify-between shadow-lg shadow-fuchsia-500/20'
+      }>
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-br from-violet-300 to-pink-400 flex items-center justify-center text-white font-black shadow-lg shadow-pink-500/30 flex-shrink-0">
             <Trophy className="w-5 h-5" />
@@ -106,7 +125,7 @@ export const SpectatorView: React.FC = () => {
             <h1 className="font-black text-white text-base sm:text-lg leading-tight truncate tracking-tight">
               {tournament.name}
             </h1>
-            <div className="text-[11px] text-indigo-100 font-mono flex items-center gap-2 mt-0.5">
+            <div className={`text-[11px] font-mono flex items-center gap-2 mt-0.5 ${isDark ? 'text-slate-400' : 'text-indigo-100'}`}>
               <span className="flex items-center gap-1 text-emerald-200 font-bold">
                 <span className="w-2 h-2 rounded-full bg-emerald-300 animate-pulse"></span>
                 <span>LIVE FEED</span>
@@ -131,6 +150,8 @@ export const SpectatorView: React.FC = () => {
             <span className="font-bold">Spectator View</span>
           </div>
 
+          <ThemeToggle compact />
+
           <button
             onClick={toggleFullscreen}
             title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
@@ -142,15 +163,13 @@ export const SpectatorView: React.FC = () => {
       </header>
 
       {/* Broadcast Navigation Sub-bar */}
-      <div className="bg-white/80 backdrop-blur-md border-b border-violet-200 px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 overflow-x-auto no-scrollbar">
+      <div className={`backdrop-blur-md px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 overflow-x-auto no-scrollbar ${
+        isDark ? 'bg-slate-950/80 border-b border-slate-800' : 'bg-white/80 border-b border-violet-200'
+      }`}>
         <div className="flex items-center gap-2 flex-shrink-0">
           <button
             onClick={() => setActiveTab('live')}
-            className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
-              activeTab === 'live'
-                ? 'auction-chrome bg-gradient-to-r from-indigo-600 to-fuchsia-500 text-white shadow-lg shadow-fuchsia-500/30 scale-105'
-                : 'text-indigo-600 hover:text-fuchsia-600 hover:bg-violet-50'
-            }`}
+            className={tabBtn(activeTab === 'live')}
           >
             <Radio className="w-3.5 h-3.5" />
             <span>Live Bidding Lot</span>
@@ -161,11 +180,7 @@ export const SpectatorView: React.FC = () => {
 
           <button
             onClick={() => setActiveTab('squads')}
-            className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
-              activeTab === 'squads'
-                ? 'auction-chrome bg-gradient-to-r from-indigo-600 to-fuchsia-500 text-white shadow-lg shadow-fuchsia-500/30 scale-105'
-                : 'text-indigo-600 hover:text-fuchsia-600 hover:bg-violet-50'
-            }`}
+            className={tabBtn(activeTab === 'squads')}
           >
             <Shield className="w-3.5 h-3.5" />
             <span>{teams.length} Team Rosters</span>
@@ -173,11 +188,7 @@ export const SpectatorView: React.FC = () => {
 
           <button
             onClick={() => setActiveTab('feed')}
-            className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
-              activeTab === 'feed'
-                ? 'auction-chrome bg-gradient-to-r from-indigo-600 to-fuchsia-500 text-white shadow-lg shadow-fuchsia-500/30 scale-105'
-                : 'text-indigo-600 hover:text-fuchsia-600 hover:bg-violet-50'
-            }`}
+            className={tabBtn(activeTab === 'feed')}
           >
             <History className="w-3.5 h-3.5" />
             <span>Sold Feed ({soldPlayers.length})</span>
@@ -185,11 +196,7 @@ export const SpectatorView: React.FC = () => {
 
           <button
             onClick={() => setActiveTab('leaderboard')}
-            className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
-              activeTab === 'leaderboard'
-                ? 'auction-chrome bg-gradient-to-r from-indigo-600 to-fuchsia-500 text-white shadow-lg shadow-fuchsia-500/30 scale-105'
-                : 'text-indigo-600 hover:text-fuchsia-600 hover:bg-violet-50'
-            }`}
+            className={tabBtn(activeTab === 'leaderboard')}
           >
             <TrendingUp className="w-3.5 h-3.5" />
             <span>Purse Standings</span>
@@ -215,7 +222,7 @@ export const SpectatorView: React.FC = () => {
             {/* Left 7 Columns: Active Player Lot Spotlight */}
             <div className="lg:col-span-7 space-y-5">
               {currentPlayer ? (
-                <div className="p-6 sm:p-7 rounded-3xl bg-white border-2 border-violet-200 shadow-2xl space-y-6 relative overflow-hidden">
+                <div className="p-6 sm:p-7 rounded-3xl bg-slate-900 border-2 border-slate-800 shadow-2xl space-y-6 relative overflow-hidden">
                   {/* Background Stadium Glow Accent */}
                   <div
                     style={{
@@ -255,17 +262,11 @@ export const SpectatorView: React.FC = () => {
 
                   {/* Player Bio Hero */}
                   <div className="flex items-start gap-4 sm:gap-6 relative z-10">
-                    <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-slate-800 border-2 border-slate-700 flex items-center justify-center text-3xl sm:text-4xl font-black text-slate-300 shadow-2xl overflow-hidden flex-shrink-0">
-                      {currentPlayer.photo ? (
-                        <img
-                          src={currentPlayer.photo}
-                          alt={currentPlayer.name}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <span>{currentPlayer.name.slice(0, 2).toUpperCase()}</span>
-                      )}
-                    </div>
+                    <PlayerPhoto
+                      src={currentPlayer.photo}
+                      name={currentPlayer.name}
+                      className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-slate-800 border-2 border-slate-700 text-3xl sm:text-4xl text-slate-300 shadow-2xl flex-shrink-0"
+                    />
 
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="text-[11px] font-mono font-bold text-amber-400 uppercase tracking-widest">
@@ -275,29 +276,13 @@ export const SpectatorView: React.FC = () => {
                         {currentPlayer.name}
                       </h2>
 
-                      <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-xs">
-                        <span className={`px-2.5 py-0.5 rounded-lg text-xs font-bold ${
-                          (currentPlayer.ageCategory || '').includes('Below') || currentPlayer.age <= 15
-                            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                            : 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40'
-                        }`}>
-                          {currentPlayer.ageCategory || (currentPlayer.age <= 15 ? '15 and Below' : 'Above 15')}
-                        </span>
-
-                        {currentPlayer.gender && (
-                          <span className={`px-2.5 py-0.5 rounded-lg text-xs font-bold ${
-                            currentPlayer.gender.toLowerCase().startsWith('f')
-                              ? 'bg-pink-500/20 text-pink-300 border border-pink-500/40'
-                              : 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
-                          }`}>
-                            {currentPlayer.gender.toLowerCase().startsWith('f') ? '♀ Female' : '♂ Male'}
+                      {currentPlayer.experience > 0 && (
+                        <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-xs">
+                          <span className="text-slate-400">
+                            Exp: <strong className="text-white">{currentPlayer.experience} yrs</strong>
                           </span>
-                        )}
-
-                        <span className="text-slate-400">
-                          Exp: <strong className="text-white">{currentPlayer.experience} yrs</strong>
-                        </span>
-                      </div>
+                        </div>
+                      )}
 
                       {(currentPlayer.description || currentPlayer.previousPerformance || currentPlayer.notes) && (
                         <div className="mt-2.5 p-3 rounded-2xl bg-slate-950/80 border border-slate-800 text-xs text-slate-300 italic font-sans leading-relaxed">
@@ -346,7 +331,7 @@ export const SpectatorView: React.FC = () => {
                   </div>
                 </div>
               ) : (
-                <div className="p-10 sm:p-14 rounded-3xl bg-white border-2 border-violet-200 text-center space-y-4 shadow-2xl">
+                <div className="p-10 sm:p-14 rounded-3xl bg-slate-900 border-2 border-slate-800 text-center space-y-4 shadow-2xl">
                   <div className="w-20 h-20 rounded-3xl bg-slate-800/80 mx-auto flex items-center justify-center text-4xl shadow-inner">
                     🏏
                   </div>
@@ -393,15 +378,8 @@ export const SpectatorView: React.FC = () => {
             {/* Right 5 Columns: Giant Live Bidding Board & History */}
             <div className="lg:col-span-5 space-y-5">
               {/* Giant Live Bid Spotlight Card */}
-              <div className="p-6 sm:p-7 rounded-3xl bg-white border-2 border-fuchsia-300 shadow-[0_0_40px_rgba(236,72,153,0.22)] text-center space-y-4 relative overflow-hidden">
-                <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono">
-                  <div className="flex items-center gap-2">
-                    <Clock className="w-4 h-4 text-amber-400" />
-                    <span className="text-slate-400">ROUND TIMER:</span>
-                    <span className={`font-black text-sm ${timerSeconds <= 3 ? 'text-rose-400 animate-pulse' : 'text-amber-400'}`}>
-                      {timerSeconds}s
-                    </span>
-                  </div>
+              <div className="p-6 sm:p-7 rounded-3xl bg-slate-900 border-2 border-fuchsia-500/40 shadow-[0_0_40px_rgba(236,72,153,0.22)] text-center space-y-4 relative overflow-hidden">
+                <div className="flex items-center justify-end px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono">
                   <div className="flex items-center gap-1 text-emerald-400 font-bold">
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
                     <span>LIVE</span>
@@ -726,7 +704,11 @@ export const SpectatorView: React.FC = () => {
       </main>
 
       {/* Broadcast Footer */}
-      <footer className="mt-auto border-t border-violet-200 bg-white/80 px-4 py-3 text-center text-xs font-mono text-indigo-500">
+      <footer className={`mt-auto px-4 py-3 text-center text-xs font-mono ${
+        isDark
+          ? 'border-t border-slate-800 bg-slate-950/80 text-slate-400'
+          : 'border-t border-violet-200 bg-white/80 text-indigo-500'
+      }`}>
         <div>Official Tournament Auction Broadcast Feed • Live Sync Active ({teams.length} Teams)</div>
       </footer>
     </div>

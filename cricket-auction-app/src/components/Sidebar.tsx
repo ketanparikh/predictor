@@ -1,6 +1,7 @@
 import React from 'react';
 import { ActiveNavTab } from '../types/auction';
 import { useAuction } from '../context/AuctionContext';
+import { useTheme } from '../context/ThemeContext';
 import {
   LayoutDashboard,
   Gavel,
@@ -34,6 +35,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
 }) => {
   const { players, teams, transactions, saveLogs } = useAuction();
+  const { isDark } = useTheme();
 
   const totalPlayers = players.length;
   const soldPlayers = players.filter(p => p.status === 'sold').length;
@@ -135,19 +137,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Sidebar Container */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-white/90 lg:bg-white/90 backdrop-blur-xl border-r border-violet-200 flex flex-col shadow-sm transition-transform duration-300 ease-in-out lg:top-16 lg:z-30 lg:translate-x-0 ${
-          isMobileOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        className={`fixed top-0 bottom-0 left-0 z-50 w-64 backdrop-blur-xl flex flex-col transition-transform duration-300 ease-in-out lg:top-16 lg:z-30 lg:translate-x-0 ${
+          isDark
+            ? 'bg-slate-950/95 lg:bg-slate-950/80 border-r border-slate-800/80'
+            : 'bg-white/90 lg:bg-white/90 border-r border-violet-200 shadow-sm'
+        } ${isMobileOpen ? 'translate-x-0' : '-translate-x-full'}`}
       >
         {/* Sidebar Header (Mobile close) */}
-        <div className="p-4 border-b border-violet-100 flex items-center justify-between lg:hidden">
+        <div className={`p-4 flex items-center justify-between lg:hidden ${
+          isDark ? 'border-b border-slate-800' : 'border-b border-violet-100'
+        }`}>
           <div className="flex items-center gap-2">
-            <Trophy className="w-5 h-5 text-indigo-600" />
-            <span className="font-bold text-indigo-950 text-sm">Navigation</span>
+            <Trophy className={`w-5 h-5 ${isDark ? 'text-amber-400' : 'text-indigo-600'}`} />
+            <span className={`font-bold text-sm ${isDark ? 'text-white' : 'text-indigo-950'}`}>Navigation</span>
           </div>
           <button
             onClick={onCloseMobile}
-            className="p-1.5 rounded-lg text-indigo-400 hover:text-indigo-700 hover:bg-violet-50"
+            className={isDark
+              ? 'p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800'
+              : 'p-1.5 rounded-lg text-indigo-400 hover:text-indigo-700 hover:bg-violet-50'
+            }
           >
             <X className="w-5 h-5" />
           </button>
@@ -155,14 +164,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Quick Overview Pill on Top */}
         <div className="p-4 pt-5 pb-3">
-          <div className="p-3 rounded-xl bg-[#F5F3FF] border border-violet-100 text-xs">
-            <div className="flex justify-between items-center text-indigo-400 mb-1.5 font-mono">
+          <div className={`p-3 rounded-xl text-xs ${
+            isDark ? 'bg-slate-900 border border-slate-800' : 'bg-[#F5F3FF] border border-violet-100'
+          }`}>
+            <div className={`flex justify-between items-center mb-1.5 font-mono ${isDark ? 'text-slate-400' : 'text-indigo-400'}`}>
               <span>AUCTION PROGRESS</span>
-              <span className="font-bold text-indigo-700">
+              <span className={`font-bold ${isDark ? 'text-amber-300' : 'text-indigo-700'}`}>
                 {totalPlayers > 0 ? Math.round((soldPlayers / totalPlayers) * 100) : 0}%
               </span>
             </div>
-            <div className="w-full bg-violet-100 h-2 rounded-full overflow-hidden flex">
+            <div className={`w-full h-2 rounded-full overflow-hidden flex ${isDark ? 'bg-slate-800' : 'bg-violet-100'}`}>
               <div
                 style={{ width: `${totalPlayers > 0 ? (soldPlayers / totalPlayers) * 100 : 0}%` }}
                 className="bg-emerald-500 h-full transition-all duration-500"
@@ -172,10 +183,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 className="bg-rose-400 h-full transition-all duration-500"
               />
             </div>
-            <div className="flex justify-between items-center text-[10px] text-indigo-400 mt-2 font-mono">
-              <span className="text-emerald-600">● {soldPlayers} Sold</span>
+            <div className={`flex justify-between items-center text-[10px] mt-2 font-mono ${isDark ? 'text-slate-500' : 'text-indigo-400'}`}>
+              <span className={isDark ? 'text-emerald-400' : 'text-emerald-600'}>● {soldPlayers} Sold</span>
               <span className="text-rose-500">● {unsoldPlayers} Unsold</span>
-              <span className="text-indigo-400">● {upcomingPlayers} Pool</span>
+              <span className={isDark ? 'text-slate-400' : 'text-indigo-400'}>● {upcomingPlayers} Pool</span>
             </div>
           </div>
         </div>
@@ -191,12 +202,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onClick={() => handleSelect(item.id)}
                 className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-xs transition-all duration-150 ${
                   isActive
-                    ? 'auction-chrome bg-gradient-to-r from-indigo-600 to-fuchsia-500 text-white border border-transparent shadow-md shadow-fuchsia-500/25 font-semibold'
-                    : 'text-slate-500 hover:text-indigo-800 hover:bg-violet-50 border border-transparent'
+                    ? isDark
+                      ? 'bg-gradient-to-r from-amber-500/15 to-yellow-500/10 text-amber-300 border border-amber-500/40 shadow-sm shadow-amber-500/10 font-semibold'
+                      : 'auction-chrome bg-gradient-to-r from-indigo-600 to-fuchsia-500 text-white border border-transparent shadow-md shadow-fuchsia-500/25 font-semibold'
+                    : isDark
+                      ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/70 border border-transparent'
+                      : 'text-slate-500 hover:text-indigo-800 hover:bg-violet-50 border border-transparent'
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                  <Icon className={`w-4 h-4 ${isActive ? (isDark ? 'text-amber-400' : 'text-white') : 'text-slate-400'}`} />
                   <span>{item.label}</span>
                 </div>
 
@@ -215,10 +230,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </nav>
 
         {/* Sidebar Footer */}
-        <div className="p-3 border-t border-violet-100 bg-[#F5F3FF]/80">
-          <div className="flex items-center justify-between text-[11px] text-indigo-400 px-1">
+        <div className={`p-3 ${
+          isDark ? 'border-t border-slate-800 bg-slate-950/80' : 'border-t border-violet-100 bg-[#F5F3FF]/80'
+        }`}>
+          <div className={`flex items-center justify-between text-[11px] px-1 ${isDark ? 'text-slate-500' : 'text-indigo-400'}`}>
             <span>JCPL 4 Auction Engine</span>
-            <span className="text-emerald-600 flex items-center gap-1 font-mono">
+            <span className={`${isDark ? 'text-emerald-400' : 'text-emerald-600'} flex items-center gap-1 font-mono`}>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
               Live
             </span>

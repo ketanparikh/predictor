@@ -1,18 +1,8 @@
 import bundled from '../data/jcpl4Registrations.json';
 import type { GradeBasePrices, Player, PlayerGrade } from '../types/auction';
 import type { ParsedPlayerRow } from './excelParser';
-import { calculateRecommendedGrade } from './excelParser';
+import { calculateRecommendedGrade, isDisplayablePhotoUrl, pickPhotoFromRow } from './excelParser';
 import { enrichRowsWithJcplStats } from './jcplStats';
-
-function normalizePhoto(url: string): string {
-  const trimmed = String(url || '').trim();
-  if (!trimmed) return '';
-  if (trimmed.includes('drive.google.com') || trimmed.includes('docs.google.com')) {
-    const matchId = trimmed.match(/\/d\/([a-zA-Z0-9_-]+)/) || trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-    if (matchId?.[1]) return `https://drive.google.com/thumbnail?id=${matchId[1]}&sz=w400`;
-  }
-  return trimmed;
-}
 
 export interface Jcpl4Registration {
   name: string;
@@ -108,12 +98,12 @@ export function parseJcpl4RegistrationRows(
     const tower = String(findKey(row, (k) => k === 'tower') || '').trim();
     const flat = String(findKey(row, (k) => k.includes('flat')) || '').trim();
     const achievements = String(findKey(row, (k) => k.includes('achievement') || k.includes('crickhero')) || '').trim();
-    const photoRaw = String(findKey(row, (k) => k.includes('photo')) || '').trim();
+    const photoRaw = pickPhotoFromRow(row);
     const sponsor = String(findKey(row, (k) => k.includes('sponsor')) || '').trim();
     const { gender, age, ageCategory } = mapCategory(category);
     const role = mapRole(skill);
     const cricheroesUrl = extractUrl(achievements);
-    const photo = normalizePhoto(photoRaw) || undefined;
+    const photo = isDisplayablePhotoUrl(photoRaw) ? photoRaw : undefined;
     const isSponsored = !!sponsor && !/^(no|none|false)$/i.test(sponsor) && !sponsor.toLowerCase().includes('maybe');
     const notes = [
       category,
@@ -366,24 +356,60 @@ export function mergeBundledCareerStats(
   prices: GradeBasePrices,
   category: 'mens' | 'all' = 'mens',
 ): Player[] {
-  if (!players.length) return players;
+  const freshPlayers = bundledJcpl4AsPlayers(prices, category);
+  if (!freshPlayers.length) return players;
   const freshByName = new Map(
-    bundledJcpl4AsPlayers(prices, category).map((player) => [playerNameKey(player.name), player]),
+    freshPlayers.map((player) => [playerNameKey(player.name), player]),
   );
-  return players.map((player) => {
-    const fresh = freshByName.get(playerNameKey(player.name));
-    if (!fresh || careerStatTotal(fresh) <= 0) return player;
-    const sameStats =
-      player.stats?.matches === fresh.stats.matches &&
-      player.stats?.runs === fresh.stats.runs &&
-      player.stats?.wickets === fresh.stats.wickets;
-    if (sameStats && player.jcplPlayerId === fresh.jcplPlayerId) return player;
-    return {
+  const seen = new Set<string>();
+  const merged: Player[] = [];
+
+  for (const player of players) {
+    const key = playerNameKey(player.name);
+    const fresh = freshByName.get(key);
+    const keepWithoutExcel =
+      !fresh &&
+      (player.status === 'sold' ||
+        player.status === 'in_auction' ||
+        player.status === 'unsold' ||
+        Boolean(player.isCaptain) ||
+        Boolean(player.isViceCaptain));
+    if (!fresh && keepWithoutExcel) {
+      merged.push(player);
+      continue;
+    }
+    if (!fresh) continue;
+    seen.add(key);
+    const nextPhoto = isDisplayablePhotoUrl(fresh.photo)
+      ? fresh.photo
+      : isDisplayablePhotoUrl(player.photo)
+        ? player.photo
+        : undefined;
+    const hasFreshStats = careerStatTotal(fresh) > 0;
+    merged.push({
       ...player,
-      stats: fresh.stats,
+      photo: nextPhoto,
+      role: fresh.role || player.role,
+      category: fresh.category || player.category,
+      notes: fresh.notes || player.notes,
+      stats: hasFreshStats ? fresh.stats : player.stats,
       jcplPlayerId: fresh.jcplPlayerId || player.jcplPlayerId,
       cricheroesProfileUrl: fresh.cricheroesProfileUrl || player.cricheroesProfileUrl,
       jcplSeasons: fresh.jcplSeasons || player.jcplSeasons,
-    };
-  });
+    });
+  }
+
+  const maxOrder = merged.reduce((max, player) => Math.max(max, player.auctionOrder || player.lotNumber || 0), 0);
+  let extra = 0;
+  for (const fresh of freshPlayers) {
+    const key = playerNameKey(fresh.name);
+    if (seen.has(key)) continue;
+    extra += 1;
+    merged.push({
+      ...fresh,
+      auctionOrder: maxOrder + extra,
+      lotNumber: maxOrder + extra,
+    });
+  }
+  return merged;
 }

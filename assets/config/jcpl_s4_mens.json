@@ -6,7 +6,7 @@
   "toDate": "",
   "ground": "Jade City",
   "overall": {
-    "Players": "100",
+    "Players": "105",
     "Source": "JCPL 4 registrations with Season 1–3 JCPL stats only"
   },
   "teams": [],
@@ -1658,6 +1658,53 @@
       }
     },
     {
+      "playerId": null,
+      "name": "Gourav Singhal",
+      "team": "Jade F33",
+      "matches": 0,
+      "batting": {
+        "innings": null,
+        "notOut": null,
+        "runs": 0,
+        "highScore": "",
+        "avg": null,
+        "sr": null,
+        "thirties": 0,
+        "fifties": 0,
+        "hundreds": 0,
+        "fours": 0,
+        "sixes": 0,
+        "ducks": 0,
+        "won": 0,
+        "loss": 0
+      },
+      "bowling": {
+        "innings": null,
+        "overs": "",
+        "maidens": 0,
+        "wickets": 0,
+        "runs": 0,
+        "best": "",
+        "threeWickets": 0,
+        "fiveWickets": 0,
+        "economy": null,
+        "sr": null,
+        "avg": null,
+        "wides": 0,
+        "noBalls": 0,
+        "dots": 0,
+        "fours": 0,
+        "sixes": 0
+      },
+      "fielding": {
+        "catches": 0,
+        "caughtBehind": 0,
+        "runOuts": 0,
+        "stumpings": 0,
+        "assistedRunOuts": 0
+      }
+    },
+    {
       "playerId": 4161625,
       "name": "Gurmeet Singh kalsi",
       "team": "Jade B15",
@@ -1940,6 +1987,53 @@
       }
     },
     {
+      "playerId": null,
+      "name": "Kalpesh potghante",
+      "team": "Jade D21",
+      "matches": 0,
+      "batting": {
+        "innings": null,
+        "notOut": null,
+        "runs": 0,
+        "highScore": "",
+        "avg": null,
+        "sr": null,
+        "thirties": 0,
+        "fifties": 0,
+        "hundreds": 0,
+        "fours": 0,
+        "sixes": 0,
+        "ducks": 0,
+        "won": 0,
+        "loss": 0
+      },
+      "bowling": {
+        "innings": null,
+        "overs": "",
+        "maidens": 0,
+        "wickets": 0,
+        "runs": 0,
+        "best": "",
+        "threeWickets": 0,
+        "fiveWickets": 0,
+        "economy": null,
+        "sr": null,
+        "avg": null,
+        "wides": 0,
+        "noBalls": 0,
+        "dots": 0,
+        "fours": 0,
+        "sixes": 0
+      },
+      "fielding": {
+        "catches": 0,
+        "caughtBehind": 0,
+        "runOuts": 0,
+        "stumpings": 0,
+        "assistedRunOuts": 0
+      }
+    },
+    {
       "playerId": 35462111,
       "name": "Ketan Parikh",
       "team": "Jade G51",
@@ -2170,6 +2264,53 @@
         "catches": 2,
         "caughtBehind": 0,
         "runOuts": 2,
+        "stumpings": 0,
+        "assistedRunOuts": 0
+      }
+    },
+    {
+      "playerId": 2192569,
+      "name": "Mandar Dehadrai",
+      "team": "Jade F22",
+      "matches": 13,
+      "batting": {
+        "innings": 12,
+        "notOut": 3,
+        "runs": 214,
+        "highScore": "48*",
+        "avg": 23.78,
+        "sr": 131.29,
+        "thirties": 0,
+        "fifties": 0,
+        "hundreds": 0,
+        "fours": 9,
+        "sixes": 18,
+        "ducks": 0,
+        "won": 0,
+        "loss": 0
+      },
+      "bowling": {
+        "innings": 5,
+        "overs": "6.0",
+        "maidens": 0,
+        "wickets": 3,
+        "runs": 50,
+        "best": "2/10",
+        "threeWickets": 0,
+        "fiveWickets": 0,
+        "economy": 8.33,
+        "sr": 12,
+        "avg": 16.67,
+        "wides": 6,
+        "noBalls": 1,
+        "dots": 18,
+        "fours": 0,
+        "sixes": 0
+      },
+      "fielding": {
+        "catches": 0,
+        "caughtBehind": 0,
+        "runOuts": 1,
         "stumpings": 0,
         "assistedRunOuts": 0
       }
@@ -2499,6 +2640,53 @@
         "catches": 3,
         "caughtBehind": 0,
         "runOuts": 0,
+        "stumpings": 0,
+        "assistedRunOuts": 0
+      }
+    },
+    {
+      "playerId": 34779416,
+      "name": "Nishant patil",
+      "team": "Jade F181",
+      "matches": 9,
+      "batting": {
+        "innings": 8,
+        "notOut": 1,
+        "runs": 24,
+        "highScore": "6",
+        "avg": 3.43,
+        "sr": 57.14,
+        "thirties": 0,
+        "fifties": 0,
+        "hundreds": 0,
+        "fours": 0,
+        "sixes": 1,
+        "ducks": 2,
+        "won": 0,
+        "loss": 0
+      },
+      "bowling": {
+        "innings": 7,
+        "overs": "9.0",
+        "maidens": 0,
+        "wickets": 1,
+        "runs": 84,
+        "best": "1/9",
+        "threeWickets": 0,
+        "fiveWickets": 0,
+        "economy": 9.33,
+        "sr": 54,
+        "avg": 84,
+        "wides": 8,
+        "noBalls": 1,
+        "dots": 24,
+        "fours": 0,
+        "sixes": 0
+      },
+      "fielding": {
+        "catches": 1,
+        "caughtBehind": 0,
+        "runOuts": 1,
         "stumpings": 0,
         "assistedRunOuts": 0
       }
@@ -3533,6 +3721,53 @@
         "catches": 1,
         "caughtBehind": 0,
         "runOuts": 1,
+        "stumpings": 0,
+        "assistedRunOuts": 0
+      }
+    },
+    {
+      "playerId": null,
+      "name": "Saket newaskar",
+      "team": "Jade C53",
+      "matches": 0,
+      "batting": {
+        "innings": null,
+        "notOut": null,
+        "runs": 0,
+        "highScore": "",
+        "avg": null,
+        "sr": null,
+        "thirties": 0,
+        "fifties": 0,
+        "hundreds": 0,
+        "fours": 0,
+        "sixes": 0,
+        "ducks": 0,
+        "won": 0,
+        "loss": 0
+      },
+      "bowling": {
+        "innings": null,
+        "overs": "",
+        "maidens": 0,
+        "wickets": 0,
+        "runs": 0,
+        "best": "",
+        "threeWickets": 0,
+        "fiveWickets": 0,
+        "economy": null,
+        "sr": null,
+        "avg": null,
+        "wides": 0,
+        "noBalls": 0,
+        "dots": 0,
+        "fours": 0,
+        "sixes": 0
+      },
+      "fielding": {
+        "catches": 0,
+        "caughtBehind": 0,
+        "runOuts": 0,
         "stumpings": 0,
         "assistedRunOuts": 0
       }

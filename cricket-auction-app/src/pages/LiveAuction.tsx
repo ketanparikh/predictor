@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useAuction } from '../context/AuctionContext';
+import { useTheme } from '../context/ThemeContext';
+import { PlayerPhoto } from '../components/PlayerPhoto';
 import { GradeBadge } from '../components/GradeBadge';
 import { RoleBadge } from '../components/RoleBadge';
 import { Player, Team, PlayerGrade } from '../types/auction';
@@ -11,7 +13,6 @@ import {
   SkipForward,
   Play,
   AlertTriangle,
-  User,
   Shield,
   Coins,
   Tv,
@@ -106,7 +107,9 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
     nextUpcomingQueuePlayer,
     getTeamGradeMetrics,
     editPlayer,
+    restartAuction,
   } = useAuction();
+  const { isDark } = useTheme();
 
   // Search State
   const [searchQuery, setSearchQuery] = useState('');
@@ -143,6 +146,8 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
 
   // Quick Grade Editor State for Podium
   const [isEditGradeModalOpen, setIsEditGradeModalOpen] = useState(false);
+  const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
+  const [isResettingAuction, setIsResettingAuction] = useState(false);
   const [selectedQuickGrade, setSelectedQuickGrade] = useState<PlayerGrade>(() => currentPlayer?.grade || 'B');
 
   useEffect(() => {
@@ -300,14 +305,14 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
   return (
     <div className="space-y-4">
       {/* Top Banner & Quick Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-white border border-violet-100 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-slate-900 border border-slate-800 shadow-sm">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-violet-50 border border-violet-200 flex items-center justify-center text-indigo-600">
+          <div className="w-10 h-10 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-amber-400">
             <Gavel className="w-5 h-5" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-base font-extrabold text-indigo-950 tracking-wide">JCPL 4 Live Auction Studio</h2>
+              <h2 className="text-base font-extrabold text-white tracking-wide">JCPL 4 Live Auction Studio</h2>
               {isMockAuction && (
                 <span className="px-2 py-0.5 rounded-full bg-violet-100 border border-violet-200 text-violet-700 text-[10px] font-bold tracking-wider uppercase">
                   🧪 Mock Mode
@@ -342,9 +347,18 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
               className="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-rose-950/60 border border-rose-800/60 text-rose-300 text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5 text-rose-400" />
-              <span>Reset</span>
+              <span>Reset Mock</span>
             </button>
           )}
+
+          <button
+            onClick={() => setIsResetConfirmOpen(true)}
+            className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
+            title="Reset auction sales and clear previous entries from the database"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset Auction</span>
+          </button>
 
           {lastActionResult && (
             <button
@@ -392,7 +406,7 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
       )}
 
       {/* Error alert */}
-      {errorMessage && (
+      {errorMessage && !/must be finalized/i.test(errorMessage) && (
         <div className="p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-semibold flex items-center gap-2 animate-bid-pop shadow-lg">
           <AlertTriangle className="w-4 h-4 text-rose-400 flex-shrink-0" />
           <span>{errorMessage}</span>
@@ -439,10 +453,10 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
                 className="p-3 hover:bg-slate-800/80 border-b border-slate-800/60 last:border-0 flex items-center justify-between gap-3 text-xs transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <img
-                    src={p.photo || 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=120&q=80'}
-                    alt={p.name}
-                    className="w-8 h-8 rounded-full object-cover border border-slate-700"
+                  <PlayerPhoto
+                    src={p.photo}
+                    name={p.name}
+                    className="w-8 h-8 rounded-full border border-slate-700 text-[10px] text-slate-300 bg-slate-800 flex-shrink-0"
                   />
                   <div className="min-w-0">
                     <div className="font-bold text-white flex items-center gap-2 truncate">
@@ -477,18 +491,20 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
         {/* LEFT / CENTER: Central Live Auction Stage & Direct Sell Panel (7 cols) */}
         <div className="lg:col-span-7 space-y-4">
           {/* Main Central Stage Card */}
-          <div className={`p-6 rounded-3xl bg-white border-2 transition-all duration-300 ${currentPlayer ? gradeVisuals.cardBorder : 'border-violet-200 shadow-sm'} relative overflow-hidden`}>
-            <div className={`absolute -top-16 -right-16 w-56 h-56 ${currentPlayer ? gradeVisuals.glowBg : 'bg-violet-100'} rounded-full blur-3xl pointer-events-none transition-colors duration-500`} />
+          <div className={`p-6 rounded-3xl bg-slate-900 border-2 transition-all duration-300 ${currentPlayer ? gradeVisuals.cardBorder : 'border-slate-800 shadow-sm'} relative overflow-hidden`}>
+            {!isDark && (
+              <div className={`absolute -top-16 -right-16 w-56 h-56 ${currentPlayer ? gradeVisuals.glowBg : 'bg-violet-100'} rounded-full blur-3xl pointer-events-none transition-colors duration-500`} />
+            )}
 
             {currentPlayer ? (
               <div className="space-y-6">
                 {/* Player Profile Header */}
                 <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 pb-5 border-b border-slate-800">
                   <div className="relative flex-shrink-0">
-                    <img
-                      src={currentPlayer.photo || 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=150&q=80'}
-                      alt={currentPlayer.name}
-                      className={`w-24 h-24 rounded-2xl object-cover border-2 shadow-xl transition-all duration-300 ${gradeVisuals.avatarBorder}`}
+                    <PlayerPhoto
+                      src={currentPlayer.photo}
+                      name={currentPlayer.name}
+                      className={`w-24 h-24 rounded-2xl border-2 shadow-xl text-lg text-slate-300 bg-slate-800 transition-all duration-300 ${gradeVisuals.avatarBorder}`}
                     />
                     <span className="absolute -bottom-2 -right-2 px-2 py-0.5 rounded-lg bg-orange-500 text-slate-950 font-mono text-xs font-black shadow">
                       #{currentPlayer.lotNumber}
@@ -543,12 +559,6 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
                         </span>
                       )}
                     </h1>
-
-                    <div className="text-xs text-slate-400 mt-1 flex flex-wrap items-center justify-center sm:justify-start gap-3">
-                      <span>Category: <strong className="text-slate-200">{currentPlayer.category}</strong></span>
-                      <span>•</span>
-                      <span>Style: <strong className="text-slate-200">{currentPlayer.specialism || currentPlayer.role}</strong></span>
-                    </div>
 
                     {/* Stats Highlights Mini Pills */}
                     <div className="mt-3 flex flex-wrap items-center justify-center sm:justify-start gap-2 text-xs font-mono">
@@ -728,7 +738,8 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
                                 </div>
                               )}
 
-                              {activeSelectedMaxAllowance?.reason && (
+                              {activeSelectedMaxAllowance?.reason &&
+                                !/must be finalized/i.test(activeSelectedMaxAllowance.reason) && (
                                 <div className="text-[10px] text-amber-300/90 font-sans italic pt-0.5">
                                   ⚠️ {activeSelectedMaxAllowance.reason}
                                 </div>
@@ -852,11 +863,11 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
               </div>
             ) : (
               <div className="py-16 text-center space-y-4">
-                <div className="w-16 h-16 rounded-2xl bg-violet-50 border border-violet-200 mx-auto flex items-center justify-center text-indigo-500">
+                <div className="w-16 h-16 rounded-2xl bg-slate-800 border border-slate-700 mx-auto flex items-center justify-center text-amber-400">
                   <Gavel className="w-8 h-8" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-bold text-indigo-950">No Player on Auction Block</h3>
+                  <h3 className="text-lg font-bold text-white">No Player on Auction Block</h3>
                   <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
                     Search any player above or click Start Next Lot to present the next candidate in the queue.
                   </p>
@@ -1132,6 +1143,78 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
               >
                 <Save className="w-4 h-4" />
                 <span>Save Grade</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isResetConfirmOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+          <div className="bg-slate-900 border border-rose-500/40 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2.5 text-rose-400">
+                <AlertTriangle className="w-6 h-6" />
+                <h3 className="font-black text-lg text-white">RESET AUCTION?</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsResetConfirmOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-300 leading-relaxed">
+              This clears every auction sale from this device, the server, and Firestore. Sold and unsold players return to the pool, team purses reset, and previous history entries are wiped. Captain and Vice-Captain allotments stay in place.
+            </p>
+
+            <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-[11px] text-slate-400 space-y-1">
+              <div className="text-rose-300 font-bold">This will delete:</div>
+              <div>• All sold/unsold results and current bids</div>
+              <div>• Auction history and save-log entries in the database</div>
+              <div>• Team squads other than Captain and Vice-Captain</div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={isResettingAuction}
+                onClick={() => setIsResetConfirmOpen(false)}
+                className="px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
+              >
+                CANCEL
+              </button>
+              <button
+                type="button"
+                disabled={isResettingAuction}
+                onClick={async () => {
+                  setIsResettingAuction(true);
+                  try {
+                    const res = await restartAuction('Administrator');
+                    setIsResetConfirmOpen(false);
+                    if (res.success) {
+                      setSuccessMessage(res.message);
+                      setTimeout(() => setSuccessMessage(null), 4000);
+                    } else {
+                      setErrorMessage(res.message);
+                      setTimeout(() => setErrorMessage(null), 4000);
+                    }
+                  } finally {
+                    setIsResettingAuction(false);
+                  }
+                }}
+                className="px-5 py-2.5 rounded-xl text-xs font-black bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-500/25 transition-all flex items-center gap-2"
+              >
+                {isResettingAuction ? (
+                  <span>RESETTING...</span>
+                ) : (
+                  <>
+                    <RotateCcw className="w-4 h-4" />
+                    <span>CONFIRM RESET</span>
+                  </>
+                )}
               </button>
             </div>
           </div>

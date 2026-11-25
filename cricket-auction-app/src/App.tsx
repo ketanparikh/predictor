@@ -21,6 +21,7 @@ import { SaveLogsPage } from './pages/SaveLogsPage';
 import { Navbar } from './components/Navbar';
 import { Sidebar } from './components/Sidebar';
 import { QRCodeModal } from './components/QRCodeModal';
+import { useTheme } from './context/ThemeContext';
 
 class AdminErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -55,6 +56,10 @@ class AdminErrorBoundary extends React.Component<
 
 const AppContent: React.FC = () => {
   const { startAuctionForPlayer } = useAuction();
+  const { isDark } = useTheme();
+  const shellClass = isDark
+    ? 'auction-dark min-h-screen bg-slate-950 text-slate-100'
+    : 'auction-studio min-h-screen text-indigo-950';
 
   const [currentTab, setCurrentTab] = useState<ActiveNavTab>(() => {
     if (typeof window !== 'undefined') {
@@ -122,7 +127,7 @@ const AppContent: React.FC = () => {
 
   if (viewMode === 'projector') {
     return (
-      <div className="auction-studio min-h-screen">
+      <div className={shellClass}>
         <ProjectorView onClose={handleCloseProjector} />
       </div>
     );
@@ -130,14 +135,14 @@ const AppContent: React.FC = () => {
 
   if (viewMode === 'spectator') {
     return (
-      <div className="auction-studio min-h-screen">
+      <div className={shellClass}>
         <SpectatorView />
       </div>
     );
   }
 
   return (
-    <div className="auction-studio min-h-screen text-indigo-950 flex flex-col font-sans">
+    <div className={`${shellClass} flex flex-col font-sans`}>
       <Navbar
         currentTab={currentTab}
         onSelectTab={setCurrentTab}

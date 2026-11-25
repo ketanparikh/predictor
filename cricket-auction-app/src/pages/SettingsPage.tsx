@@ -830,7 +830,7 @@ export const SettingsPage: React.FC = () => {
             </div>
 
             <p className="text-xs text-slate-300 leading-relaxed">
-              This action will remove all auction sales and restore all auction players to the available pool. Captain and Vice-Captain allotments, team names, player grades, statistics, base prices, and saved edits will remain unchanged.
+              This action will remove all auction sales from local storage, the server, and Firestore, restore auction players to the available pool, and wipe previous history entries. Captain and Vice-Captain allotments, team names, player grades, statistics, base prices, and saved edits will remain unchanged.
             </p>
 
             <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-[11px] text-slate-400 space-y-1">

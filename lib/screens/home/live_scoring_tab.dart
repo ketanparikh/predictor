@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -7,8 +9,8 @@ import '../../providers/admin_provider.dart';
 import '../../providers/game_provider.dart';
 import '../../services/cricheroes_live_service.dart';
 import '../../services/live_score_service.dart';
+import 'cricheroes_match_search.dart';
 import 'scoreboard/match_scoreboard_screen.dart';
-import 'weekend/weekend_setup_view.dart';
 
 class LiveScoringTab extends StatefulWidget {
   const LiveScoringTab({super.key});
@@ -23,7 +25,10 @@ class _LiveScoringTabState extends State<LiveScoringTab> {
   String _filter = 'all';
   CricHeroesLiveConfig _liveConfig = CricHeroesLiveConfig.empty;
   bool _configLoaded = false;
-  Stream<LiveScore>? _feedStream;
+  StreamSubscription<CricHeroesLiveConfig>? _configSub;
+  StreamSubscription<LiveScore>? _feedSub;
+  int? _pollingMatchId;
+  LiveScore? _localFeedScore;
 
   CricHeroesFeedMatch? get _testFeed =>
       _liveConfig.enabled && _liveConfig.matches.isNotEmpty
@@ -33,21 +38,13 @@ class _LiveScoringTabState extends State<LiveScoringTab> {
   @override
   void initState() {
     super.initState();
-    _cricheroes.loadConfig().then((config) {
+    _configSub = _cricheroes.watchConfig().listen((config) {
       if (!mounted) return;
-      final feed = config.enabled && config.matches.isNotEmpty
-          ? config.matches.first
-          : null;
       setState(() {
         _liveConfig = config;
         _configLoaded = true;
-        _feedStream = feed == null
-            ? null
-            : _cricheroes.watchMatch(
-                feed.cricheroesMatchId,
-                interval: config.pollInterval,
-              );
       });
+      _syncFeedPoller();
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final game = Provider.of<GameProvider>(context, listen: false);
@@ -55,6 +52,41 @@ class _LiveScoringTabState extends State<LiveScoringTab> {
         game.loadTournaments();
       }
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncFeedPoller();
+  }
+
+  @override
+  void dispose() {
+    _configSub?.cancel();
+    _feedSub?.cancel();
+    super.dispose();
+  }
+
+  void _syncFeedPoller() {
+    final feed = _testFeed;
+    if (feed == null) {
+      _feedSub?.cancel();
+      _feedSub = null;
+      _pollingMatchId = null;
+      _localFeedScore = null;
+      return;
+    }
+    if (_pollingMatchId == feed.cricheroesMatchId && _feedSub != null) {
+      return;
+    }
+    _feedSub?.cancel();
+    _pollingMatchId = feed.cricheroesMatchId;
+    _feedSub = _cricheroes
+        .watchMatch(feed.cricheroesMatchId, interval: _liveConfig.pollInterval)
+        .listen((score) {
+      if (!mounted) return;
+      setState(() => _localFeedScore = score);
+    }, onError: (_) {});
   }
 
   List<_LiveMatch> _allMatches(
@@ -97,12 +129,118 @@ class _LiveScoringTabState extends State<LiveScoringTab> {
     if (existing != null) return existing;
     final parts =
         item.match.name.split(RegExp(r'\s+vs\s+', caseSensitive: false));
+    final team1 = parts.isNotEmpty ? parts.first.replaceAll(RegExp(r'\s*\(.*$'), '').trim() : item.match.name;
+    final team2 = parts.length > 1 ? parts[1].replaceAll(RegExp(r'\s*\(.*$'), '').trim() : 'TBD';
+    final isCricHeroes = item.match.id.startsWith('ch-');
     return LiveScore(
       matchId: item.match.id,
-      team1: parts.isNotEmpty ? parts.first.trim() : item.match.name,
-      team2: parts.length > 1 ? parts[1].trim() : 'TBD',
+      team1: team1,
+      team2: team2,
       dayName: item.day.name,
       matchTime: item.match.time,
+      source: isCricHeroes ? 'cricheroes' : null,
+      cricheroesMatchId: isCricHeroes
+          ? int.tryParse(item.match.id.replaceFirst('ch-', ''))
+          : null,
+    );
+  }
+
+  _LiveMatch _matchFromScore(LiveScore score, {CricHeroesFeedMatch? feed}) {
+    return _LiveMatch(
+      day: Tournament(
+        id: 'cricheroes',
+        name: score.dayName ?? feed?.label ?? 'CricHeroes',
+        matches: const [],
+      ),
+      match: MatchInfo(
+        id: score.matchId,
+        name: '${score.team1} vs ${score.team2}',
+        date: DateTime.now().toIso8601String(),
+        questionFile: 'assets/config/prediction_bank.json',
+        time: score.matchTime,
+        category: 'cricheroes',
+      ),
+    );
+  }
+
+  void _ensureCricHeroesMatches(
+    List<_LiveMatch> matches,
+    Map<String, LiveScore> scores,
+  ) {
+    final seenIds = matches.map((item) => item.match.id).toSet();
+    final feed = _testFeed;
+    if (feed != null && !seenIds.contains(feed.matchId)) {
+      final score = scores[feed.matchId] ??
+          _scoreFor(
+            _LiveMatch(
+              day: Tournament(
+                id: 'cricheroes',
+                name: feed.label ?? 'CricHeroes',
+                matches: const [],
+              ),
+              match: MatchInfo(
+                id: feed.matchId,
+                name: feed.label ?? 'CricHeroes match',
+                date: DateTime.now().toIso8601String(),
+                questionFile: 'assets/config/prediction_bank.json',
+                category: 'cricheroes',
+              ),
+            ),
+            scores,
+          );
+      matches.insert(0, _matchFromScore(score, feed: feed));
+      seenIds.add(feed.matchId);
+    }
+    for (final score in scores.values) {
+      if (!score.isCricHeroes || seenIds.contains(score.matchId)) continue;
+      seenIds.add(score.matchId);
+      matches.add(_matchFromScore(score));
+    }
+  }
+
+  Future<void> _resetMatch(LiveScore score) async {
+    final label = '${score.team1} vs ${score.team2}';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Reset match?'),
+        content: Text(
+          'Delete live score data for $label? This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Reset'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await _scoreService.deleteScore(score.matchId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Reset $label')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not reset match. $e')),
+      );
+    }
+  }
+
+  Future<void> _selectCricHeroesMatch(CricHeroesSearchMatch match) async {
+    final config = await _cricheroes.saveSelectedMatch(match.toFeed());
+    if (!mounted) return;
+    setState(() => _liveConfig = config);
+    _syncFeedPoller();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Live scoring set to ${match.team1} vs ${match.team2}')),
     );
   }
 
@@ -114,24 +252,6 @@ class _LiveScoringTabState extends State<LiveScoringTab> {
           dayName: score.dayName ?? item.day.name,
           initial: score,
         ),
-      ),
-    );
-  }
-
-  _LiveMatch _feedItem(CricHeroesFeedMatch feed, LiveScore score) {
-    return _LiveMatch(
-      day: Tournament(
-        id: 'cricheroes',
-        name: score.dayName ?? feed.label ?? 'CricHeroes',
-        matches: const [],
-      ),
-      match: MatchInfo(
-        id: feed.matchId,
-        name: '${score.team1} vs ${score.team2}',
-        date: DateTime.now().toIso8601String(),
-        questionFile: 'assets/config/prediction_bank.json',
-        time: score.matchTime,
-        category: 'cricheroes',
       ),
     );
   }
@@ -150,51 +270,25 @@ class _LiveScoringTabState extends State<LiveScoringTab> {
       stream: _scoreService.watchScores(),
       builder: (context, snapshot) {
         final scores = Map<String, LiveScore>.from(snapshot.data ?? {});
-        final weekendMatches = scores.values
-            .where((score) => score.isWeekendMatch)
-            .toList()
-          ..sort((a, b) => '${a.team1}${a.team2}'.compareTo('${b.team1}${b.team2}'));
+        final localFeed = _localFeedScore;
+        if (localFeed != null) {
+          scores[localFeed.matchId] = localFeed;
+        }
         final sourceMatches = _liveConfig.includeAppFixtures
             ? _allMatches(game.tournaments, scores)
             : _allMatches(const [], scores);
         final matches = sourceMatches.where((item) {
           final score = _scoreFor(item, scores);
-          if (score.isWeekendMatch && !score.weekendSheetsReady) return false;
-          if (_filter == 'weekend') return false;
+          if (score.isWeekendMatch && !isAdmin) return false;
           if (_filter == 'all') return true;
           return score.status == _filter;
         }).toList();
 
-        final seenIds = matches.map((item) => item.match.id).toSet();
-        for (final score in scores.values) {
-          if (!score.isCricHeroes || seenIds.contains(score.matchId)) continue;
-          seenIds.add(score.matchId);
-          matches.insert(
-            0,
-            _LiveMatch(
-              day: Tournament(
-                id: 'cricheroes',
-                name: score.dayName ?? 'CricHeroes',
-                matches: const [],
-              ),
-              match: MatchInfo(
-                id: score.matchId,
-                name: '${score.team1} vs ${score.team2}',
-                date: DateTime.now().toIso8601String(),
-                questionFile: 'assets/config/prediction_bank.json',
-                time: score.matchTime,
-                category: 'cricheroes',
-              ),
-            ),
-          );
-        }
+        _ensureCricHeroesMatches(matches, scores);
 
         matches.sort((a, b) {
           final aScore = _scoreFor(a, scores);
           final bScore = _scoreFor(b, scores);
-          final aWeekend = aScore.isWeekendMatch && aScore.weekendSheetsReady;
-          final bWeekend = bScore.isWeekendMatch && bScore.weekendSheetsReady;
-          if (aWeekend != bWeekend) return aWeekend ? -1 : 1;
           const order = {'live': 0, 'upcoming': 1, 'completed': 2};
           final as = order[aScore.status] ?? 3;
           final bs = order[bScore.status] ?? 3;
@@ -227,12 +321,6 @@ class _LiveScoringTabState extends State<LiveScoringTab> {
                       onTap: () => setState(() => _filter = 'upcoming'),
                     ),
                     _FilterChip(
-                      label: 'Weekend',
-                      selected: _filter == 'weekend',
-                      color: Colors.indigo,
-                      onTap: () => setState(() => _filter = 'weekend'),
-                    ),
-                    _FilterChip(
                       label: 'Completed',
                       selected: _filter == 'completed',
                       onTap: () => setState(() => _filter = 'completed'),
@@ -241,18 +329,30 @@ class _LiveScoringTabState extends State<LiveScoringTab> {
                 ),
               ),
             ),
+            if (_testFeed != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Text(
+                  'Live scoring: ${_testFeed!.label ?? 'CricHeroes match ${_testFeed!.cricheroesMatchId}'}',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+              ),
+            if (isAdmin && _filter == 'all')
+              CricHeroesMatchSearch(
+                service: _cricheroes,
+                selected: _testFeed,
+                onSelect: _selectCricHeroesMatch,
+              ),
             Expanded(
-              child: _filter == 'weekend'
-                  ? WeekendSetupView(
-                      matches: weekendMatches,
-                      isAdmin: isAdmin,
-                    )
-                  : _buildMatchList(
-                      theme: theme,
-                      isAdmin: isAdmin,
-                      matches: matches,
-                      scores: scores,
-                    ),
+              child: _buildMatchList(
+                theme: theme,
+                isAdmin: isAdmin,
+                matches: matches,
+                scores: scores,
+              ),
             ),
           ],
         );
@@ -266,94 +366,27 @@ class _LiveScoringTabState extends State<LiveScoringTab> {
     required List<_LiveMatch> matches,
     required Map<String, LiveScore> scores,
   }) {
-    final feed = _testFeed;
-    if (feed == null) {
-      if (matches.isEmpty) {
-        return Center(
-          child: Text(
-            'No matches to show',
-            style: theme.textTheme.bodyLarge?.copyWith(color: Colors.grey[600]),
-          ),
-        );
-      }
-      return ListView.builder(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-        itemCount: matches.length,
-        itemBuilder: (context, index) {
-          final item = matches[index];
-          final score = _scoreFor(item, scores);
-          return _ScoreCard(
-            dayName: item.day.name,
-            match: item.match,
-            score: score,
-            isAdmin: isAdmin,
-            onOpen: () => _openMatch(item, score),
-          );
-        },
+    if (matches.isEmpty) {
+      return Center(
+        child: Text(
+          'No matches to show',
+          style: theme.textTheme.bodyLarge?.copyWith(color: Colors.grey[600]),
+        ),
       );
     }
-
-    return StreamBuilder<LiveScore>(
-      stream: _feedStream,
-      builder: (context, snapshot) {
-        final feedScore = snapshot.data;
-        final cards = <Widget>[];
-        if (snapshot.hasError && feedScore == null) {
-          cards.add(
-            Card(
-              margin: const EdgeInsets.only(bottom: 12),
-              child: ListTile(
-                leading: const Icon(Icons.wifi_off),
-                title: Text(feed.label ?? 'CricHeroes live test'),
-                subtitle: Text('Could not load live score. ${snapshot.error}'),
-              ),
-            ),
-          );
-        } else if (feedScore != null) {
-          final statusOk = _filter == 'all' || feedScore.status == _filter;
-          if (statusOk) {
-            final item = _feedItem(feed, feedScore);
-            cards.add(
-              _ScoreCard(
-                dayName: feedScore.dayName ?? feed.label ?? 'CricHeroes',
-                match: item.match,
-                score: feedScore,
-                isAdmin: isAdmin,
-                onOpen: () => _openMatch(item, feedScore),
-              ),
-            );
-          }
-        } else {
-          cards.add(
-            const Padding(
-              padding: EdgeInsets.only(bottom: 16),
-              child: Center(child: CircularProgressIndicator()),
-            ),
-          );
-        }
-
-        if (matches.isEmpty && cards.isEmpty) {
-          return Center(
-            child: Text(
-              'No matches to show',
-              style: theme.textTheme.bodyLarge?.copyWith(color: Colors.grey[600]),
-            ),
-          );
-        }
-
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-          children: [
-            ...cards,
-            for (final item in matches)
-              _ScoreCard(
-                dayName: item.day.name,
-                match: item.match,
-                score: _scoreFor(item, scores),
-                isAdmin: isAdmin,
-                onOpen: () => _openMatch(item, _scoreFor(item, scores)),
-              ),
-          ],
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      itemCount: matches.length,
+      itemBuilder: (context, index) {
+        final item = matches[index];
+        final score = _scoreFor(item, scores);
+        return _ScoreCard(
+          dayName: item.day.name,
+          match: item.match,
+          score: score,
+          isAdmin: isAdmin,
+          onOpen: () => _openMatch(item, score),
+          onReset: isAdmin ? () => _resetMatch(score) : null,
         );
       },
     );
@@ -405,6 +438,7 @@ class _ScoreCard extends StatelessWidget {
   final LiveScore score;
   final bool isAdmin;
   final VoidCallback onOpen;
+  final VoidCallback? onReset;
 
   const _ScoreCard({
     required this.dayName,
@@ -412,6 +446,7 @@ class _ScoreCard extends StatelessWidget {
     required this.score,
     required this.isAdmin,
     required this.onOpen,
+    this.onReset,
   });
 
   Color _statusColor() {
@@ -433,14 +468,17 @@ class _ScoreCard extends StatelessWidget {
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      child: InkWell(
-        onTap: onOpen,
-        borderRadius: BorderRadius.circular(20),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            onTap: onOpen,
+            borderRadius: BorderRadius.circular(20),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
               Row(
                 children: [
                   Text(
@@ -471,26 +509,6 @@ class _ScoreCard extends StatelessWidget {
                         'CRICHEROES',
                         style: TextStyle(
                           color: Colors.teal.shade800,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                  if (score.isWeekendMatch) ...[
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.indigo.shade50,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.indigo.shade200),
-                      ),
-                      child: Text(
-                        'WEEKEND',
-                        style: TextStyle(
-                          color: Colors.indigo.shade700,
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
                         ),
@@ -559,6 +577,20 @@ class _ScoreCard extends StatelessWidget {
             ],
           ),
         ),
+          ),
+          if (isAdmin && onReset != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+                child: TextButton.icon(
+                  onPressed: onReset,
+                  icon: const Icon(Icons.restart_alt, size: 18),
+                  label: const Text('Reset'),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

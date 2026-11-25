@@ -4,7 +4,7 @@ import * as admin from 'firebase-admin';
 
 const CRICHEROES_API = 'https://api.cricheroes.in/api/v1';
 const CRICHEROES_PATH =
-  /^\/(scorecard\/(get-mini-scorecard|v2\/get-scorecard|v2\/get-commentary)|scoreCard\/get-scorecard)\/\d+$/;
+  /^\/(scorecard\/(get-mini-scorecard|v2\/get-scorecard|v2\/get-commentary)|scoreCard\/get-scorecard)\/\d+$|^\/search\/v2\/global-search-all\/4\/[^/]+$|^\/match\/get-matches\/1\/-1\/-1(?:\?pageno=\d+)?$/;
 
 admin.initializeApp();
 const db = admin.firestore();

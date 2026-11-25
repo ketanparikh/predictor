@@ -47,26 +47,6 @@ class ScoreboardHeader extends StatelessWidget {
                   ),
                 ),
               ],
-              if (score.isWeekendMatch) ...[
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(4),
-                    border: Border.all(color: Colors.white24),
-                  ),
-                  child: const Text(
-                    'WEEKEND',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.6,
-                    ),
-                  ),
-                ),
-              ],
               const Spacer(),
               if (score.matchTime != null)
                 Text(

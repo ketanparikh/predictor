@@ -213,14 +213,6 @@ class _TeamsTabState extends State<TeamsTab> {
                         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-                            Icon(
-                              categoryData['icon'] as IconData,
-                              size: 20,
-                              color: isSelected
-                                  ? Colors.white
-                                  : Colors.grey.shade600,
-                            ),
-                            const SizedBox(width: 8),
                             Text(
                               categoryData['name'] as String,
                               style: TextStyle(

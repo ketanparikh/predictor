@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'dart:convert';
@@ -6,6 +8,7 @@ import '../models/team.dart';
 
 class AuctionProvider with ChangeNotifier {
   final AuctionService _auctionService = AuctionService();
+  StreamSubscription<List<Team>>? _teamsSub;
   List<Team> _teams = [];
   List<String> _mensParticipants = [];
   bool _loading = false;
@@ -16,6 +19,15 @@ class AuctionProvider with ChangeNotifier {
 
   AuctionProvider() {
     loadParticipants();
+    _teamsSub = _auctionService.getTeamsStream().listen((teams) {
+      _teams = teams;
+      _loading = false;
+      notifyListeners();
+    }, onError: (e) {
+      print('Error streaming auction teams: $e');
+      _loading = false;
+      notifyListeners();
+    });
     loadTeams();
   }
 
@@ -91,5 +103,10 @@ class AuctionProvider with ChangeNotifier {
     );
     return team.players;
   }
-}
 
+  @override
+  void dispose() {
+    _teamsSub?.cancel();
+    super.dispose();
+  }
+}

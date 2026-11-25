@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../providers/auction_provider.dart';
 import '../../models/team.dart';
 
@@ -16,6 +15,7 @@ class TeamsTab extends StatefulWidget {
 
 class _TeamsTabState extends State<TeamsTab> {
   String _selectedCategory = 'mens';
+  Stream<List<Team>>? _mensTeamsStream;
   List<Map<String, dynamic>> _teamsData = [];
   List<Map<String, dynamic>> _womensTeamsData = [];
   List<Map<String, dynamic>> _boysTeamsData = [];
@@ -103,11 +103,42 @@ class _TeamsTabState extends State<TeamsTab> {
 
   Stream<List<Team>> _getTeamsStream(String category) {
     if (category == 'mens') {
-      return Provider.of<AuctionProvider>(context, listen: false)
-          .getTeamsStream();
+      return _mensTeamsStream ??=
+          Provider.of<AuctionProvider>(context, listen: false).getTeamsStream();
     }
     // For other categories, return empty stream for now
     return Stream.value(<Team>[]);
+  }
+
+  String? _displayName(String? live, [String? fallback]) {
+    if (_hasPersonName(live)) return live!.trim();
+    if (_hasPersonName(fallback)) return fallback!.trim();
+    return null;
+  }
+
+  bool _hasPersonName(String? value) {
+    if (value == null) return false;
+    final name = value.trim();
+    if (name.isEmpty) return false;
+    final lower = name.toLowerCase();
+    return lower != 'tba' &&
+        !lower.endsWith(' tba') &&
+        !lower.startsWith('tba ') &&
+        lower != 'captain tba' &&
+        lower != 'vice captain tba' &&
+        lower != 'sponsor tba';
+  }
+
+  String? _playerRoleLabel(Team team, String player) {
+    final name = player.toLowerCase();
+    if (_hasPersonName(team.captain) && team.captain!.toLowerCase() == name) {
+      return 'Captain';
+    }
+    if (_hasPersonName(team.viceCaptain) &&
+        team.viceCaptain!.toLowerCase() == name) {
+      return 'Vice Captain';
+    }
+    return null;
   }
 
   @override
@@ -232,8 +263,10 @@ class _TeamsTabState extends State<TeamsTab> {
   Widget _buildMensTeamsList(BuildContext context, ThemeData theme) {
     return StreamBuilder<List<Team>>(
       stream: _getTeamsStream(_selectedCategory),
+      initialData: Provider.of<AuctionProvider>(context, listen: false).teams,
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            (snapshot.data == null || snapshot.data!.isEmpty)) {
           return const Center(child: CircularProgressIndicator());
         }
 
@@ -320,7 +353,7 @@ class _TeamsTabState extends State<TeamsTab> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Team Rosters & Details',
+                            'Updates live as players are sold in auction',
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: Colors.grey.shade600,
                               fontWeight: FontWeight.w500,
@@ -397,11 +430,12 @@ class _TeamsTabState extends State<TeamsTab> {
       [const Color(0xFF14B8A6), const Color(0xFF0D9488)], // 12. Teal
     ];
     final teamColors = colors[(teamIndex - 1) % colors.length];
-    // Get team data from teams.json
+    // Prefer live auction leadership, then static teams.json
     final teamData = _getTeamData(team.id);
-    final sponsorName = teamData?['sponsor'] as String?;
-    final captain = teamData?['captain'] as String?;
-    final viceCaptain = teamData?['viceCaptain'] as String?;
+    final sponsorName = _displayName(team.sponsor, teamData?['sponsor'] as String?);
+    final captain = _displayName(team.captain, teamData?['captain'] as String?);
+    final viceCaptain =
+        _displayName(team.viceCaptain, teamData?['viceCaptain'] as String?);
 
     return InkWell(
       onTap: () => _showTeamDetails(context, team, teamData, teamColors),
@@ -627,17 +661,39 @@ class _TeamsTabState extends State<TeamsTab> {
 
   void _showTeamDetails(BuildContext context, Team team,
       Map<String, dynamic>? teamData, List<Color> teamColors) {
-    final theme = Theme.of(context);
-    final teamPlayers = team.players;
-    final sponsorName = teamData?['sponsor'] as String?;
-    final captain = teamData?['captain'] as String?;
-    final viceCaptain = teamData?['viceCaptain'] as String?;
-
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => Container(
+      builder: (context) => StreamBuilder<List<Team>>(
+        stream: _getTeamsStream('mens'),
+        initialData: [team],
+        builder: (context, snapshot) {
+          final live = (snapshot.data ?? const <Team>[]).firstWhere(
+            (t) => t.id == team.id,
+            orElse: () => team,
+          );
+          return _buildMensTeamDetailsSheet(
+            context,
+            live,
+            teamData,
+            teamColors,
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildMensTeamDetailsSheet(BuildContext context, Team team,
+      Map<String, dynamic>? teamData, List<Color> teamColors) {
+    final theme = Theme.of(context);
+    final teamPlayers = team.players;
+    final sponsorName = _displayName(team.sponsor, teamData?['sponsor'] as String?);
+    final captain = _displayName(team.captain, teamData?['captain'] as String?);
+    final viceCaptain =
+        _displayName(team.viceCaptain, teamData?['viceCaptain'] as String?);
+
+    return Container(
         height: MediaQuery.of(context).size.height * 0.75,
         decoration: BoxDecoration(
           color: Colors.white,
@@ -865,6 +921,16 @@ class _TeamsTabState extends State<TeamsTab> {
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
+                            subtitle: _playerRoleLabel(team, player) == null
+                                ? null
+                                : Text(
+                                    _playerRoleLabel(team, player)!,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: teamColors[0],
+                                    ),
+                                  ),
                           ),
                         );
                       },
@@ -872,8 +938,7 @@ class _TeamsTabState extends State<TeamsTab> {
             ),
           ],
         ),
-      ),
-    );
+      );
   }
 
   Widget _buildWomensTeamsList(BuildContext context, ThemeData theme) {

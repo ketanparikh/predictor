@@ -2,8 +2,8 @@ import React from 'react';
 import { Player, Team } from '../types/auction';
 import { GradeBadge } from './GradeBadge';
 import { RoleBadge } from './RoleBadge';
-import { Gavel, Edit2, Trash2, ShieldCheck, User, Crown, Star, Tag, CheckCircle2 } from 'lucide-react';
-import { normalizeGrade } from '../utils/gradeUtils';
+import { PlayerPhoto } from './PlayerPhoto';
+import { Gavel, Edit2, Trash2, ShieldCheck, Crown, Star, Tag, CheckCircle2 } from 'lucide-react';
 
 interface PlayerCardProps {
   player: Player;
@@ -119,15 +119,11 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
 
         {/* Player Profile Header */}
         <div className="flex items-center gap-3">
-          <div className="w-13 h-13 rounded-xl bg-gradient-to-tr from-slate-800 to-slate-700 border border-slate-700 flex items-center justify-center text-slate-300 font-bold text-lg shadow-inner overflow-hidden flex-shrink-0">
-            {player.photo ? (
-              <img src={player.photo} alt={player.name} className="w-full h-full object-cover" />
-            ) : (
-              <div className="flex flex-col items-center justify-center">
-                <User className="w-6 h-6 text-slate-400" />
-              </div>
-            )}
-          </div>
+          <PlayerPhoto
+            src={player.photo}
+            name={player.name}
+            className="w-13 h-13 rounded-xl bg-gradient-to-tr from-slate-800 to-slate-700 border border-slate-700 text-slate-300 font-bold text-lg shadow-inner flex-shrink-0"
+          />
 
           <div className="min-w-0 flex-1">
             <h3 className="font-bold text-white text-base truncate tracking-tight flex items-center gap-1.5">

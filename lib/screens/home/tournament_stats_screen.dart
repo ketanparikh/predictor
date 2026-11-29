@@ -105,7 +105,6 @@ class TournamentSeasonScreen extends StatelessWidget {
             _NavCard(
               title: category.label,
               subtitle: '${season.label} ${category.label} stats',
-              icon: _iconFor(category.id),
               color: _colorFor(category.id),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(
@@ -580,14 +579,14 @@ class _MatchHeroTile extends StatelessWidget {
 class _NavCard extends StatelessWidget {
   final String title;
   final String subtitle;
-  final IconData icon;
+  final IconData? icon;
   final Color color;
   final VoidCallback onTap;
 
   const _NavCard({
     required this.title,
     required this.subtitle,
-    required this.icon,
+    this.icon,
     required this.color,
     required this.onTap,
   });
@@ -602,15 +601,17 @@ class _NavCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
           child: Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
+              if (icon != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.15),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icon, color: color, size: 30),
                 ),
-                child: Icon(icon, color: color, size: 30),
-              ),
-              const SizedBox(width: 16),
+                const SizedBox(width: 16),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -828,19 +829,6 @@ class AuctionRosterStatsScreen extends StatelessWidget {
         },
       ),
     );
-  }
-}
-
-IconData _iconFor(String id) {
-  switch (id) {
-    case 'womens':
-      return Icons.woman;
-    case 'boys':
-      return Icons.boy;
-    case 'girls':
-      return Icons.girl;
-    default:
-      return Icons.man;
   }
 }
 

@@ -184,14 +184,6 @@ class _MatchSetupState extends State<_MatchSetup> {
           style: TextStyle(color: Colors.grey[700]),
         ),
         if (!widget.score.weekendSheetsReady) ...[
-          const SizedBox(height: 12),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Weekend match'),
-            subtitle: const Text('Enter both teams manually, then select players as usual'),
-            value: _weekend,
-            onChanged: _toggleWeekend,
-          ),
           if (_weekend) ...[
             const SizedBox(height: 8),
             _SquadEditor(
@@ -296,20 +288,6 @@ class _MatchSetupState extends State<_MatchSetup> {
         ),
       ],
     );
-  }
-
-  Future<void> _toggleWeekend(bool value) async {
-    setState(() {
-      _weekend = value;
-      _striker = null;
-      _nonStriker = null;
-      _bowler = null;
-      if (value && !widget.score.isWeekendMatch) {
-        _team1Squad = [];
-        _team2Squad = [];
-      }
-    });
-    await _persistWeekend();
   }
 
   void _addPlayer(int side, String name) {

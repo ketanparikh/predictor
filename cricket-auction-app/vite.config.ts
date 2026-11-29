@@ -271,6 +271,26 @@ function auctionSyncPlugin(): Plugin {
           return;
         }
 
+        if ((url === '/api/save-logs-reset' || url === '/auction/api/save-logs-reset') && req.method === 'POST') {
+          let body = '';
+          req.on('data', chunk => { body += chunk; });
+          req.on('end', () => {
+            try {
+              const payload = JSON.parse(body || '{}');
+              saveLogs = Array.isArray(payload.logs) ? payload.logs : [];
+              try {
+                fs.writeFileSync(saveLogsFilePath, JSON.stringify(saveLogs, null, 2), 'utf8');
+              } catch {}
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify({ success: true, count: saveLogs.length }));
+            } catch (err) {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ error: 'Invalid JSON payload' }));
+            }
+          });
+          return;
+        }
+
         // 3d. POST save logs (record an administrative edit or action permanently)
         if (url === '/api/save-logs' && req.method === 'POST') {
           let body = '';
@@ -295,7 +315,7 @@ function auctionSyncPlugin(): Plugin {
         }
 
         // 3e. POST /api/auction-restart (Atomic restart preserving captains, vice-captains & player edits)
-        if (url === '/api/auction-restart' && req.method === 'POST') {
+        if ((url === '/api/auction-restart' || url === '/auction/api/auction-restart') && req.method === 'POST') {
           let body = '';
           req.on('data', chunk => { body += chunk; });
           req.on('end', () => {
@@ -411,9 +431,10 @@ function auctionSyncPlugin(): Plugin {
                     reversedCount,
                     returnedCount,
                     captainVcPreserved: true,
+                    clearedDatabase: Boolean(meta.clearLogs),
                   },
                 };
-                saveLogs = [logEntry, ...saveLogs].slice(0, 500);
+                saveLogs = meta.clearLogs ? [logEntry] : [logEntry, ...saveLogs].slice(0, 500);
                 try {
                   fs.writeFileSync(saveLogsFilePath, JSON.stringify(saveLogs, null, 2), 'utf8');
                 } catch {}

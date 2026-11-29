@@ -21,6 +21,7 @@ import { SaveLogsPage } from './pages/SaveLogsPage';
 import { Navbar } from './components/Navbar';
 import { Sidebar } from './components/Sidebar';
 import { QRCodeModal } from './components/QRCodeModal';
+import { useTheme } from './context/ThemeContext';
 
 class AdminErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -35,12 +36,12 @@ class AdminErrorBoundary extends React.Component<
   render() {
     if (this.state.error) {
       return (
-        <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-8">
+        <div className="min-h-screen bg-[#F5F3FF] text-indigo-950 flex items-center justify-center p-8">
           <div className="max-w-md text-center space-y-3">
-            <p className="font-mono text-amber-400 text-sm">Auction studio error</p>
-            <p className="text-slate-300 text-sm">{this.state.error}</p>
+            <p className="font-mono text-violet-600 text-sm">Auction studio error</p>
+            <p className="text-slate-600 text-sm">{this.state.error}</p>
             <button
-              className="px-4 py-2 rounded-lg bg-amber-500 text-slate-950 text-sm font-bold"
+              className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-bold"
               onClick={() => window.location.reload()}
             >
               Reload
@@ -55,6 +56,10 @@ class AdminErrorBoundary extends React.Component<
 
 const AppContent: React.FC = () => {
   const { startAuctionForPlayer } = useAuction();
+  const { isDark } = useTheme();
+  const shellClass = isDark
+    ? 'auction-dark min-h-screen bg-slate-950 text-slate-100'
+    : 'auction-studio min-h-screen text-indigo-950';
 
   const [currentTab, setCurrentTab] = useState<ActiveNavTab>(() => {
     if (typeof window !== 'undefined') {
@@ -125,15 +130,23 @@ const AppContent: React.FC = () => {
   };
 
   if (viewMode === 'projector') {
-    return <ProjectorView onClose={handleCloseProjector} />;
+    return (
+      <div className={shellClass}>
+        <ProjectorView onClose={handleCloseProjector} />
+      </div>
+    );
   }
 
   if (viewMode === 'spectator') {
-    return <SpectatorView />;
+    return (
+      <div className={shellClass}>
+        <SpectatorView />
+      </div>
+    );
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
+    <div className={`${shellClass} flex flex-col font-sans`}>
       <Navbar
         currentTab={currentTab}
         onSelectTab={setCurrentTab}

@@ -6,7 +6,7 @@
   "toDate": "",
   "ground": "Jade City",
   "overall": {
-    "Players": "15",
+    "Players": "17",
     "Source": "JCPL 4 registrations with Season 1–3 JCPL stats only"
   },
   "teams": [],
@@ -154,6 +154,53 @@
       }
     },
     {
+      "playerId": null,
+      "name": "Arya Gupta",
+      "team": "Jade G64",
+      "matches": 0,
+      "batting": {
+        "innings": null,
+        "notOut": null,
+        "runs": 0,
+        "highScore": "",
+        "avg": null,
+        "sr": null,
+        "thirties": 0,
+        "fifties": 0,
+        "hundreds": 0,
+        "fours": 0,
+        "sixes": 0,
+        "ducks": 0,
+        "won": 0,
+        "loss": 0
+      },
+      "bowling": {
+        "innings": null,
+        "overs": "",
+        "maidens": 0,
+        "wickets": 0,
+        "runs": 0,
+        "best": "",
+        "threeWickets": 0,
+        "fiveWickets": 0,
+        "economy": null,
+        "sr": null,
+        "avg": null,
+        "wides": 0,
+        "noBalls": 0,
+        "dots": 0,
+        "fours": 0,
+        "sixes": 0
+      },
+      "fielding": {
+        "catches": 0,
+        "caughtBehind": 0,
+        "runOuts": 0,
+        "stumpings": 0,
+        "assistedRunOuts": 0
+      }
+    },
+    {
       "playerId": 46391156,
       "name": "Avisha singhal",
       "team": "Jade EE-122",
@@ -194,6 +241,53 @@
       },
       "fielding": {
         "catches": 2,
+        "caughtBehind": 0,
+        "runOuts": 0,
+        "stumpings": 0,
+        "assistedRunOuts": 0
+      }
+    },
+    {
+      "playerId": null,
+      "name": "Gargi Newaskar",
+      "team": "Jade C53",
+      "matches": 0,
+      "batting": {
+        "innings": null,
+        "notOut": null,
+        "runs": 0,
+        "highScore": "",
+        "avg": null,
+        "sr": null,
+        "thirties": 0,
+        "fifties": 0,
+        "hundreds": 0,
+        "fours": 0,
+        "sixes": 0,
+        "ducks": 0,
+        "won": 0,
+        "loss": 0
+      },
+      "bowling": {
+        "innings": null,
+        "overs": "",
+        "maidens": 0,
+        "wickets": 0,
+        "runs": 0,
+        "best": "",
+        "threeWickets": 0,
+        "fiveWickets": 0,
+        "economy": null,
+        "sr": null,
+        "avg": null,
+        "wides": 0,
+        "noBalls": 0,
+        "dots": 0,
+        "fours": 0,
+        "sixes": 0
+      },
+      "fielding": {
+        "catches": 0,
         "caughtBehind": 0,
         "runOuts": 0,
         "stumpings": 0,

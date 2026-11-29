@@ -47,10 +47,52 @@ export interface ParsedPlayerRow {
   rawIndex: number;
 }
 
+function isConsentLikeKey(key: string): boolean {
+  const k = key.toLowerCase();
+  if (k.includes("player's latest photo") || k.includes('latest photo') || k.includes('photo location')) {
+    return false;
+  }
+  return k.includes('consent') || k.includes('waiver') || k.includes('eligib') || k.includes('photography, video');
+}
+
+export function isDisplayablePhotoUrl(url?: string | null): boolean {
+  const value = String(url || '').trim();
+  if (!value) return false;
+  if (/agree and accept/i.test(value) || /^no link$/i.test(value)) return false;
+  if (value.startsWith('data:') || value.startsWith('/')) return true;
+  if (!/^https?:\/\//i.test(value)) return false;
+  if (/photos\.app\.goo\.gl|photos\.google\.com/i.test(value)) return false;
+  if (/drive\.google\.com\/drive\//i.test(value) && !/\/d\/|[?&]id=/.test(value)) return false;
+  return true;
+}
+
+export function pickPhotoFromRow(row: Record<string, unknown>): string {
+  const keys = Object.keys(row);
+  const preferred = keys.find((key) => {
+    const k = key.toLowerCase();
+    if (isConsentLikeKey(key)) return false;
+    return (
+      k.includes("player's latest photo") ||
+      k.includes('latest photo') ||
+      k.includes('photo location') ||
+      k.includes('photo url') ||
+      k.includes('photourl')
+    );
+  });
+  const fallback = keys.find((key) => {
+    const k = key.toLowerCase();
+    if (isConsentLikeKey(key)) return false;
+    return k.includes('photo') && !k.includes('photograph');
+  });
+  const raw = String((preferred && row[preferred]) || (fallback && row[fallback]) || '').trim();
+  return normalizePhotoUrl(raw);
+}
+
 export function normalizePhotoUrl(url: string): string {
   if (!url || typeof url !== 'string') return '';
   const trimmed = url.trim();
   if (!trimmed) return '';
+  if (/agree and accept/i.test(trimmed) || /^no link$/i.test(trimmed)) return '';
 
   // Google Drive link conversion: convert share/view links to direct thumbnail/image links
   if (trimmed.includes('drive.google.com') || trimmed.includes('docs.google.com')) {
@@ -59,6 +101,7 @@ export function normalizePhotoUrl(url: string): string {
       const fileId = matchId[1];
       return `https://drive.google.com/thumbnail?id=${fileId}&sz=w400`;
     }
+    return '';
   }
 
   // Dropbox link conversion: dl=0 -> raw=1
@@ -394,9 +437,8 @@ export function parseExcelOrCsv(fileData: ArrayBuffer | string, customGradePrice
     const sponsorTag = isSponsored ? sponsorVal : undefined;
 
     // Photo / Image URL Detection (Handles Google Drive share links, direct URLs, cloud paths)
-    const rawPhoto = String(findVal(['photo', 'photo url', 'photourl', 'image', 'image url', 'picture', 'pic', 'avatar', 'img', 'drive link', 'drive url', 'photo link']) || '').trim();
-    const normalizedPhoto = normalizePhotoUrl(rawPhoto);
-    const photo = normalizedPhoto && (normalizedPhoto.startsWith('http') || normalizedPhoto.startsWith('data:') || normalizedPhoto.startsWith('/') || normalizedPhoto.includes('.')) ? normalizedPhoto : undefined;
+    const normalizedPhoto = pickPhotoFromRow(row);
+    const photo = isDisplayablePhotoUrl(normalizedPhoto) ? normalizedPhoto : undefined;
 
     // CricHeroes Account / Profile Link Detection
     const rawCricHeroes = String(findVal(['cricheroes', 'cricheroes profile', 'cricheroes url', 'cricheroes link', 'profile url', 'account link', 'cricheroes account']) || '').trim();

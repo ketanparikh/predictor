@@ -32,7 +32,7 @@ export const AIAssistantPage: React.FC = () => {
       </div>
 
       {/* Market Dynamic Scarcity Insights */}
-      <div className="p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900 to-amber-950/30 border border-slate-800 space-y-3 shadow-xl">
+      <div className="p-5 rounded-2xl bg-white border border-violet-100 space-y-3 shadow-sm">
         <div className="flex items-center gap-2 text-amber-300 font-bold text-sm">
           <Sparkles className="w-4 h-4" />
           <span>Real-Time Market Dynamic Signals</span>

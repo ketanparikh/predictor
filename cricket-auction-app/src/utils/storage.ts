@@ -448,6 +448,19 @@ export const loadSaveLogs = (): SaveLogEntry[] => {
   return [];
 };
 
+export const replaceSaveLogs = (logs: SaveLogEntry[]): void => {
+  try {
+    localStorage.setItem(STORAGE_KEYS.SAVE_LOGS, JSON.stringify(logs));
+    if (typeof fetch !== 'undefined') {
+      fetch('/api/save-logs-reset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ logs }),
+      }).catch(() => {});
+    }
+  } catch {}
+};
+
 export const appendSaveLog = (entry: SaveLogEntry): void => {
   try {
     const logs = loadSaveLogs();

@@ -1,71 +1,58 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/team.dart';
+import '../utils/auction_live_mapper.dart';
 
 class AuctionService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final String _collection = 'auctions';
   final String _category = 'mens';
 
+  DocumentReference<Map<String, dynamic>> get _liveDoc =>
+      _firestore.collection('auctionLive').doc('current');
+
+  CollectionReference<Map<String, dynamic>> get _legacyTeams =>
+      _firestore.collection(_collection).doc(_category).collection('teams');
+
   // Get all teams
   Future<List<Team>> getTeams() async {
     try {
-      final snapshot = await _firestore
-          .collection(_collection)
-          .doc(_category)
-          .collection('teams')
-          .get();
+      final live = await _liveDoc.get();
+      final mapped = AuctionLiveMapper.fromFirestoreData(live.data());
+      if (mapped.isNotEmpty) return mapped;
 
+      final snapshot = await _legacyTeams.get();
       if (snapshot.docs.isEmpty) {
-        // Initialize 12 teams if they don't exist
         await _initializeTeams();
-        return getTeams(); // Recursive call after initialization
+        return AuctionLiveMapper.placeholders();
       }
-
-      final teams = snapshot.docs
-          .map((doc) {
-            final data = doc.data();
-            return Team.fromMap({...data, 'id': doc.id});
-          })
-          .toList();
-      
-      // Sort by team number (team_1, team_2, etc.)
-      teams.sort((a, b) {
-        final aNum = int.tryParse(a.id.replaceAll('team_', '')) ?? 0;
-        final bNum = int.tryParse(b.id.replaceAll('team_', '')) ?? 0;
-        return aNum.compareTo(bNum);
-      });
-
-      return teams;
+      return _teamsFromLegacy(snapshot);
     } catch (e) {
       print('Error getting teams: $e');
-      return [];
+      return AuctionLiveMapper.placeholders();
     }
   }
 
-  // Stream teams for real-time updates
+  // Stream teams for real-time updates from the live auction
   Stream<List<Team>> getTeamsStream() {
-    return _firestore
-        .collection(_collection)
-        .doc(_category)
-        .collection('teams')
-        .snapshots()
-        .map((snapshot) {
-      final teams = snapshot.docs
-          .map((doc) {
-            final data = doc.data();
-            return Team.fromMap({...data, 'id': doc.id});
-          })
-          .toList();
-      
-      // Sort by team number (team_1, team_2, etc.)
-      teams.sort((a, b) {
-        final aNum = int.tryParse(a.id.replaceAll('team_', '')) ?? 0;
-        final bNum = int.tryParse(b.id.replaceAll('team_', '')) ?? 0;
-        return aNum.compareTo(bNum);
-      });
-
-      return teams;
+    return _liveDoc.snapshots().map((snapshot) {
+      final mapped = AuctionLiveMapper.fromFirestoreData(snapshot.data());
+      if (mapped.isNotEmpty) return mapped;
+      return AuctionLiveMapper.placeholders();
     });
+  }
+
+  List<Team> _teamsFromLegacy(QuerySnapshot<Map<String, dynamic>> snapshot) {
+    final teams = snapshot.docs.map((doc) {
+      final data = doc.data();
+      return Team.fromMap({...data, 'id': doc.id});
+    }).toList();
+
+    teams.sort((a, b) {
+      final aNum = int.tryParse(a.id.replaceAll('team_', '')) ?? 0;
+      final bNum = int.tryParse(b.id.replaceAll('team_', '')) ?? 0;
+      return aNum.compareTo(bNum);
+    });
+    return teams;
   }
 
   // Initialize 12 teams
@@ -73,11 +60,7 @@ class AuctionService {
     try {
       final batch = _firestore.batch();
       for (int i = 1; i <= 12; i++) {
-        final teamRef = _firestore
-            .collection(_collection)
-            .doc(_category)
-            .collection('teams')
-            .doc('team_$i');
+        final teamRef = _legacyTeams.doc('team_$i');
         batch.set(teamRef, {
           'id': 'team_$i',
           'name': 'Team $i',
@@ -94,11 +77,7 @@ class AuctionService {
   // Assign player to team
   Future<void> assignPlayerToTeam(String teamId, String playerName) async {
     try {
-      final teamRef = _firestore
-          .collection(_collection)
-          .doc(_category)
-          .collection('teams')
-          .doc(teamId);
+      final teamRef = _legacyTeams.doc(teamId);
 
       // Get current team data
       final teamDoc = await teamRef.get();
@@ -127,11 +106,7 @@ class AuctionService {
   // Remove player from all teams (before assigning to new team)
   Future<void> _removePlayerFromAllTeams(String playerName) async {
     try {
-      final teamsSnapshot = await _firestore
-          .collection(_collection)
-          .doc(_category)
-          .collection('teams')
-          .get();
+      final teamsSnapshot = await _legacyTeams.get();
 
       final batch = _firestore.batch();
       for (final teamDoc in teamsSnapshot.docs) {
@@ -150,11 +125,7 @@ class AuctionService {
   // Remove player from a specific team
   Future<void> removePlayerFromTeam(String teamId, String playerName) async {
     try {
-      final teamRef = _firestore
-          .collection(_collection)
-          .doc(_category)
-          .collection('teams')
-          .doc(teamId);
+      final teamRef = _legacyTeams.doc(teamId);
 
       final teamDoc = await teamRef.get();
       if (!teamDoc.exists) {
@@ -173,4 +144,3 @@ class AuctionService {
     }
   }
 }
-

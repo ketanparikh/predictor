@@ -22,6 +22,46 @@ class CricHeroesFeedMatch {
   String get matchId => 'ch-$cricheroesMatchId';
 }
 
+class CricHeroesSearchMatch {
+  final int cricheroesMatchId;
+  final String team1;
+  final String team2;
+  final String? tournament;
+  final String? city;
+  final String? status;
+  final String? scoreLine;
+
+  const CricHeroesSearchMatch({
+    required this.cricheroesMatchId,
+    required this.team1,
+    required this.team2,
+    this.tournament,
+    this.city,
+    this.status,
+    this.scoreLine,
+  });
+
+  String get label {
+    final vs = '$team1 vs $team2'.trim();
+    if (tournament == null || tournament!.trim().isEmpty) return vs;
+    return '$vs (${tournament!.trim()})';
+  }
+
+  CricHeroesFeedMatch toFeed() => CricHeroesFeedMatch(
+        cricheroesMatchId: cricheroesMatchId,
+        label: label,
+      );
+}
+
+int? parseCricHeroesMatchId(String input) {
+  final trimmed = input.trim();
+  if (trimmed.isEmpty) return null;
+  if (RegExp(r'^\d{5,}$').hasMatch(trimmed)) return int.parse(trimmed);
+  final scorecard = RegExp(r'scorecard/(\d+)').firstMatch(trimmed);
+  if (scorecard != null) return int.parse(scorecard.group(1)!);
+  return null;
+}
+
 class CricHeroesLiveConfig {
   final bool enabled;
   final bool includeAppFixtures;
@@ -76,8 +116,26 @@ class CricHeroesLiveService {
     );
   }
 
-  Future<CricHeroesLiveConfig> loadConfig() async {
-    if (_config != null) return _config!;
+  CricHeroesLiveConfig get currentConfig => _config ?? CricHeroesLiveConfig.empty;
+
+  Stream<CricHeroesLiveConfig> watchConfig() async* {
+    yield await loadConfig();
+    yield* FirebaseFirestore.instance
+        .collection('config')
+        .doc('liveScoreboard')
+        .snapshots()
+        .map((snap) {
+      final remoteMap = _configMap(snap.data());
+      if (remoteMap != null && remoteMap['matches'] is List) {
+        _config = _configFromMap(remoteMap);
+        return _config!;
+      }
+      return _config ?? CricHeroesLiveConfig.empty;
+    });
+  }
+
+  Future<CricHeroesLiveConfig> loadConfig({bool force = false}) async {
+    if (!force && _config != null) return _config!;
     try {
       final remote = await FirebaseFirestore.instance
           .collection('config')
@@ -148,6 +206,119 @@ class CricHeroesLiveService {
     return controller.stream;
   }
 
+  Future<List<CricHeroesSearchMatch>> searchMatches(String query) async {
+    final trimmed = query.trim();
+    final directId = parseCricHeroesMatchId(trimmed);
+    if (directId != null) {
+      final mini = await _get('/scorecard/get-mini-scorecard/$directId');
+      return [_matchFromPayload(directId, mini)];
+    }
+    if (trimmed.isEmpty) {
+      return searchLiveMatches();
+    }
+    final encoded = Uri.encodeComponent(trimmed);
+    final data = await _get('/search/v2/global-search-all/4/$encoded');
+    return _matchesFrom(data['matches']).take(20).toList();
+  }
+
+  Future<List<CricHeroesSearchMatch>> searchLiveMatches() async {
+    final json = await _getJson('/match/get-matches/1/-1/-1?pageno=1');
+    final data = json['data'];
+    final items = data is List ? data : const [];
+    final live = _matchesFrom(items)
+        .where((match) => (match.status ?? '').toLowerCase() == 'live')
+        .toList();
+    if (live.isNotEmpty) return live.take(20).toList();
+    return _matchesFrom(items).take(20).toList();
+  }
+
+  Future<CricHeroesLiveConfig> saveSelectedMatch(CricHeroesFeedMatch match) async {
+    final previous = _config ?? CricHeroesLiveConfig.empty;
+    final next = CricHeroesLiveConfig(
+      enabled: true,
+      includeAppFixtures: previous.includeAppFixtures,
+      pollInterval: previous.pollInterval,
+      matches: [match],
+    );
+    await FirebaseFirestore.instance.collection('config').doc('liveScoreboard').set({
+      'enabled': true,
+      'includeAppFixtures': next.includeAppFixtures,
+      'pollSeconds': next.pollInterval.inSeconds,
+      'matches': [
+        {
+          'enabled': true,
+          'cricheroesMatchId': match.cricheroesMatchId,
+          'label': match.label,
+        }
+      ],
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    _config = next;
+    return next;
+  }
+
+  List<CricHeroesSearchMatch> _matchesFrom(Object? raw) {
+    if (raw is! List) return const [];
+    final matches = <CricHeroesSearchMatch>[];
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final map = Map<String, dynamic>.from(item);
+      final id = (map['match_id'] as num?)?.toInt();
+      if (id == null) continue;
+      matches.add(_matchFromPayload(id, map));
+    }
+    return matches;
+  }
+
+  CricHeroesSearchMatch _matchFromPayload(int id, Map<String, dynamic> data) {
+    String teamName(dynamic team, String fallbackKey, String fallback) {
+      if (team is Map) {
+        final name = '${team['name'] ?? ''}'.trim();
+        if (name.isNotEmpty) return name;
+      }
+      final flat = '${data[fallbackKey] ?? ''}'.trim();
+      if (flat.isNotEmpty) return flat;
+      return fallback;
+    }
+
+    final team1 = teamName(data['team_a'], 'team_a', 'Team 1');
+    final team2 = teamName(data['team_b'], 'team_b', 'Team 2');
+    final aScore = '${data['team_a_summary'] ?? ''}'.trim();
+    final bScore = '${data['team_b_summary'] ?? ''}'.trim();
+    final scoreLine = [
+      if (aScore.isNotEmpty) aScore,
+      if (bScore.isNotEmpty) bScore,
+    ].join('  ·  ');
+    final tournament = '${data['tournament_name'] ?? ''}'.trim();
+    final city = '${data['city_name'] ?? ''}'.trim();
+    final status = '${data['status'] ?? ''}'.trim();
+    return CricHeroesSearchMatch(
+      cricheroesMatchId: id,
+      team1: team1,
+      team2: team2,
+      tournament: tournament.isEmpty ? null : tournament,
+      city: city.isEmpty ? null : city,
+      status: status.isEmpty ? null : status,
+      scoreLine: scoreLine.isEmpty ? null : scoreLine,
+    );
+  }
+
+  Future<Map<String, dynamic>> _getJson(String path) async {
+    final uri = _requestUri(path);
+    final response = await _client.get(uri, headers: _headers(uri)).timeout(
+          const Duration(seconds: 20),
+        );
+    if (response.statusCode != 200) {
+      throw Exception('CricHeroes HTTP ${response.statusCode} for $path');
+    }
+    final json = jsonDecode(response.body);
+    if (json is! Map) throw Exception('Unexpected response for $path');
+    if (json['status'] != true) {
+      throw Exception(json['error'] ?? json['message'] ?? 'Request failed');
+    }
+    return Map<String, dynamic>.from(json);
+  }
+
   Future<LiveScore> fetchMatch(int cricheroesMatchId) async {
     final mini = await _get('/scorecard/get-mini-scorecard/$cricheroesMatchId');
     final card = await _get('/scorecard/v2/get-scorecard/$cricheroesMatchId');
@@ -166,18 +337,7 @@ class CricHeroesLiveService {
   }
 
   Future<Map<String, dynamic>> _get(String path) async {
-    final uri = _requestUri(path);
-    final response = await _client.get(uri, headers: _headers(uri)).timeout(
-          const Duration(seconds: 20),
-        );
-    if (response.statusCode != 200) {
-      throw Exception('CricHeroes HTTP ${response.statusCode} for $path');
-    }
-    final json = jsonDecode(response.body);
-    if (json is! Map) throw Exception('Unexpected response for $path');
-    if (json['status'] != true) {
-      throw Exception(json['error'] ?? json['message'] ?? 'Request failed');
-    }
+    final json = await _getJson(path);
     final data = json['data'];
     if (data is Map<String, dynamic>) return data;
     if (data is Map) return Map<String, dynamic>.from(data);

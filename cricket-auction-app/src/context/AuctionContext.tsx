@@ -23,6 +23,7 @@ import {
   AppStoredState,
   loadSaveLogs,
   appendSaveLog,
+  replaceSaveLogs,
   loadSaveSnapshots,
   createAndStoreSnapshot,
   getLastSavedTimestamp,
@@ -3324,13 +3325,13 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
     }
   }, []);
 
-  // RESTART AUCTION (Resets auction transactions & returning sold players to pool; PRESERVES Captains, Vice-Captains & player edits)
+  // RESTART AUCTION (Resets sales back to pool; preserves captains/VC; clears local + server + Firestore history)
   const restartAuction = useCallback(async (modifiedBy: string = 'Administrator'): Promise<{ success: boolean; message: string; reversedCount?: number; returnedCount?: number }> => {
     try {
       const reversedCount = transactions.length;
       let returnedCount = 0;
+      const startBudget = rules.startingBudget || 100000;
 
-      // 1. Identify leadership players across all franchises
       const getPlayerLeadershipInfo = (p: Player) => {
         for (const t of teams) {
           if (t.captainPlayerId === p.id || p.captainOfTeamId === t.id || (t.captain && p.name.trim().toLowerCase() === t.captain.trim().toLowerCase())) {
@@ -3354,7 +3355,6 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
         };
       };
 
-      // 2. Reset sold auction players back to pool; strictly preserve Captains & Vice-Captains with their assigned price
       const nextPlayers: Player[] = players.map(p => {
         const info = getPlayerLeadershipInfo(p);
         if (info.isLeadership) {
@@ -3379,8 +3379,6 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
         };
       });
 
-      // 3. Reset team squads keeping ONLY Captain & Vice-Captain, aligning remainingBudget to (100,000 - leadershipCost)
-      const startBudget = rules.startingBudget || 100000;
       const nextTeams: Team[] = teams.map(t => {
         const cap = nextPlayers.find(p =>
           (t.captainPlayerId && p.id === t.captainPlayerId) ||
@@ -3400,10 +3398,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
         if (cap && !preservedSquad.includes(cap.id)) preservedSquad.push(cap.id);
         if (vc && !preservedSquad.includes(vc.id)) preservedSquad.push(vc.id);
 
-        const capCost = Number(cap?.soldPrice || 0);
-        const vcCost = Number(vc?.soldPrice || 0);
-        const leadershipCost = capCost + vcCost;
-        const remainingBudget = Math.max(0, startBudget - leadershipCost);
+        const leadershipCost = Number(cap?.soldPrice || 0) + Number(vc?.soldPrice || 0);
 
         return {
           ...t,
@@ -3413,14 +3408,12 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
           viceCaptainPlayerId: vc ? vc.id : t.viceCaptainPlayerId,
           startingBudget: startBudget,
           totalSpent: leadershipCost,
-          remainingBudget,
+          remainingBudget: Math.max(0, startBudget - leadershipCost),
           squad: preservedSquad,
         };
       });
 
-      const nextTransactions: any[] = [];
-
-      // 4. Update React state in a single synchronous batch
+      const nextTransactions: AuctionTransaction[] = [];
       setPlayers(nextPlayers);
       setTeams(nextTeams);
       setTransactions(nextTransactions);
@@ -3430,41 +3423,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
       setBidHistory([]);
       setTimerSeconds(rules.timerDuration || 15);
 
-      // 5. Save state to localStorage atomically
-      saveStoredState({
-        players: nextPlayers,
-        teams: nextTeams,
-        transactions: nextTransactions,
-        currentPlayerId: null,
-        currentBid: 0,
-        currentBidderId: null,
-        bidHistory: [],
-      });
-
-      // 6. Generate Restart Log Entry
-      const now = new Date();
-      const logEntry: SaveLogEntry = {
-        id: `restart-${Date.now()}`,
-        timestamp: now.toISOString(),
-        type: 'restart',
-        status: 'success',
-        action: 'Auction Restarted',
-        modifiedBy,
-        date: now.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }),
-        time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-        description: `Auction restarted: ${reversedCount} auction sales reversed, ${returnedCount} players returned to pool. Captain & Vice-Captain allotments preserved.`,
-        metadata: {
-          reversedCount,
-          returnedCount,
-          captainVcPreserved: true,
-        },
-      };
-
-      appendSaveLog(logEntry);
-      setSaveLogs(prev => [logEntry, ...prev.filter(l => l.id !== logEntry.id)].slice(0, 500));
-
-      // 7. Broadcast state to all other windows & push to server
-      const snapshotState: AppStoredState = {
+      const nextState: AppStoredState = {
         teams: nextTeams,
         players: nextPlayers,
         transactions: nextTransactions,
@@ -3476,23 +3435,53 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
         bidHistory: [],
         auctionOrderMode,
         customAuctionOrderIds,
-        lastSaved: now.toISOString(),
+        lastSaved: new Date().toISOString(),
       };
-      broadcastState(snapshotState);
-      pushStateToServer(snapshotState);
+      saveStoredState(nextState);
+      lastPushedJsonRef.current = '';
+      pushStateToServer(nextState);
+      await pushAuctionStateToFirestore(nextState);
+      broadcastState(nextState);
 
-      // 8. Push to server restart endpoint
+      const now = new Date();
+      const logEntry: SaveLogEntry = {
+        id: `restart-${Date.now()}`,
+        timestamp: now.toISOString(),
+        type: 'restart',
+        status: 'success',
+        action: 'Auction Restarted',
+        modifiedBy,
+        date: now.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }),
+        time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        description: `Auction reset: ${reversedCount} sales cleared from local storage, server, and Firestore. ${returnedCount} players returned to pool. Captain & Vice-Captain allotments preserved.`,
+        metadata: {
+          reversedCount,
+          returnedCount,
+          captainVcPreserved: true,
+          clearedDatabase: true,
+        },
+      };
+
+      replaceSaveLogs([logEntry]);
+      setSaveLogs([logEntry]);
+
       try {
         await fetch('/api/auction-restart', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ modifiedBy, teams: nextTeams, players: nextPlayers, transactions: [] }),
+          body: JSON.stringify({
+            modifiedBy,
+            clearLogs: true,
+            teams: nextTeams,
+            players: nextPlayers,
+            transactions: [],
+          }),
         });
       } catch {}
 
       return {
         success: true,
-        message: 'AUCTION SUCCESSFULLY RESTARTED',
+        message: 'AUCTION SUCCESSFULLY RESET',
         reversedCount,
         returnedCount,
       };
@@ -3500,7 +3489,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
       console.error('Failed to restart auction:', err);
       return {
         success: false,
-        message: 'Failed to restart auction',
+        message: 'Failed to reset auction',
       };
     }
   }, [teams, players, transactions, rules, tournament, auctionOrderMode, customAuctionOrderIds, broadcastState, pushStateToServer]);

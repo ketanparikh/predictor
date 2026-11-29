@@ -11,11 +11,20 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const XLSX = require(path.join(ROOT, 'cricket-auction-app/node_modules/xlsx'));
 
-const FILE_S4_CANDIDATES = [
-  path.join(ROOT, 'assets/JCPL 4 Registeration.xlsx'),
-  path.join(ROOT, 'assets/JCPL 4 Registeration (Responses).xlsx'),
-];
-const FILE_S4 = FILE_S4_CANDIDATES.find((file) => fs.existsSync(file));
+function latestJcpl4Excel() {
+  const dir = path.join(ROOT, 'assets');
+  if (!fs.existsSync(dir)) return null;
+  const files = fs.readdirSync(dir)
+    .filter((name) => /^jcpl\s*4\s*regist/i.test(name) && /\.xlsx$/i.test(name))
+    .map((name) => {
+      const filePath = path.join(dir, name);
+      return { filePath, mtime: fs.statSync(filePath).mtimeMs };
+    })
+    .sort((a, b) => b.mtime - a.mtime);
+  return files[0]?.filePath || null;
+}
+
+const FILE_S4 = latestJcpl4Excel();
 const FILE_S3_STATS = path.join(ROOT, 'assets/config/jcpl3_player_stats.json');
 const FILE_INDEX = path.join(ROOT, 'cricket-auction-app/src/data/jcplPlayerIndex.json');
 const OUT_STATS = path.join(ROOT, 'assets/config/jcpl4_player_stats.json');
@@ -77,6 +86,54 @@ function extractUrl(text) {
 function col(row, test) {
   const key = Object.keys(row).find((k) => test(k.toLowerCase()));
   return key ? String(row[key] ?? '').trim() : '';
+}
+
+function isConsentLikeKey(key) {
+  const k = String(key || '').toLowerCase();
+  if (k.includes("player's latest photo") || k.includes('latest photo') || k.includes('photo location')) {
+    return false;
+  }
+  return k.includes('consent') || k.includes('waiver') || k.includes('eligib') || k.includes('photography, video');
+}
+
+function normalizePhotoUrl(url) {
+  const trimmed = String(url || '').trim();
+  if (!trimmed || /agree and accept/i.test(trimmed) || /^no link$/i.test(trimmed)) return '';
+  if (trimmed.includes('drive.google.com') || trimmed.includes('docs.google.com')) {
+    const matchId = trimmed.match(/\/d\/([a-zA-Z0-9_-]+)/) || trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    if (matchId?.[1]) return `https://drive.google.com/thumbnail?id=${matchId[1]}&sz=w400`;
+    return '';
+  }
+  if (trimmed.includes('dropbox.com')) return trimmed.replace('dl=0', 'raw=1');
+  return trimmed;
+}
+
+function isDisplayablePhotoUrl(url) {
+  const value = String(url || '').trim();
+  if (!value) return false;
+  if (/agree and accept/i.test(value) || /^no link$/i.test(value)) return false;
+  if (value.startsWith('data:') || value.startsWith('/')) return true;
+  if (!/^https?:\/\//i.test(value)) return false;
+  if (/photos\.app\.goo\.gl|photos\.google\.com/i.test(value)) return false;
+  if (/drive\.google\.com\/drive\//i.test(value) && !/\/d\/|[?&]id=/.test(value)) return false;
+  return true;
+}
+
+function pickPhoto(row) {
+  const keys = Object.keys(row);
+  const preferred = keys.find((key) => {
+    const k = key.toLowerCase();
+    if (isConsentLikeKey(key)) return false;
+    return k.includes("player's latest photo") || k.includes('latest photo') || k.includes('photo location') || k.includes('photo url');
+  });
+  const fallback = keys.find((key) => {
+    const k = key.toLowerCase();
+    if (isConsentLikeKey(key)) return false;
+    return k.includes('photo') && !k.includes('photograph');
+  });
+  const raw = String((preferred && row[preferred]) || (fallback && row[fallback]) || '').trim();
+  const normalized = normalizePhotoUrl(raw);
+  return isDisplayablePhotoUrl(normalized) ? normalized : '';
 }
 
 function mapCategory(category) {
@@ -385,7 +442,7 @@ function writeJson(filePath, data) {
 
 function main() {
   if (!FILE_S4 || !fs.existsSync(FILE_S4)) {
-    throw new Error('Missing Excel: JCPL 4 Registeration.xlsx');
+    throw new Error('Missing Excel: JCPL 4 registration workbook in assets/');
   }
   const wb = XLSX.readFile(FILE_S4);
   const rawRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {
@@ -420,7 +477,7 @@ function main() {
     const flat = col(row, (k) => k.includes('flat'));
     const contact = col(row, (k) => k.includes('phone') || k.includes('contact') || k.includes('whatsapp'));
     const achievements = col(row, (k) => k.includes('achievement') || k.includes('crickhero'));
-    const photo = col(row, (k) => k.includes('photo'));
+    const photo = pickPhoto(row);
     const sponsor = col(row, (k) => k.includes('sponsor'));
     const timestamp = col(row, (k) => k === 'timestamp');
     const cricheroesUrl = extractUrl(achievements);
@@ -588,6 +645,7 @@ function main() {
     });
   }
 
+  console.log(`JCPL 4 source: ${path.basename(FILE_S4)}`);
   console.log(`JCPL 4 stats: ${players.length} players, ${counts.matched} matched`);
   console.log(`  Mens ${counts.Mens} · Womens ${counts.Womens} · Boys ${counts.Boys} · Girls ${counts.Girls}`);
 }

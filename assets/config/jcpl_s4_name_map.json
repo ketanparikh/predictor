@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-10T11:38:37.404Z",
+  "generatedAt": "2026-11-25T08:43:14.532Z",
   "byPlayerId": {
     "15917": "Manish Singh",
     "17425": "Ashish Singh",
@@ -9,6 +9,7 @@
     "468045": "Nitin Verma",
     "558113": "Vikas Jadhav",
     "1415762": "Rehet kalsi",
+    "2192569": "Mandar Dehadrai",
     "2445280": "Abhishek Mathur",
     "2532316": "Aayush Asawa",
     "2543231": "Amol pawar",
@@ -58,6 +59,7 @@
     "26543017": "Arjun Ganesh",
     "26564445": "Sagar Patole",
     "26648211": "Vikas Gaikwad",
+    "26650544": "ARNAV SHINDE",
     "27484932": "Dinesh Mandava",
     "29245657": "Swarnim Chavan",
     "29521905": "Shyamsunder Mandava",
@@ -68,6 +70,7 @@
     "34755560": "Vivek Vichare",
     "34767176": "Pallavi Vichare",
     "34779059": "Sachin Jain",
+    "34779416": "Nishant patil",
     "34779447": "Siddharth Pednekar",
     "34780077": "Nikhil Owalekar",
     "34780078": "Gajanan Jadhao",
@@ -85,6 +88,7 @@
     "35462111": "Ketan Parikh",
     "35479754": "Robin Vijay",
     "35540300": "Hridhaan Parikh",
+    "35603771": "Rashmi Amritkar",
     "35617127": "Shubhangi patkar",
     "36380945": "SULTAAN",
     "39185884": "Manit Bathiya",
@@ -277,6 +281,11 @@
     "ashish singh": "Ashish Singh",
     "shweta singhal jade e": "Avisha singhal",
     "avisha singhal": "Avisha singhal",
-    "pravin muley": "Pravin Muley"
+    "pravin muley": "Pravin Muley",
+    "mandar dehadrai": "Mandar Dehadrai",
+    "arnav shinde": "ARNAV SHINDE",
+    "rahul r shinde": "ARNAV SHINDE",
+    "nishant patil": "Nishant patil",
+    "rashmi amritkar": "Rashmi Amritkar"
   }
 }

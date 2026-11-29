@@ -6,7 +6,7 @@
   "toDate": "",
   "ground": "Jade City",
   "overall": {
-    "Players": "29",
+    "Players": "30",
     "Source": "JCPL 4 registrations with Season 1–3 JCPL stats only"
   },
   "teams": [],
@@ -243,6 +243,53 @@
         "catches": 0,
         "caughtBehind": 0,
         "runOuts": 0,
+        "stumpings": 0,
+        "assistedRunOuts": 0
+      }
+    },
+    {
+      "playerId": 26650544,
+      "name": "ARNAV SHINDE",
+      "team": "Jade C133",
+      "matches": 10,
+      "batting": {
+        "innings": 4,
+        "notOut": 2,
+        "runs": 5,
+        "highScore": "4",
+        "avg": 2.5,
+        "sr": 41.67,
+        "thirties": 0,
+        "fifties": 0,
+        "hundreds": 0,
+        "fours": 0,
+        "sixes": 0,
+        "ducks": 1,
+        "won": 0,
+        "loss": 0
+      },
+      "bowling": {
+        "innings": 4,
+        "overs": "4.0",
+        "maidens": 0,
+        "wickets": 3,
+        "runs": 44,
+        "best": "1/9",
+        "threeWickets": 0,
+        "fiveWickets": 0,
+        "economy": 11,
+        "sr": 8,
+        "avg": 14.67,
+        "wides": 7,
+        "noBalls": 0,
+        "dots": 13,
+        "fours": 0,
+        "sixes": 0
+      },
+      "fielding": {
+        "catches": 1,
+        "caughtBehind": 0,
+        "runOuts": 1,
         "stumpings": 0,
         "assistedRunOuts": 0
       }

@@ -31,7 +31,7 @@ class _AuctionsTabState extends State<AuctionsTab> {
       children: [
         if (isAdmin)
           Material(
-            color: const Color(0xFF0F172A),
+            color: const Color(0xFFEEF2FF),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
               child: Row(
@@ -42,16 +42,18 @@ class _AuctionsTabState extends State<AuctionsTab> {
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.6,
-                      color: Colors.white70,
+                      color: AppTheme.primaryColor.withValues(alpha: 0.7),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.06),
+                        color: Colors.white,
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Colors.white24),
+                        border: Border.all(
+                          color: AppTheme.primaryColor.withValues(alpha: 0.18),
+                        ),
                       ),
                       child: Row(
                         children: [
@@ -115,14 +117,19 @@ class _AuctionModeButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? Colors.white : Colors.white70;
+    final color = selected ? Colors.white : AppTheme.secondaryColor;
     return Material(
-      color: selected ? const Color(0xFF1D4ED8) : Colors.transparent,
+      color: Colors.transparent,
       borderRadius: BorderRadius.circular(8),
       child: InkWell(
         onTap: selected ? null : onTap,
         borderRadius: BorderRadius.circular(8),
-        child: Padding(
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: selected ? AppTheme.energyGradient : null,
+            color: selected ? null : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+          ),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,

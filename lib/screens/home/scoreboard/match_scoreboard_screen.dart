@@ -82,6 +82,41 @@ class _MatchScoreboardScreenState extends State<MatchScoreboardScreen> {
     await _save(previous, fromUndo: true);
   }
 
+  Future<void> _resetMatch() async {
+    final score = _lastShown ?? widget.initial;
+    final label = '${score.team1} vs ${score.team2}';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Reset match?'),
+        content: Text(
+          'Delete live score data for $label? This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Reset'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await _service.deleteScore(score.matchId);
+      if (!mounted) return;
+      Navigator.of(context).maybePop();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not reset match. $e')),
+      );
+    }
+  }
+
   LiveScore _merged(LiveScore? remote) {
     final initial = widget.initial;
     final base = remote ?? initial;
@@ -190,6 +225,19 @@ class _MatchScoreboardScreenState extends State<MatchScoreboardScreen> {
                 tooltip: 'Back',
                 onPressed: () => Navigator.of(context).maybePop(),
               ),
+              actions: [
+                if (isAdmin)
+                  TextButton(
+                    onPressed: _resetMatch,
+                    child: const Text(
+                      'Reset',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+              ],
               titleSpacing: 8,
               title: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -232,7 +280,7 @@ class _MatchScoreboardScreenState extends State<MatchScoreboardScreen> {
                   color: kScoreboardNavy,
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                   child: Text(
-                    '${widget.dayName}${widget.match.time != null ? '  •  ${widget.match.time}' : ''}${score.isWeekendMatch ? '  •  Weekend' : ''}${score.isCricHeroes ? '  •  CricHeroes' : '  •  JCPL-4'}',
+                    '${widget.dayName}${widget.match.time != null ? '  •  ${widget.match.time}' : ''}${score.isCricHeroes ? '  •  CricHeroes' : '  •  JCPL-4'}',
                     style: TextStyle(
                       color: Colors.white.withOpacity(0.65),
                       fontSize: 12,

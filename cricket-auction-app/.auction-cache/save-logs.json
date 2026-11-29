@@ -1,5 +1,17 @@
 [
   {
+    "id": "log-1795936942739-yaff",
+    "timestamp": "2026-11-29T07:22:22.739Z",
+    "type": "manual",
+    "status": "success",
+    "description": "Manual checkpoint triggered by organizer",
+    "itemCountSummary": {
+      "teams": 12,
+      "players": 105,
+      "transactions": 3
+    }
+  },
+  {
     "id": "cancel-auction-jcpl4-3-1795872254373",
     "timestamp": "2026-11-28T13:24:14.373Z",
     "date": "28/11/2026",

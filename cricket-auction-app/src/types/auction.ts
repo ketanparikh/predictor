@@ -1,3 +1,32 @@
+export type AuctionCategory = 'MEN' | 'WOMEN' | 'KIDS';
+
+export const AUCTION_CATEGORY_META: Record<
+  AuctionCategory,
+  { id: AuctionCategory; label: string; shortLabel: string; hasGrades: boolean; description: string }
+> = {
+  MEN: {
+    id: 'MEN',
+    label: "Men's Auction",
+    shortLabel: "Men's",
+    hasGrades: true,
+    description: 'Official JCPL 4 Men’s Tournament Auction with A+, A, B, and C player grades.',
+  },
+  WOMEN: {
+    id: 'WOMEN',
+    label: "Women's Auction",
+    shortLabel: "Women's",
+    hasGrades: false,
+    description: 'Independent Women’s Tournament Auction with dedicated teams, players, and purses.',
+  },
+  KIDS: {
+    id: 'KIDS',
+    label: "Kids' Auction",
+    shortLabel: "Kids'",
+    hasGrades: false,
+    description: 'Independent Kids’ Tournament Auction with dedicated teams, players, and purses.',
+  },
+};
+
 export type PlayerRole = 'Batsman' | 'Bowler' | 'Wicketkeeper';
 export type PlayerGrade = 'A+' | 'A' | 'B' | 'C';
 export type BattingStyle = 'Right-hand bat' | 'Left-hand bat';
@@ -110,6 +139,7 @@ export interface AuctionTransaction {
   soldPrice: number;
   timestamp: string;
   bidHistory: BidRecord[];
+  saleType?: 'auction' | 'direct_sell' | 'direct_add';
   undone?: boolean;
 }
 

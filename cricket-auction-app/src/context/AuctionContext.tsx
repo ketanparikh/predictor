@@ -13,26 +13,28 @@ import {
   GradeCategoryMaxBid,
   SaveLogEntry,
   SaveSnapshot,
-  ActiveAuctionSession
+  ActiveAuctionSession,
+  AuctionCategory
 } from '../types/auction';
 import { initialTeams, initialAuctionRules, initialTournamentInfo } from '../data/demoData';
 import {
-  loadStoredState,
-  saveStoredState,
-  clearAuctionStorage,
+  loadStoredState as _loadStoredState,
+  saveStoredState as _saveStoredState,
+  clearAuctionStorage as _clearAuctionStorage,
   AppStoredState,
-  loadSaveLogs,
-  appendSaveLog,
-  replaceSaveLogs,
-  loadSaveSnapshots,
-  createAndStoreSnapshot,
-  getLastSavedTimestamp,
-  loadPlayerOverrides,
-  savePlayerOverride,
-  saveAllPlayerOverrides,
+  loadSaveLogs as _loadSaveLogs,
+  appendSaveLog as _appendSaveLog,
+  replaceSaveLogs as _replaceSaveLogs,
+  loadSaveSnapshots as _loadSaveSnapshots,
+  createAndStoreSnapshot as _createAndStoreSnapshot,
+  getLastSavedTimestamp as _getLastSavedTimestamp,
+  loadPlayerOverrides as _loadPlayerOverrides,
+  savePlayerOverride as _savePlayerOverride,
+  saveAllPlayerOverrides as _saveAllPlayerOverrides,
   applyPlayerOverrides,
   sanitizeAuctionState,
   sanitizeSingleActiveAuctionPlayer,
+  isReadOnlyClientWindow,
 } from '../utils/storage';
 import {
   loadAuctionStateFromFirestore,
@@ -60,6 +62,8 @@ export interface LastAuctionResult {
 }
 
 interface AuctionContextType {
+  category: AuctionCategory;
+  hasGrades: boolean;
   teams: Team[];
   players: Player[];
   transactions: AuctionTransaction[];
@@ -219,13 +223,36 @@ export function calculateMaxBidForTeam(
   };
 }
 
-export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+export const AuctionProvider: React.FC<{ children: ReactNode; category?: AuctionCategory }> = ({
+  children,
+  category = 'MEN',
+}) => {
+  const hasGrades = category === 'MEN';
+  const saveStoredState = useCallback((s: Partial<AppStoredState>) => _saveStoredState(s, category), [category]);
+  const loadStoredState = useCallback(() => _loadStoredState(category), [category]);
+  const savePlayerOverride = useCallback((id: string, ovr: Partial<Player>) => _savePlayerOverride(id, ovr, category), [category]);
+  const saveAllPlayerOverrides = useCallback((ovr: Record<string, Partial<Player>>) => _saveAllPlayerOverrides(ovr, category), [category]);
+  const loadPlayerOverrides = useCallback(() => _loadPlayerOverrides(category), [category]);
+  const appendSaveLog = useCallback((entry: SaveLogEntry) => _appendSaveLog(entry, category), [category]);
+  const loadSaveLogs = useCallback(() => _loadSaveLogs(category), [category]);
+  const replaceSaveLogs = useCallback((logs: SaveLogEntry[]) => _replaceSaveLogs(logs, category), [category]);
+  const loadSaveSnapshots = useCallback(() => _loadSaveSnapshots(category), [category]);
+  const createAndStoreSnapshot = useCallback((desc: string, st: AppStoredState, name?: string) => _createAndStoreSnapshot(desc, st, name, category), [category]);
+  const clearAuctionStorage = useCallback(() => _clearAuctionStorage(category), [category]);
+  const getLastSavedTimestamp = useCallback(() => _getLastSavedTimestamp(category), [category]);
   const [isLoaded, setIsLoaded] = useState(false);
-  const [teams, setTeams] = useState<Team[]>(initialTeams);
+  const [teams, setTeams] = useState<Team[]>(category === 'MEN' ? initialTeams : []);
   const [players, setPlayers] = useState<Player[]>([]);
   const [transactions, setTransactions] = useState<AuctionTransaction[]>([]);
   const [rules, setRules] = useState<AuctionRules>(initialAuctionRules);
-  const [tournament, setTournament] = useState<TournamentInfo>(initialTournamentInfo);
+  const [tournament, setTournament] = useState<TournamentInfo>(
+    category === 'MEN'
+      ? initialTournamentInfo
+      : {
+          ...initialTournamentInfo,
+          name: category === 'WOMEN' ? "JCPL 4 — Women's Auction" : "JCPL 4 — Kids' Auction",
+        }
+  );
   
   const [currentPlayerId, setCurrentPlayerId] = useState<string | null>(null);
   const [currentBid, setCurrentBid] = useState<number>(0);
@@ -263,15 +290,8 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
   // Broadcast channel for multi-screen sync
   const [channel, setChannel] = useState<BroadcastChannel | null>(null);
 
-  // Helper to reliably check if current window is spectator/projector
-  const isSpectatorOrProjectorView = (): boolean => {
-    if (typeof window === 'undefined') return false;
-    const hash = window.location.hash.toLowerCase();
-    const isRemoteTunnel = window.location.hostname.includes('trycloudflare.com');
-    if (hash === '#spectator' || hash === '#projector') return true;
-    if (isRemoteTunnel && hash !== '#admin') return true;
-    return false;
-  };
+  // Helper to reliably check if current window is spectator/projector/captain-view
+  const isSpectatorOrProjectorView = (): boolean => isReadOnlyClientWindow();
 
   // Load initial state
   useEffect(() => {
@@ -321,7 +341,22 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
     };
 
     const withRoster = (state: AppStoredState): AppStoredState => {
-      const sanitized = sanitizeAuctionState(state);
+      const sanitized = sanitizeAuctionState(state, category);
+      if (category !== 'MEN') {
+        const deduplicated = deduplicatePlayers(sanitized.players || []);
+        const finalPlayers = applyPlayerOverrides(deduplicated, loadPlayerOverrides());
+        const { sanitizedPlayers, sanitizedCurrentPlayerId } = sanitizeSingleActiveAuctionPlayer(
+          deduplicatePlayers(finalPlayers),
+          sanitized.currentPlayerId ?? null
+        );
+        return {
+          ...sanitized,
+          players: sanitizedPlayers,
+          currentPlayerId: sanitizedCurrentPlayerId,
+          teams: sanitized.teams || [],
+        };
+      }
+
       const prices = sanitized.rules?.gradeBasePrices || initialAuctionRules.gradeBasePrices!;
       const basePlayers = shouldReplaceWithMensRoster(sanitized.players || [])
         ? bundledJcpl4AsPlayers(prices, 'mens')
@@ -348,10 +383,10 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
 
     if (isSpectator) {
       try {
-        const cached = sessionStorage.getItem('cricket_auction_spectator_fast_cache');
+        const cached = sessionStorage.getItem(`cricket_auction_spectator_fast_cache_${category}`);
         if (cached) {
           const parsed = withRoster(JSON.parse(cached) as AppStoredState);
-          if (parsed.players.length && parsed.teams.length) {
+          if (parsed.players.length || parsed.teams.length) {
             applyStored(parsed);
           }
         }
@@ -366,9 +401,9 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
 
       try {
         const [stateRes, overridesRes, logsRes] = await Promise.all([
-          fetch('/api/auction-state').catch(() => null),
-          fetch('/api/player-overrides').catch(() => null),
-          fetch('/api/save-logs').catch(() => null),
+          fetch(`/api/auction-state?category=${category}`).catch(() => null),
+          fetch(`/api/player-overrides?category=${category}`).catch(() => null),
+          fetch(`/api/save-logs?category=${category}`).catch(() => null),
         ]);
         if (stateRes && stateRes.ok) {
           serverState = await stateRes.json();
@@ -381,7 +416,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
         }
       } catch {}
 
-      const remote = await loadAuctionStateFromFirestore();
+      const remote = category === 'MEN' ? await loadAuctionStateFromFirestore() : null;
       if (cancelled) return;
 
       // Merge server overrides with local storage overrides
@@ -391,7 +426,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
 
       // Choose base state: prefer disk serverState if it has players/teams, otherwise local
       let candidate: AppStoredState = local;
-      if (serverState && serverState.players && serverState.players.length > 0) {
+      if (serverState && ((serverState.players && serverState.players.length > 0) || (serverState.teams && serverState.teams.length > 0))) {
         candidate = serverState;
       } else if (remote && remote.players && remote.players.length > 0 && !local.players?.length) {
         candidate = remote;
@@ -459,7 +494,9 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
         (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
       );
       setSaveLogs(mergedLogs);
-      localStorage.setItem('cricket_auction_save_logs_v3', JSON.stringify(mergedLogs));
+      if (!isSpectator) {
+        replaceSaveLogs(mergedLogs);
+      }
 
       setSaveSnapshots(loadSaveSnapshots());
       setLastSavedTimestamp(getLastSavedTimestamp());
@@ -467,7 +504,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
     })();
 
     if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
-      const bc = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
+      const bc = new BroadcastChannel(`${BROADCAST_CHANNEL_NAME}_${category}`);
       setChannel(bc);
 
       bc.onmessage = (event) => {
@@ -475,7 +512,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
           const isReadOnly = isSpectatorOrProjectorView();
           if (isReadOnly) {
             const payload = event.data.payload as AppStoredState;
-            if (payload?.players?.length) {
+            if (payload?.players || payload?.teams) {
               applyStored(withRoster(payload));
             }
           }
@@ -491,7 +528,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [category]);
 
   // Broadcast state helper (Same browser tabs)
   const broadcastState = useCallback((stateToBroadcast: AppStoredState) => {
@@ -508,20 +545,23 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
 
   // Push state to server (Cross-device Wi-Fi sync for mobile spectator phones & projector screens)
   const pushStateToServer = useCallback((stateToPush: AppStoredState) => {
+    if (isReadOnlyClientWindow()) return;
     try {
       const json = fingerprintState(stateToPush);
       if (lastPushedJsonRef.current === json) return;
       lastPushedJsonRef.current = json;
 
-      fetch('/api/auction-state', {
+      fetch(`/api/auction-state?category=${category}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: json,
       }).catch(() => {});
-      void pushAuctionStateToFirestore(stateToPush);
-      void pushPlayerStatsCatalogToFirestore(stateToPush.players || []);
+      if (category === 'MEN') {
+        void pushAuctionStateToFirestore(stateToPush);
+        void pushPlayerStatsCatalogToFirestore(stateToPush.players || []);
+      }
     } catch {}
-  }, []);
+  }, [category]);
 
   // Persist state changes (Admin mode only pushes to server to prevent spectators from overwriting)
   useEffect(() => {
@@ -547,33 +587,40 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
     broadcastState(stateObj);
     pushStateToServer(stateObj);
     setLastSavedTimestamp(new Date().toISOString());
-  }, [teams, players, transactions, rules, tournament, currentPlayerId, currentBid, currentBidderId, bidHistory, auctionOrderMode, customAuctionOrderIds, isLoaded, broadcastState, pushStateToServer]);
+  }, [teams, players, transactions, rules, tournament, currentPlayerId, currentBid, currentBidderId, bidHistory, auctionOrderMode, customAuctionOrderIds, isLoaded, broadcastState, pushStateToServer, category]);
 
   // Network Real-Time Sync Listener (Live Spectator & Projector cross-device sync)
   useEffect(() => {
     const checkIsSpectatorOrProjector = () => isSpectatorOrProjectorView();
 
     const applyIncomingState = (payload: AppStoredState) => {
-      if (!payload || !payload.teams?.length) return;
-      if (!payload.players?.length) return;
-      payload = sanitizeAuctionState(payload);
-      const prices = payload.rules?.gradeBasePrices || initialAuctionRules.gradeBasePrices!;
-      if (shouldReplaceWithMensRoster(payload.players)) {
-        payload = { ...payload, players: bundledJcpl4AsPlayers(prices, 'mens') };
+      if (!payload) return;
+      if (category === 'MEN' && (!payload.teams?.length || !payload.players?.length)) return;
+      payload = sanitizeAuctionState(payload, category);
+      if (category === 'MEN') {
+        const prices = payload.rules?.gradeBasePrices || initialAuctionRules.gradeBasePrices!;
+        if (shouldReplaceWithMensRoster(payload.players)) {
+          payload = { ...payload, players: bundledJcpl4AsPlayers(prices, 'mens') };
+        }
+        payload = {
+          ...payload,
+          players: deduplicatePlayers(
+            regradeAuctionPlayers(
+              mergeBundledCareerStats(deduplicatePlayers(payload.players || []), prices, 'mens'),
+              prices,
+              false,
+            )
+          ),
+        };
+      } else {
+        payload = {
+          ...payload,
+          players: deduplicatePlayers(payload.players || []),
+        };
       }
-      payload = {
-        ...payload,
-        players: deduplicatePlayers(
-          regradeAuctionPlayers(
-            mergeBundledCareerStats(deduplicatePlayers(payload.players || []), prices, 'mens'),
-            prices,
-            false,
-          )
-        ),
-      };
       try {
         if (typeof window !== 'undefined' && checkIsSpectatorOrProjector()) {
-          sessionStorage.setItem('cricket_auction_spectator_fast_cache', JSON.stringify(payload));
+          sessionStorage.setItem(`cricket_auction_spectator_fast_cache_${category}`, JSON.stringify(payload));
         }
       } catch {}
       const overrides = loadPlayerOverrides();
@@ -642,7 +689,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
       // Only spectators and projectors sync from server; admin is the authoritative source
       if (!checkIsSpectatorOrProjector()) return;
 
-      fetch('/api/auction-state')
+      fetch(`/api/auction-state?category=${category}`)
         .then(res => res.ok ? res.json() : null)
         .then(data => {
           if (data && checkIsSpectatorOrProjector()) {
@@ -652,20 +699,22 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
         .catch(() => {});
     };
 
-    // 1. Initial fetch from server (only for spectator or projector)
+    // 1. Initial fetch from server (only for spectator, projector, or C/VC view)
     if (checkIsSpectatorOrProjector()) {
       fetchLatestServerState();
     }
 
-    const unsubFirestore = subscribeAuctionStateFromFirestore((data) => {
-      if (!checkIsSpectatorOrProjector()) return;
-      try {
-        const incoming = fingerprintState(data);
-        if (incoming === lastPushedJsonRef.current) return;
-        lastPushedJsonRef.current = incoming;
-      } catch {}
-      applyIncomingState(data);
-    });
+    const unsubFirestore = category === 'MEN'
+      ? subscribeAuctionStateFromFirestore((data) => {
+          if (!checkIsSpectatorOrProjector()) return;
+          try {
+            const incoming = fingerprintState(data);
+            if (incoming === lastPushedJsonRef.current) return;
+            lastPushedJsonRef.current = incoming;
+          } catch {}
+          applyIncomingState(data);
+        })
+      : () => {};
 
     // 2. React immediately to hash changes (e.g. entering #spectator or #projector)
     const handleHashChange = () => {
@@ -676,7 +725,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
     window.addEventListener('hashchange', handleHashChange);
 
     // 3. Instant cross-tab storage listener (Zero latency on same device/browser)
-    const handleStorageChange = (e: StorageEvent) => {
+    const handleStorageChange = () => {
       if (checkIsSpectatorOrProjector()) {
         try {
           const stored = loadStoredState();
@@ -690,7 +739,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
     let es: EventSource | null = null;
     const connectSSE = () => {
       try {
-        es = new EventSource('/api/auction-stream');
+        es = new EventSource(`/api/auction-stream?category=${category}`);
         es.onmessage = (evt) => {
           try {
             if (evt.data && evt.data.trim().startsWith('{')) {
@@ -2050,6 +2099,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
       soldPrice: finalPrice,
       timestamp: new Date().toISOString(),
       bidHistory: [...bidHistory],
+      saleType: 'auction',
     };
     const updatedTransactions = [tx, ...transactions];
     setTransactions(updatedTransactions);
@@ -2208,6 +2258,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
       soldPrice: finalPrice,
       timestamp: new Date().toISOString(),
       bidHistory: [...bidHistory],
+      saleType: 'direct_sell',
     };
     const updatedTransactions = [tx, ...transactions];
     setTransactions(updatedTransactions);
@@ -2374,6 +2425,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
       soldPrice: amount,
       timestamp: new Date().toISOString(),
       bidHistory: [],
+      saleType: 'direct_add',
     };
     const updatedTx = [newTx, ...transactions];
 
@@ -2722,6 +2774,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
 
   // EDIT PLAYER (With permanent storage and detailed audit logging)
   const editPlayer = useCallback((rawPlayer: Player, modifiedBy: string = 'Administrator') => {
+    if (isReadOnlyClientWindow()) return;
     // 0. Ensure player grade is normalized
     const updatedPlayer: Player = {
       ...rawPlayer,
@@ -2822,6 +2875,9 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
       targetGrade: PlayerGrade,
       modifiedBy: string = 'Administrator'
     ): { success: boolean; modifiedCount: number; message: string; bulkBatchId: string } => {
+      if (isReadOnlyClientWindow()) {
+        return { success: false, modifiedCount: 0, message: 'Read-only access: modifications are not permitted.', bulkBatchId: '' };
+      }
       const normalizedTarget = normalizeGrade(targetGrade);
       const bulkBatchId = `bulk-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       const targetIdSet = new Set(playerIds);
@@ -2916,6 +2972,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
 
   // DELETE PLAYER
   const deletePlayer = useCallback((playerId: string) => {
+    if (isReadOnlyClientWindow()) return;
     setPlayers(prev => {
       const updated = prev.filter(p => p.id !== playerId);
       saveStoredState({ players: updated });
@@ -2935,6 +2992,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
 
   // DELETE ALL PLAYERS AT ONCE
   const deleteAllPlayers = useCallback(() => {
+    if (isReadOnlyClientWindow()) return;
     setPlayers([]);
     saveStoredState({ players: [] });
     // Reset active auction if a player is in progress
@@ -3269,31 +3327,44 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
   // RESET TO DEMO DATA
   const resetToDemoData = useCallback(() => {
     clearAuctionStorage();
-    const prices = initialAuctionRules.gradeBasePrices!;
-    setTeams(initialTeams);
-    setPlayers(bundledJcpl4AsPlayers(prices, 'mens'));
+    if (category === 'MEN') {
+      const prices = initialAuctionRules.gradeBasePrices!;
+      setTeams(initialTeams);
+      setPlayers(bundledJcpl4AsPlayers(prices, 'mens'));
+      setTournament(initialTournamentInfo);
+    } else {
+      setTeams([]);
+      setPlayers([]);
+      setTournament({
+        ...initialTournamentInfo,
+        name: category === 'WOMEN' ? "JCPL 4 — Women's Auction" : "JCPL 4 — Kids' Auction",
+      });
+    }
     setTransactions([]);
     setRules(initialAuctionRules);
-    setTournament(initialTournamentInfo);
     setCurrentPlayerId(null);
     setCurrentBid(0);
     setCurrentBidderId(null);
     setBidHistory([]);
     setTimerSeconds(initialAuctionRules.timerDuration);
-  }, []);
+  }, [category, clearAuctionStorage]);
 
   // CLEAR ALL DATA
   const clearAllData = useCallback(() => {
     clearAuctionStorage();
-    const emptyTeams = initialTeams.map(t => ({
-      ...t,
-      startingBudget: 100000,
-      remainingBudget: 100000,
-      totalSpent: 0,
-      squad: [],
-      wishlist: [],
-    }));
-    setTeams(emptyTeams);
+    if (category === 'MEN') {
+      const emptyTeams = initialTeams.map(t => ({
+        ...t,
+        startingBudget: 100000,
+        remainingBudget: 100000,
+        totalSpent: 0,
+        squad: [],
+        wishlist: [],
+      }));
+      setTeams(emptyTeams);
+    } else {
+      setTeams([]);
+    }
     setPlayers([]);
     setTransactions([]);
     setRules(initialAuctionRules);
@@ -3466,7 +3537,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
       setSaveLogs([logEntry]);
 
       try {
-        await fetch('/api/auction-restart', {
+        await fetch(`/api/auction-restart?category=${category}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -3529,7 +3600,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
       setSaveLogs(prev => [logEntry, ...prev].slice(0, 500));
 
       try {
-        await fetch('/api/auction-clear-history', {
+        await fetch(`/api/auction-clear-history?category=${category}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ modifiedBy }),
@@ -3553,6 +3624,8 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
   return (
     <AuctionContext.Provider
       value={{
+        category,
+        hasGrades,
         teams,
         players,
         transactions,

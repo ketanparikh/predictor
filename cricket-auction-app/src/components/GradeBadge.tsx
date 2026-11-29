@@ -1,6 +1,7 @@
 import React from 'react';
 import { PlayerGrade } from '../types/auction';
 import { Award, Shield, Zap, Crown } from 'lucide-react';
+import { useAuction } from '../context/AuctionContext';
 
 interface GradeBadgeProps {
   grade: PlayerGrade;
@@ -9,6 +10,8 @@ interface GradeBadgeProps {
 }
 
 export const GradeBadge: React.FC<GradeBadgeProps> = ({ grade, size = 'md', showLabel = true }) => {
+  const { hasGrades } = useAuction();
+  if (!hasGrades) return null;
   const sizeClasses = {
     sm: 'text-xs px-2 py-0.5 gap-1',
     md: 'text-xs px-2.5 py-1 gap-1.5 font-semibold',

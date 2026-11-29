@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { AuctionProvider, useAuction } from './context/AuctionContext';
-import { ActiveNavTab, Player } from './types/auction';
+import { ActiveNavTab, Player, AuctionCategory } from './types/auction';
+import { AuctionSelectionPage } from './pages/AuctionSelectionPage';
 import { ProjectorView } from './pages/ProjectorView';
 import { SpectatorView } from './pages/SpectatorView';
+import { CaptainViceCaptainView } from './pages/CaptainViceCaptainView';
 import { Dashboard } from './pages/Dashboard';
 import { LiveAuction } from './pages/LiveAuction';
 import { PlayersPage } from './pages/PlayersPage';
@@ -54,7 +56,7 @@ class AdminErrorBoundary extends React.Component<
   }
 }
 
-const AppContent: React.FC = () => {
+const AppContent: React.FC<{ onBackToSelection?: () => void }> = ({ onBackToSelection }) => {
   const { startAuctionForPlayer } = useAuction();
   const { isDark } = useTheme();
   const shellClass = isDark
@@ -70,11 +72,12 @@ const AppContent: React.FC = () => {
     }
     return 'live_auction';
   });
-  const [viewMode, setViewMode] = useState<'admin' | 'projector' | 'spectator'>(() => {
+  const [viewMode, setViewMode] = useState<'admin' | 'projector' | 'spectator' | 'captain-view'>(() => {
     if (typeof window !== 'undefined') {
       const hash = window.location.hash.toLowerCase();
       if (hash === '#spectator') return 'spectator';
       if (hash === '#projector') return 'projector';
+      if (hash === '#captain-view') return 'captain-view';
       const isRemoteTunnel = window.location.hostname.includes('trycloudflare.com');
       if (isRemoteTunnel && hash !== '#admin') return 'spectator';
     }
@@ -90,6 +93,8 @@ const AppContent: React.FC = () => {
 
       if (hash === '#projector') {
         setViewMode('projector');
+      } else if (hash === '#captain-view') {
+        setViewMode('captain-view');
       } else if (hash === '#spectator' || (isRemoteTunnel && hash !== '#admin')) {
         setViewMode('spectator');
       } else {
@@ -145,6 +150,14 @@ const AppContent: React.FC = () => {
     );
   }
 
+  if (viewMode === 'captain-view') {
+    return (
+      <div className={shellClass}>
+        <CaptainViceCaptainView />
+      </div>
+    );
+  }
+
   return (
     <div className={`${shellClass} flex flex-col font-sans`}>
       <Navbar
@@ -153,6 +166,7 @@ const AppContent: React.FC = () => {
         onOpenProjector={handleOpenProjector}
         onOpenQRCode={() => setIsQRCodeModalOpen(true)}
         onToggleMobileMenu={() => setIsMobileSidebarOpen(prev => !prev)}
+        onBackToSelection={onBackToSelection}
       />
 
       <div className="flex-1 flex">
@@ -234,13 +248,54 @@ const AppContent: React.FC = () => {
   );
 };
 
+function getInitialCategoryFromUrl(): AuctionCategory | null {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const cat = String(params.get('category') || '').toUpperCase();
+  if (cat === 'MEN' || cat === 'WOMEN' || cat === 'KIDS') {
+    return cat as AuctionCategory;
+  }
+  const hash = window.location.hash.toLowerCase();
+  if (hash === '#spectator' || hash === '#projector' || hash === '#captain-view') {
+    return 'MEN';
+  }
+  return null;
+}
+
 export const App: React.FC = () => {
+  const [selectedCategory, setSelectedCategory] = useState<AuctionCategory | null>(() =>
+    getInitialCategoryFromUrl()
+  );
+
+  const handleSelectCategory = (category: AuctionCategory) => {
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('category', category);
+      window.history.replaceState({}, '', url.toString());
+    }
+    setSelectedCategory(category);
+  };
+
+  const handleBackToSelection = () => {
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('category');
+      url.hash = '';
+      window.history.replaceState({}, '', url.toString());
+    }
+    setSelectedCategory(null);
+  };
+
   return (
-    <AuctionProvider>
-      <AdminErrorBoundary>
-        <AppContent />
-      </AdminErrorBoundary>
-    </AuctionProvider>
+    <AdminErrorBoundary>
+      {!selectedCategory ? (
+        <AuctionSelectionPage onSelectCategory={handleSelectCategory} />
+      ) : (
+        <AuctionProvider key={selectedCategory} category={selectedCategory}>
+          <AppContent onBackToSelection={handleBackToSelection} />
+        </AuctionProvider>
+      )}
+    </AdminErrorBoundary>
   );
 };
 

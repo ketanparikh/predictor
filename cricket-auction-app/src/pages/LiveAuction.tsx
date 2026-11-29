@@ -110,6 +110,7 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
     getTeamGradeMetrics,
     editPlayer,
     restartAuction,
+    hasGrades,
   } = useAuction();
   const { isDark } = useTheme();
 
@@ -500,25 +501,29 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
 
                   <div className="flex-1 text-center sm:text-left min-w-0">
                     <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-1.5">
-                      {/* Colour-Coded Grade Badge */}
-                      <span className={`px-3 py-1 rounded-xl text-xs font-black uppercase tracking-wider border flex items-center gap-1.5 shadow-md ${gradeVisuals.badgeBg}`}>
-                        <span className={`w-2 h-2 rounded-full ${gradeVisuals.dotColor} animate-pulse`} />
-                        <span>GRADE {currentPlayer.grade}</span>
-                      </span>
+                      {hasGrades && (
+                        <>
+                          {/* Colour-Coded Grade Badge */}
+                          <span className={`px-3 py-1 rounded-xl text-xs font-black uppercase tracking-wider border flex items-center gap-1.5 shadow-md ${gradeVisuals.badgeBg}`}>
+                            <span className={`w-2 h-2 rounded-full ${gradeVisuals.dotColor} animate-pulse`} />
+                            <span>GRADE {currentPlayer.grade}</span>
+                          </span>
 
-                      {/* Quick Grade Edit Button */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedQuickGrade(currentPlayer.grade);
-                          setIsEditGradeModalOpen(true);
-                        }}
-                        title="Change player grade"
-                        className="px-2.5 py-1 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1.5 transition-colors cursor-pointer shadow hover:border-amber-500/50"
-                      >
-                        <Edit2 className="w-3.5 h-3.5 text-amber-400" />
-                        <span>Edit Grade</span>
-                      </button>
+                          {/* Quick Grade Edit Button */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedQuickGrade(currentPlayer.grade);
+                              setIsEditGradeModalOpen(true);
+                            }}
+                            title="Change player grade"
+                            className="px-2.5 py-1 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1.5 transition-colors cursor-pointer shadow hover:border-amber-500/50"
+                          >
+                            <Edit2 className="w-3.5 h-3.5 text-amber-400" />
+                            <span>Edit Grade</span>
+                          </button>
+                        </>
+                      )}
 
                       <RoleBadge role={currentPlayer.role} size="sm" />
                       {currentPlayer.isCaptain && (

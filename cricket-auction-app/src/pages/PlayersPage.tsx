@@ -35,6 +35,8 @@ export const PlayersPage: React.FC<PlayersPageProps> = ({
   onNavigate,
 }) => {
   const {
+    category,
+    hasGrades,
     players,
     teams,
     currentPlayerId,
@@ -262,8 +264,8 @@ export const PlayersPage: React.FC<PlayersPageProps> = ({
             </button>
           )}
 
-          {/* Bulk Edit Grade Button */}
-          {players.length > 0 && (
+          {/* Bulk Edit Grade Button (Men's Auction Only) */}
+          {hasGrades && players.length > 0 && (
             <button
               onClick={() => setIsBulkEditModalOpen(true)}
               title="Bulk edit grades for selected players with search and atomic commit"
@@ -274,8 +276,8 @@ export const PlayersPage: React.FC<PlayersPageProps> = ({
             </button>
           )}
 
-          {/* Auto Grade Button */}
-          {players.length > 0 && (
+          {/* Auto Grade Button (Men's Auction Only) */}
+          {hasGrades && players.length > 0 && (
             <button
               onClick={() => setIsAutoGradeModalOpen(true)}
               title="Auto-grade players based on participant tournament statistics with cohort benchmarking"
@@ -338,23 +340,25 @@ export const PlayersPage: React.FC<PlayersPageProps> = ({
           </select>
         </div>
 
-        {/* Grade Filter */}
-        <div>
-          <select
-            value={gradeFilter}
-            onChange={e => setGradeFilter(e.target.value)}
-            className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-300 focus:outline-none focus:border-amber-500 font-medium"
-          >
-            <option value="all">All Grades (A+, A, B, C)</option>
-            <option value="A+">👑 Grade A+ (Marquee / Captain)</option>
-            <option value="A">⭐ Grade A (Elite)</option>
-            <option value="B">⚡ Grade B (Regular)</option>
-            <option value="C">🌱 Grade C (Emerging)</option>
-            <option value="captains">👑 Captains Only</option>
-            <option value="vice_captains">⭐ Vice Captains Only</option>
-            <option value="sponsored">🏷️ Sponsored Players Only</option>
-          </select>
-        </div>
+        {/* Grade Filter (Men's Auction Only) */}
+        {hasGrades && (
+          <div>
+            <select
+              value={gradeFilter}
+              onChange={e => setGradeFilter(e.target.value)}
+              className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-300 focus:outline-none focus:border-amber-500 font-medium"
+            >
+              <option value="all">All Grades (A+, A, B, C)</option>
+              <option value="A+">👑 Grade A+ (Marquee / Captain)</option>
+              <option value="A">⭐ Grade A (Elite)</option>
+              <option value="B">⚡ Grade B (Regular)</option>
+              <option value="C">🌱 Grade C (Emerging)</option>
+              <option value="captains">👑 Captains Only</option>
+              <option value="vice_captains">⭐ Vice Captains Only</option>
+              <option value="sponsored">🏷️ Sponsored Players Only</option>
+            </select>
+          </div>
+        )}
 
         {/* Status Filter */}
         <div>
@@ -378,7 +382,7 @@ export const PlayersPage: React.FC<PlayersPageProps> = ({
             className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-300 focus:outline-none focus:border-amber-500 font-medium"
           >
             <option value="default">Sort: Auction Order</option>
-            <option value="grade">Sort: Grade (A → C)</option>
+            {hasGrades && <option value="grade">Sort: Grade (A → C)</option>}
             <option value="price_desc">Sort: Price (High → Low)</option>
             <option value="price_asc">Sort: Price (Low → High)</option>
             <option value="runs_desc">Sort: Highest Runs</option>
@@ -432,16 +436,18 @@ export const PlayersPage: React.FC<PlayersPageProps> = ({
               </button>
             )}
 
-            <button
-              onClick={() => {
-                resetToDemoData();
-                showNotification('Loaded JCPL 4 Mens registrations.');
-              }}
-              className="px-4 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800 font-mono text-xs transition-colors flex items-center gap-1.5"
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Load JCPL 4 Mens Players</span>
-            </button>
+            {category === 'MEN' && (
+              <button
+                onClick={() => {
+                  resetToDemoData();
+                  showNotification('Loaded JCPL 4 Mens registrations.');
+                }}
+                className="px-4 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800 font-mono text-xs transition-colors flex items-center gap-1.5"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Load JCPL 4 Mens Players</span>
+              </button>
+            )}
           </div>
         </div>
       ) : filteredPlayers.length === 0 ? (
@@ -477,7 +483,7 @@ export const PlayersPage: React.FC<PlayersPageProps> = ({
                 setPlayerToEdit(p);
                 setIsPlayerModalOpen(true);
               }}
-              onEditGrade={handleOpenEditGrade}
+              onEditGrade={hasGrades ? handleOpenEditGrade : undefined}
               onDelete={handleDeletePlayer}
             />
           ))}

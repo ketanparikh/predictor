@@ -21,7 +21,7 @@ export const PlayerModal: React.FC<PlayerModalProps> = ({
   playerToEdit,
   onOpenCricHeroes,
 }) => {
-  const { rules, players } = useAuction();
+  const { rules, players, hasGrades } = useAuction();
   const gradeBasePrices = rules.gradeBasePrices || { gradeAPlus: 7000, gradeA: 5000, gradeB: 3000, gradeC: 1000 };
 
   const [name, setName] = useState('');
@@ -318,23 +318,25 @@ export const PlayerModal: React.FC<PlayerModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
-          {/* AI Assistance Banner */}
-          <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <Sparkles className="w-5 h-5 text-amber-400 flex-shrink-0" />
-              <div className="text-xs text-slate-300">
-                <span className="font-semibold text-amber-300">Grade Decider:</span> Auto-calculate Grade (A+, A, B, C) and Base Price based on player stats & leadership status.
+          {/* AI Assistance Banner (Men's Auction Only) */}
+          {hasGrades && (
+            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Sparkles className="w-5 h-5 text-amber-400 flex-shrink-0" />
+                <div className="text-xs text-slate-300">
+                  <span className="font-semibold text-amber-300">Grade Decider:</span> Auto-calculate Grade (A+, A, B, C) and Base Price based on player stats & leadership status.
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={runAiGrading}
+                className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-all shadow flex items-center gap-1.5 flex-shrink-0 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                Auto-Grade Player
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={runAiGrading}
-              className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-all shadow flex items-center gap-1.5 flex-shrink-0 cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              Auto-Grade Player
-            </button>
-          </div>
+          )}
 
           {aiSuggestion && (
             <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2">
@@ -505,23 +507,25 @@ export const PlayerModal: React.FC<PlayerModalProps> = ({
               </select>
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1">Player Grade</label>
-              <select
-                value={grade}
-                onChange={e => {
-                  const newGrade = e.target.value as PlayerGrade;
-                  setGrade(newGrade);
-                  setBasePrice(1000);
-                }}
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-white text-sm focus:outline-none focus:border-amber-500 font-bold"
-              >
-                <option value="A+">👑 Grade A+ (Marquee Tier - 1,000 pts base)</option>
-                <option value="A">⭐ Grade A (Elite Tier - 1,000 pts base)</option>
-                <option value="B">⚡ Grade B (Core Tier - 1,000 pts base)</option>
-                <option value="C">🌱 Grade C (Emerging Tier - 1,000 pts base)</option>
-              </select>
-            </div>
+            {hasGrades && (
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Player Grade</label>
+                <select
+                  value={grade}
+                  onChange={e => {
+                    const newGrade = e.target.value as PlayerGrade;
+                    setGrade(newGrade);
+                    setBasePrice(1000);
+                  }}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-white text-sm focus:outline-none focus:border-amber-500 font-bold"
+                >
+                  <option value="A+">👑 Grade A+ (Marquee Tier - 1,000 pts base)</option>
+                  <option value="A">⭐ Grade A (Elite Tier - 1,000 pts base)</option>
+                  <option value="B">⚡ Grade B (Core Tier - 1,000 pts base)</option>
+                  <option value="C">🌱 Grade C (Emerging Tier - 1,000 pts base)</option>
+                </select>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

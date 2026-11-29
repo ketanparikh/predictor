@@ -63,11 +63,55 @@ function getLocalNetworkIp(): string {
   return '10.24.68.105';
 }
 
+type CategoryKey = 'MEN' | 'WOMEN' | 'KIDS';
+
+interface CategoryStore {
+  stateFilePath: string;
+  overridesFilePath: string;
+  saveLogsFilePath: string;
+  state: any;
+  overrides: Record<string, any>;
+  saveLogs: any[];
+  sseClients: Set<any>;
+}
+
+function getCategoryFromUrl(rawUrl?: string): CategoryKey {
+  try {
+    if (!rawUrl) return 'MEN';
+    const queryIdx = rawUrl.indexOf('?');
+    if (queryIdx === -1) return 'MEN';
+    const params = new URLSearchParams(rawUrl.slice(queryIdx + 1));
+    const cat = String(params.get('category') || '').toUpperCase();
+    if (cat === 'WOMEN' || cat === 'KIDS') return cat;
+  } catch {}
+  return 'MEN';
+}
+
+function computeCategorySummary(store: CategoryStore) {
+  const players = Array.isArray(store.state?.players) ? store.state.players : [];
+  const teams = Array.isArray(store.state?.teams) ? store.state.teams : [];
+  const transactions = Array.isArray(store.state?.transactions) ? store.state.transactions : [];
+  const currentPlayerId = store.state?.currentPlayerId || null;
+
+  const playersCount = players.length;
+  const teamsCount = teams.length;
+  const soldCount = players.filter((p: any) => p.status === 'sold').length;
+  const upcomingCount = players.filter((p: any) => p.status === 'upcoming').length;
+
+  let status: 'Not Started' | 'Live' | 'Completed' = 'Not Started';
+  if (currentPlayerId || transactions.length > 0 || soldCount > 0) {
+    if (playersCount > 0 && upcomingCount === 0 && !currentPlayerId) {
+      status = 'Completed';
+    } else {
+      status = 'Live';
+    }
+  }
+
+  return { playersCount, teamsCount, soldCount, status };
+}
+
 function auctionSyncPlugin(): Plugin {
   const cacheDir = path.resolve(__dirname, '.auction-cache');
-  const stateFilePath = path.join(cacheDir, 'auction-server-state.json');
-  const overridesFilePath = path.join(cacheDir, 'player-overrides.json');
-  const saveLogsFilePath = path.join(cacheDir, 'save-logs.json');
   const legacyFilePath = path.resolve(__dirname, '.auction-server-state.json');
 
   if (!fs.existsSync(cacheDir)) {
@@ -76,46 +120,70 @@ function auctionSyncPlugin(): Plugin {
     } catch {}
   }
 
-  let globalAuctionState: any = null;
-  let playerOverrides: Record<string, any> = {};
-  let saveLogs: any[] = [];
+  const initStore = (cat: CategoryKey): CategoryStore => {
+    const suffix = cat === 'MEN' ? '' : `-${cat.toLowerCase()}`;
+    const stateFilePath = path.join(cacheDir, `auction-server-state${suffix}.json`);
+    const overridesFilePath = path.join(cacheDir, `player-overrides${suffix}.json`);
+    const saveLogsFilePath = path.join(cacheDir, `save-logs${suffix}.json`);
 
-  try {
-    if (fs.existsSync(stateFilePath)) {
-      globalAuctionState = JSON.parse(fs.readFileSync(stateFilePath, 'utf8'));
-    } else if (fs.existsSync(legacyFilePath)) {
-      globalAuctionState = JSON.parse(fs.readFileSync(legacyFilePath, 'utf8'));
-      try {
-        fs.writeFileSync(stateFilePath, JSON.stringify(globalAuctionState), 'utf8');
-        fs.unlinkSync(legacyFilePath);
-      } catch {}
-    }
-  } catch {}
+    let state: any = null;
+    let overrides: Record<string, any> = {};
+    let saveLogs: any[] = [];
 
-  try {
-    if (fs.existsSync(overridesFilePath)) {
-      playerOverrides = JSON.parse(fs.readFileSync(overridesFilePath, 'utf8')) || {};
-    }
-  } catch {}
+    try {
+      if (fs.existsSync(stateFilePath)) {
+        state = JSON.parse(fs.readFileSync(stateFilePath, 'utf8'));
+      } else if (cat === 'MEN' && fs.existsSync(legacyFilePath)) {
+        state = JSON.parse(fs.readFileSync(legacyFilePath, 'utf8'));
+        try {
+          fs.writeFileSync(stateFilePath, JSON.stringify(state), 'utf8');
+          fs.unlinkSync(legacyFilePath);
+        } catch {}
+      }
+    } catch {}
 
-  try {
-    if (fs.existsSync(saveLogsFilePath)) {
-      saveLogs = JSON.parse(fs.readFileSync(saveLogsFilePath, 'utf8')) || [];
-    }
-  } catch {}
+    try {
+      if (fs.existsSync(overridesFilePath)) {
+        overrides = JSON.parse(fs.readFileSync(overridesFilePath, 'utf8')) || {};
+      }
+    } catch {}
 
-  const sseClients = new Set<any>();
+    try {
+      if (fs.existsSync(saveLogsFilePath)) {
+        saveLogs = JSON.parse(fs.readFileSync(saveLogsFilePath, 'utf8')) || [];
+      }
+    } catch {}
+
+    return {
+      stateFilePath,
+      overridesFilePath,
+      saveLogsFilePath,
+      state,
+      overrides,
+      saveLogs,
+      sseClients: new Set<any>(),
+    };
+  };
+
+  const stores: Record<CategoryKey, CategoryStore> = {
+    MEN: initStore('MEN'),
+    WOMEN: initStore('WOMEN'),
+    KIDS: initStore('KIDS'),
+  };
 
   return {
     name: 'auction-network-sync-plugin',
     configureServer(server: ViteDevServer) {
       // Periodic heartbeat every 15s to keep Cloudflare tunnel streams alive
       setInterval(() => {
-        for (const client of sseClients) {
-          try {
-            client.write(': ping\n\n');
-          } catch {
-            sseClients.delete(client);
+        for (const cat of ['MEN', 'WOMEN', 'KIDS'] as CategoryKey[]) {
+          const clients = stores[cat].sseClients;
+          for (const client of clients) {
+            try {
+              client.write(': ping\n\n');
+            } catch {
+              clients.delete(client);
+            }
           }
         }
       }, 15000);
@@ -123,6 +191,8 @@ function auctionSyncPlugin(): Plugin {
       server.middlewares.use((req, res, next) => {
         const rawUrl = req.url ? req.url.split('?')[0] : '';
         const url = rawUrl.replace(/^\/auction/, '') || '/';
+        const category = getCategoryFromUrl(req.url);
+        const store = stores[category];
 
         // CORS Headers for Wi-Fi devices & remote spectators
         res.setHeader('Access-Control-Allow-Origin', '*');
@@ -144,6 +214,19 @@ function auctionSyncPlugin(): Plugin {
           return;
         }
 
+        // 0b. GET summary for all 3 categories (for Auction Selection Screen)
+        if (url === '/api/categories-summary' && req.method === 'GET') {
+          res.setHeader('Content-Type', 'application/json');
+          res.end(
+            JSON.stringify({
+              MEN: computeCategorySummary(stores.MEN),
+              WOMEN: computeCategorySummary(stores.WOMEN),
+              KIDS: computeCategorySummary(stores.KIDS),
+            })
+          );
+          return;
+        }
+
         // 1. SSE Real-Time Stream Endpoint for instant spectator & projector push
         if (url === '/api/auction-stream') {
           res.writeHead(200, {
@@ -153,17 +236,16 @@ function auctionSyncPlugin(): Plugin {
             'X-Accel-Buffering': 'no',
           });
 
-          sseClients.add(res);
+          store.sseClients.add(res);
 
-          // If there is existing state, immediately push it to the new spectator
-          if (globalAuctionState) {
-            res.write(`data: ${JSON.stringify(globalAuctionState)}\n\n`);
+          if (store.state) {
+            res.write(`data: ${JSON.stringify(store.state)}\n\n`);
           } else {
             res.write(': connected\n\n');
           }
 
           req.on('close', () => {
-            sseClients.delete(res);
+            store.sseClients.delete(res);
           });
           return;
         }
@@ -171,7 +253,7 @@ function auctionSyncPlugin(): Plugin {
         // 2. GET current state (for polling & initial load)
         if (url === '/api/auction-state' && req.method === 'GET') {
           res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify(globalAuctionState || null));
+          res.end(JSON.stringify(store.state || null));
           return;
         }
 
@@ -184,18 +266,17 @@ function auctionSyncPlugin(): Plugin {
           req.on('end', () => {
             try {
               if (body) {
-                globalAuctionState = JSON.parse(body);
+                store.state = JSON.parse(body);
                 try {
-                  fs.writeFileSync(stateFilePath, body, 'utf8');
+                  fs.writeFileSync(store.stateFilePath, body, 'utf8');
                 } catch {}
 
-                // Push update to all connected spectator phones in real-time
                 const sseMessage = `data: ${body}\n\n`;
-                for (const client of sseClients) {
+                for (const client of store.sseClients) {
                   try {
                     client.write(sseMessage);
                   } catch {
-                    sseClients.delete(client);
+                    store.sseClients.delete(client);
                   }
                 }
               }
@@ -212,7 +293,7 @@ function auctionSyncPlugin(): Plugin {
         // 3a. GET player overrides (persisted administrator edits)
         if (url === '/api/player-overrides' && req.method === 'GET') {
           res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify(playerOverrides || {}));
+          res.end(JSON.stringify(store.overrides || {}));
           return;
         }
 
@@ -223,39 +304,37 @@ function auctionSyncPlugin(): Plugin {
           req.on('end', () => {
             try {
               const incoming = JSON.parse(body || '{}');
-              playerOverrides = { ...playerOverrides, ...incoming };
+              store.overrides = { ...store.overrides, ...incoming };
               try {
-                fs.writeFileSync(overridesFilePath, JSON.stringify(playerOverrides, null, 2), 'utf8');
+                fs.writeFileSync(store.overridesFilePath, JSON.stringify(store.overrides, null, 2), 'utf8');
               } catch {}
 
-              // Also apply overrides to globalAuctionState.players if present (matching by ID and canonical name)
-              if (globalAuctionState && Array.isArray(globalAuctionState.players)) {
+              if (store.state && Array.isArray(store.state.players)) {
                 const nameMap = new Map();
-                Object.values(playerOverrides).forEach((patch: any) => {
+                Object.values(store.overrides).forEach((patch: any) => {
                   if (patch && patch.name) {
                     const k = String(patch.name).toLowerCase().replace(/[^a-z0-9]/g, '');
                     nameMap.set(k, patch);
                   }
                 });
 
-                globalAuctionState.players = globalAuctionState.players.map((p: any) => {
+                store.state.players = store.state.players.map((p: any) => {
                   const nameKey = String(p.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-                  const ovr = playerOverrides[p.id] || nameMap.get(nameKey);
+                  const ovr = store.overrides[p.id] || nameMap.get(nameKey);
                   return ovr ? { ...p, ...ovr } : p;
                 });
                 try {
-                  fs.writeFileSync(stateFilePath, JSON.stringify(globalAuctionState), 'utf8');
+                  fs.writeFileSync(store.stateFilePath, JSON.stringify(store.state), 'utf8');
                 } catch {}
 
-                // Push updated state to SSE clients
-                const sseMessage = `data: ${JSON.stringify(globalAuctionState)}\n\n`;
-                for (const client of sseClients) {
-                  try { client.write(sseMessage); } catch { sseClients.delete(client); }
+                const sseMessage = `data: ${JSON.stringify(store.state)}\n\n`;
+                for (const client of store.sseClients) {
+                  try { client.write(sseMessage); } catch { store.sseClients.delete(client); }
                 }
               }
 
               res.setHeader('Content-Type', 'application/json');
-              res.end(JSON.stringify({ success: true, overrides: playerOverrides }));
+              res.end(JSON.stringify({ success: true, overrides: store.overrides }));
             } catch (err) {
               res.statusCode = 400;
               res.end(JSON.stringify({ error: 'Invalid JSON payload' }));
@@ -267,7 +346,7 @@ function auctionSyncPlugin(): Plugin {
         // 3c. GET save logs
         if (url === '/api/save-logs' && req.method === 'GET') {
           res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify(saveLogs || []));
+          res.end(JSON.stringify(store.saveLogs || []));
           return;
         }
 
@@ -277,12 +356,12 @@ function auctionSyncPlugin(): Plugin {
           req.on('end', () => {
             try {
               const payload = JSON.parse(body || '{}');
-              saveLogs = Array.isArray(payload.logs) ? payload.logs : [];
+              store.saveLogs = Array.isArray(payload.logs) ? payload.logs : [];
               try {
-                fs.writeFileSync(saveLogsFilePath, JSON.stringify(saveLogs, null, 2), 'utf8');
+                fs.writeFileSync(store.saveLogsFilePath, JSON.stringify(store.saveLogs, null, 2), 'utf8');
               } catch {}
               res.setHeader('Content-Type', 'application/json');
-              res.end(JSON.stringify({ success: true, count: saveLogs.length }));
+              res.end(JSON.stringify({ success: true, count: store.saveLogs.length }));
             } catch (err) {
               res.statusCode = 400;
               res.end(JSON.stringify({ error: 'Invalid JSON payload' }));
@@ -299,9 +378,9 @@ function auctionSyncPlugin(): Plugin {
             try {
               const newEntry = JSON.parse(body || '{}');
               if (newEntry && newEntry.id) {
-                saveLogs = [newEntry, ...saveLogs.filter((l: any) => l.id !== newEntry.id)].slice(0, 500);
+                store.saveLogs = [newEntry, ...store.saveLogs.filter((l: any) => l.id !== newEntry.id)].slice(0, 500);
                 try {
-                  fs.writeFileSync(saveLogsFilePath, JSON.stringify(saveLogs, null, 2), 'utf8');
+                  fs.writeFileSync(store.saveLogsFilePath, JSON.stringify(store.saveLogs, null, 2), 'utf8');
                 } catch {}
               }
               res.setHeader('Content-Type', 'application/json');
@@ -321,19 +400,17 @@ function auctionSyncPlugin(): Plugin {
           req.on('end', () => {
             try {
               const meta = JSON.parse(body || '{}');
-              if (globalAuctionState) {
+              if (store.state) {
                 let reversedCount = 0;
                 let returnedCount = 0;
 
                 if (Array.isArray(meta.teams) && Array.isArray(meta.players)) {
-                  // Direct atomic state from restartAuction client
-                  globalAuctionState.teams = meta.teams;
-                  globalAuctionState.players = meta.players;
-                  globalAuctionState.transactions = [];
+                  store.state.teams = meta.teams;
+                  store.state.players = meta.players;
+                  store.state.transactions = [];
                 } else {
-                  // Server-side calculation fallback
                   const isLeadershipInServer = (player: any) => {
-                    return (globalAuctionState.teams || []).some((t: any) => {
+                    return (store.state.teams || []).some((t: any) => {
                       if (t.captainPlayerId === player.id || t.viceCaptainPlayerId === player.id) return true;
                       if (player.captainOfTeamId === t.id || player.viceCaptainOfTeamId === t.id) return true;
                       if ((player.isCaptain || player.isPreAssignedCaptain) && (player.teamId === t.id || (t.squad && t.squad.includes(player.id)))) return true;
@@ -344,9 +421,8 @@ function auctionSyncPlugin(): Plugin {
                     });
                   };
 
-                  // 1. Reset sold auction players (preserving captains & vice-captains)
-                  if (Array.isArray(globalAuctionState.players)) {
-                    globalAuctionState.players = globalAuctionState.players.map((p: any) => {
+                  if (Array.isArray(store.state.players)) {
+                    store.state.players = store.state.players.map((p: any) => {
                       if (isLeadershipInServer(p)) {
                         return {
                           ...p,
@@ -368,19 +444,17 @@ function auctionSyncPlugin(): Plugin {
                     });
                   }
 
-                  // 2. Clear auction transaction history
-                  if (Array.isArray(globalAuctionState.transactions)) {
-                    reversedCount = globalAuctionState.transactions.length;
-                    globalAuctionState.transactions = [];
+                  if (Array.isArray(store.state.transactions)) {
+                    reversedCount = store.state.transactions.length;
+                    store.state.transactions = [];
                   }
 
-                  // 3. Reset team squads keeping Captain & Vice-Captain, restoring starting purse
-                  const startBudget = globalAuctionState.rules?.startingBudget || 100000;
-                  const playerMap = new Map((globalAuctionState.players || []).map((p: any) => [p.id, p]));
-                  if (Array.isArray(globalAuctionState.teams)) {
-                    globalAuctionState.teams = globalAuctionState.teams.map((t: any) => {
-                      const capPlayer: any = t.captainPlayerId ? playerMap.get(t.captainPlayerId) : (globalAuctionState.players || []).find((p: any) => t.captain && p.name && p.name.trim().toLowerCase() === t.captain.trim().toLowerCase());
-                      const vcPlayer: any = t.viceCaptainPlayerId ? playerMap.get(t.viceCaptainPlayerId) : (globalAuctionState.players || []).find((p: any) => t.viceCaptain && p.name && p.name.trim().toLowerCase() === t.viceCaptain.trim().toLowerCase());
+                  const startBudget = store.state.rules?.startingBudget || 100000;
+                  const playerMap = new Map((store.state.players || []).map((p: any) => [p.id, p]));
+                  if (Array.isArray(store.state.teams)) {
+                    store.state.teams = store.state.teams.map((t: any) => {
+                      const capPlayer: any = t.captainPlayerId ? playerMap.get(t.captainPlayerId) : (store.state.players || []).find((p: any) => t.captain && p.name && p.name.trim().toLowerCase() === t.captain.trim().toLowerCase());
+                      const vcPlayer: any = t.viceCaptainPlayerId ? playerMap.get(t.viceCaptainPlayerId) : (store.state.players || []).find((p: any) => t.viceCaptain && p.name && p.name.trim().toLowerCase() === t.viceCaptain.trim().toLowerCase());
 
                       const preservedSquad: string[] = [];
                       if (capPlayer && !preservedSquad.includes(capPlayer.id)) preservedSquad.push(capPlayer.id);
@@ -405,18 +479,15 @@ function auctionSyncPlugin(): Plugin {
                   }
                 }
 
-                // 4. Reset live bidding state
-                globalAuctionState.currentPlayerId = null;
-                globalAuctionState.currentBid = 0;
-                globalAuctionState.currentBidderId = null;
-                globalAuctionState.bidHistory = [];
+                store.state.currentPlayerId = null;
+                store.state.currentBid = 0;
+                store.state.currentBidderId = null;
+                store.state.bidHistory = [];
 
-                // 5. Save state to disk
                 try {
-                  fs.writeFileSync(stateFilePath, JSON.stringify(globalAuctionState), 'utf8');
+                  fs.writeFileSync(store.stateFilePath, JSON.stringify(store.state), 'utf8');
                 } catch {}
 
-                // 6. Append Restart Log entry
                 const logEntry = {
                   id: `restart-${Date.now()}`,
                   timestamp: new Date().toISOString(),
@@ -434,19 +505,18 @@ function auctionSyncPlugin(): Plugin {
                     clearedDatabase: Boolean(meta.clearLogs),
                   },
                 };
-                saveLogs = meta.clearLogs ? [logEntry] : [logEntry, ...saveLogs].slice(0, 500);
+                store.saveLogs = meta.clearLogs ? [logEntry] : [logEntry, ...store.saveLogs].slice(0, 500);
                 try {
-                  fs.writeFileSync(saveLogsFilePath, JSON.stringify(saveLogs, null, 2), 'utf8');
+                  fs.writeFileSync(store.saveLogsFilePath, JSON.stringify(store.saveLogs, null, 2), 'utf8');
                 } catch {}
 
-                // 7. Push to SSE clients
-                const sseMsg = `data: ${JSON.stringify(globalAuctionState)}\n\n`;
-                for (const client of sseClients) {
-                  try { client.write(sseMsg); } catch { sseClients.delete(client); }
+                const sseMsg = `data: ${JSON.stringify(store.state)}\n\n`;
+                for (const client of store.sseClients) {
+                  try { client.write(sseMsg); } catch { store.sseClients.delete(client); }
                 }
 
                 res.setHeader('Content-Type', 'application/json');
-                res.end(JSON.stringify({ success: true, reversedCount, returnedCount, state: globalAuctionState, log: logEntry }));
+                res.end(JSON.stringify({ success: true, reversedCount, returnedCount, state: store.state, log: logEntry }));
                 return;
               }
 
@@ -468,15 +538,15 @@ function auctionSyncPlugin(): Plugin {
             try {
               const meta = JSON.parse(body || '{}');
               let deletedCount = 0;
-              if (globalAuctionState) {
-                if (Array.isArray(globalAuctionState.transactions)) {
-                  deletedCount = globalAuctionState.transactions.length;
-                  globalAuctionState.transactions = [];
+              if (store.state) {
+                if (Array.isArray(store.state.transactions)) {
+                  deletedCount = store.state.transactions.length;
+                  store.state.transactions = [];
                 }
-                globalAuctionState.bidHistory = [];
+                store.state.bidHistory = [];
 
                 try {
-                  fs.writeFileSync(stateFilePath, JSON.stringify(globalAuctionState), 'utf8');
+                  fs.writeFileSync(store.stateFilePath, JSON.stringify(store.state), 'utf8');
                 } catch {}
 
                 const logEntry = {
@@ -494,14 +564,14 @@ function auctionSyncPlugin(): Plugin {
                     playerOwnershipPreserved: true,
                   },
                 };
-                saveLogs = [logEntry, ...saveLogs].slice(0, 500);
+                store.saveLogs = [logEntry, ...store.saveLogs].slice(0, 500);
                 try {
-                  fs.writeFileSync(saveLogsFilePath, JSON.stringify(saveLogs, null, 2), 'utf8');
+                  fs.writeFileSync(store.saveLogsFilePath, JSON.stringify(store.saveLogs, null, 2), 'utf8');
                 } catch {}
 
-                const sseMsg = `data: ${JSON.stringify(globalAuctionState)}\n\n`;
-                for (const client of sseClients) {
-                  try { client.write(sseMsg); } catch { sseClients.delete(client); }
+                const sseMsg = `data: ${JSON.stringify(store.state)}\n\n`;
+                for (const client of store.sseClients) {
+                  try { client.write(sseMsg); } catch { store.sseClients.delete(client); }
                 }
 
                 res.setHeader('Content-Type', 'application/json');

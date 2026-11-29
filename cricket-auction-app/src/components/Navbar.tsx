@@ -1,7 +1,8 @@
 import React from 'react';
 import { useAuction } from '../context/AuctionContext';
 import { ActiveNavTab } from '../types/auction';
-import { Tv, QrCode, Menu, Award, Trophy, Radio } from 'lucide-react';
+import { Tv, QrCode, Menu, Award, Trophy, Radio, Eye, Crown, ArrowLeft } from 'lucide-react';
+import { AUCTION_CATEGORY_META } from '../types/auction';
 import { ThemeToggle } from './ThemeToggle';
 import { useTheme } from '../context/ThemeContext';
 
@@ -11,6 +12,7 @@ interface NavbarProps {
   onOpenProjector: () => void;
   onOpenQRCode: () => void;
   onToggleMobileMenu: () => void;
+  onBackToSelection?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -18,9 +20,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenProjector,
   onOpenQRCode,
   onToggleMobileMenu,
+  onBackToSelection,
 }) => {
 
-  const { tournament, currentPlayer, players, teams } = useAuction();
+  const { tournament, currentPlayer, players, teams, category } = useAuction();
+  const categoryMeta = AUCTION_CATEGORY_META[category];
   const { isDark } = useTheme();
 
   return (
@@ -37,6 +41,17 @@ export const Navbar: React.FC<NavbarProps> = ({
           <Menu className="w-5 h-5" />
         </button>
 
+        {onBackToSelection && (
+          <button
+            onClick={onBackToSelection}
+            title="Return to Main Auction Selection"
+            className="px-2.5 py-1.5 rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 text-white transition-all flex items-center gap-1 text-xs font-bold cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Auctions</span>
+          </button>
+        )}
+
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-violet-400 to-pink-400 flex items-center justify-center text-white font-black shadow-lg shadow-violet-900/30">
             <Trophy className="w-5 h-5" />
@@ -46,8 +61,14 @@ export const Navbar: React.FC<NavbarProps> = ({
               <h1 className="font-extrabold text-white text-base tracking-tight truncate max-w-[200px] sm:max-w-xs md:max-w-md">
                 {tournament.name}
               </h1>
-              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white/15 text-white border border-white/25">
-                {tournament.season}
+              <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-black uppercase border ${
+                category === 'MEN'
+                  ? 'bg-amber-500/20 text-amber-300 border-amber-400/40'
+                  : category === 'WOMEN'
+                  ? 'bg-fuchsia-500/25 text-fuchsia-200 border-fuchsia-400/50'
+                  : 'bg-sky-500/25 text-sky-200 border-sky-400/50'
+              }`}>
+                {categoryMeta.label}
               </span>
             </div>
             <div className={`text-[11px] truncate max-w-[250px] hidden md:block ${isDark ? 'text-slate-400' : 'text-indigo-100'}`}>
@@ -89,6 +110,32 @@ export const Navbar: React.FC<NavbarProps> = ({
           <span>{players.length} Players</span>
         </button>
 
+
+        {/* Open Captain & VC View */}
+        <button
+          onClick={() => {
+            const basePath = window.location.pathname.startsWith('/auction') ? '/auction/' : '/';
+            window.open(`${window.location.origin}${basePath}?category=${category}#captain-view`, '_blank');
+          }}
+          title="Open Captain & Vice-Captain Auction View in new tab"
+          className="px-3 py-1.5 rounded-lg border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 transition-all flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+        >
+          <Crown className="w-4 h-4 text-amber-300" />
+          <span className="hidden sm:inline">C & VC View</span>
+        </button>
+
+        {/* Open Spectator Window */}
+        <button
+          onClick={() => {
+            const basePath = window.location.pathname.startsWith('/auction') ? '/auction/' : '/';
+            window.open(`${window.location.origin}${basePath}?category=${category}#spectator`, '_blank');
+          }}
+          title="Open Spectator Window in new tab"
+          className="px-3 py-1.5 rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 text-white transition-all flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+        >
+          <Eye className="w-4 h-4 text-emerald-300" />
+          <span className="hidden sm:inline">Spectator View</span>
+        </button>
 
         {/* QR Code / Share Spectator */}
         <button

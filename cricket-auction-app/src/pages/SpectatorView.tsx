@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useAuction } from '../context/AuctionContext';
 import { useTheme } from '../context/ThemeContext';
 import { ThemeToggle } from '../components/ThemeToggle';
@@ -8,48 +8,60 @@ import {
   Trophy,
   Shield,
   Users,
-  History,
   Eye,
-  Radio,
   Maximize2,
   Minimize2,
-  Sparkles,
   Crown,
-  Star,
-  Tag,
-  TrendingUp,
-  CheckCircle2,
   Zap,
   Flame,
   Award,
+  Radio,
+  CheckCircle2,
 } from 'lucide-react';
+
+type SpectatorSection = 'teams' | 'players_sold' | 'purse_ranking';
 
 export const SpectatorView: React.FC = () => {
   const {
     tournament,
     currentPlayer,
-    currentBid,
     currentBidder,
     teams,
     players,
-    transactions,
-    bidHistory,
   } = useAuction();
   const { isDark } = useTheme();
 
-  const [activeTab, setActiveTab] = useState<'live' | 'squads' | 'feed' | 'leaderboard'>('live');
+  const [activeTab, setActiveTab] = useState<SpectatorSection>('teams');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [selectedTeamFilter, setSelectedTeamFilter] = useState<string>('all');
 
-  const soldPlayers = players.filter(p => p.status === 'sold');
-  const recentSales = [...transactions].slice(0, 15);
+  const soldPlayers = useMemo(
+    () => players.filter(p => p.status === 'sold' || Boolean(p.teamId)),
+    [players]
+  );
 
-  // Auto-switch to 'live' tab when a player is placed on the block
-  useEffect(() => {
-    if (currentPlayer) {
-      setActiveTab('live');
-    }
-  }, [currentPlayer?.id]);
+  // Dynamic Purse Ranking: sorted from highest remaining purse to lowest (no financial figures exposed)
+  const purseRankedTeams = useMemo(() => {
+    return [...teams].sort((a, b) => {
+      if (b.remainingBudget !== a.remainingBudget) {
+        return b.remainingBudget - a.remainingBudget;
+      }
+      return a.name.localeCompare(b.name);
+    });
+  }, [teams]);
+
+  // Helper to get all players belonging to a team (covers bidding, Direct Sell, Direct Add, Captain/VC)
+  const getTeamPlayers = (teamId: string, squadIds: string[]) => {
+    const seen = new Set<string>();
+    return players.filter(p => {
+      const belongs =
+        squadIds.includes(p.id) ||
+        (p.status === 'sold' && p.teamId === teamId);
+      if (!belongs || seen.has(p.id)) return false;
+      seen.add(p.id);
+      return true;
+    });
+  };
 
   // Fullscreen handler
   const toggleFullscreen = () => {
@@ -68,9 +80,6 @@ export const SpectatorView: React.FC = () => {
     return () => document.removeEventListener('fullscreenchange', handleFsChange);
   }, []);
 
-  const totalPurseAllTeams = teams.reduce((acc, t) => acc + t.startingBudget, 0);
-  const totalSpentAllTeams = teams.reduce((acc, t) => acc + t.totalSpent, 0);
-
   const tabBtn = (active: boolean) =>
     `px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
       active
@@ -84,7 +93,7 @@ export const SpectatorView: React.FC = () => {
 
   return (
     <div className={`min-h-screen flex flex-col font-sans ${isDark ? 'text-slate-100 selection:bg-amber-500/30' : 'text-indigo-950 selection:bg-fuchsia-200 selection:text-indigo-950'}`}>
-      {/* Top Live Broadcast Bar & Live Status Ticker */}
+      {/* Top Live Broadcast Bar & Live Status Ticker (Points-Free) */}
       <div className={isDark
         ? 'bg-amber-500 text-slate-950 text-xs font-black px-4 py-1.5 flex items-center justify-between shadow-md overflow-hidden'
         : 'auction-chrome bg-gradient-to-r from-blue-600 via-violet-600 to-pink-500 text-white text-xs font-black px-4 py-1.5 flex items-center justify-between shadow-md overflow-hidden'
@@ -97,7 +106,8 @@ export const SpectatorView: React.FC = () => {
         <div className="truncate mx-4 text-center font-mono text-[11px] hidden sm:block">
           {currentPlayer ? (
             <span>
-              🔴 ON THE BLOCK: <span className="underline">{currentPlayer.name}</span> ({currentPlayer.role}) • HIGH BID: {currentBid.toLocaleString()} pts {currentBidder ? `by ${currentBidder.name}` : ''}
+              🔴 ON THE BLOCK: <span className="underline">{currentPlayer.name}</span> ({currentPlayer.role})
+              {currentBidder ? ` • LEADING: ${currentBidder.name}` : ''}
             </span>
           ) : (
             <span>
@@ -162,44 +172,33 @@ export const SpectatorView: React.FC = () => {
         </div>
       </header>
 
-      {/* Broadcast Navigation Sub-bar */}
+      {/* Broadcast Navigation Sub-bar: 3 Main Sections */}
       <div className={`backdrop-blur-md px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 overflow-x-auto no-scrollbar ${
         isDark ? 'bg-slate-950/80 border-b border-slate-800' : 'bg-white/80 border-b border-violet-200'
       }`}>
         <div className="flex items-center gap-2 flex-shrink-0">
           <button
-            onClick={() => setActiveTab('live')}
-            className={tabBtn(activeTab === 'live')}
-          >
-            <Radio className="w-3.5 h-3.5" />
-            <span>Live Bidding Lot</span>
-            {currentPlayer && (
-              <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span>
-            )}
-          </button>
-
-          <button
-            onClick={() => setActiveTab('squads')}
-            className={tabBtn(activeTab === 'squads')}
+            onClick={() => setActiveTab('teams')}
+            className={tabBtn(activeTab === 'teams')}
           >
             <Shield className="w-3.5 h-3.5" />
-            <span>{teams.length} Team Rosters</span>
+            <span>Teams ({teams.length})</span>
           </button>
 
           <button
-            onClick={() => setActiveTab('feed')}
-            className={tabBtn(activeTab === 'feed')}
+            onClick={() => setActiveTab('players_sold')}
+            className={tabBtn(activeTab === 'players_sold')}
           >
-            <History className="w-3.5 h-3.5" />
-            <span>Sold Feed ({soldPlayers.length})</span>
+            <Users className="w-3.5 h-3.5" />
+            <span>Players Sold ({soldPlayers.length})</span>
           </button>
 
           <button
-            onClick={() => setActiveTab('leaderboard')}
-            className={tabBtn(activeTab === 'leaderboard')}
+            onClick={() => setActiveTab('purse_ranking')}
+            className={tabBtn(activeTab === 'purse_ranking')}
           >
-            <TrendingUp className="w-3.5 h-3.5" />
-            <span>Purse Standings</span>
+            <Award className="w-3.5 h-3.5" />
+            <span>Purse Ranking</span>
           </button>
         </div>
 
@@ -207,272 +206,172 @@ export const SpectatorView: React.FC = () => {
           <div>
             Pool Sold: <span className="text-amber-400 font-bold">{soldPlayers.length}</span> / {players.length}
           </div>
-          <div>•</div>
-          <div>
-            Total Spent: <span className="text-emerald-400 font-bold">{totalSpentAllTeams.toLocaleString()}</span> pts
-          </div>
+          {currentPlayer && (
+            <>
+              <div>•</div>
+              <div className="flex items-center gap-1.5 text-amber-400 font-bold">
+                <Radio className="w-3.5 h-3.5 animate-pulse" />
+                <span>Live: {currentPlayer.name}</span>
+              </div>
+            </>
+          )}
         </div>
       </div>
 
-      {/* Main Broadcast Content Area */}
+      {/* Main Content Area */}
       <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
-        {/* TAB 1: LIVE BIDDING LOT */}
-        {activeTab === 'live' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left 7 Columns: Active Player Lot Spotlight */}
-            <div className="lg:col-span-7 space-y-5">
-              {currentPlayer ? (
-                <div className="p-6 sm:p-7 rounded-3xl bg-slate-900 border-2 border-slate-800 shadow-2xl space-y-6 relative overflow-hidden">
-                  {/* Background Stadium Glow Accent */}
-                  <div
-                    style={{
-                      background: 'radial-gradient(circle at top right, rgba(236, 72, 153, 0.18), rgba(79, 70, 229, 0.12) 42%, transparent 70%)',
-                    }}
-                    className="absolute inset-0 pointer-events-none"
-                  />
-
-                  {/* Player Lot Top Bar */}
-                  <div className="flex items-center justify-between relative z-10">
-                    <div className="flex flex-wrap items-center gap-2">
-                      
-                      <RoleBadge role={currentPlayer.role} size="md" />
-                      {currentPlayer.isCaptain && (
-                        <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold text-xs border border-amber-500/40 flex items-center gap-1 shadow-sm">
-                          👑 Captain
-                        </span>
-                      )}
-                      {currentPlayer.isViceCaptain && (
-                        <span className="px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 font-bold text-xs border border-sky-500/40 flex items-center gap-1 shadow-sm">
-                          ⭐ Vice Captain
-                        </span>
-                      )}
-                      {currentPlayer.sponsorTag && (
-                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold text-xs border border-emerald-500/40 flex items-center gap-1 shadow-sm">
-                          🏷️ {currentPlayer.sponsorTag}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-500/40 font-mono font-black text-amber-400 text-xs tracking-wider animate-pulse">
-                        🔴 LOT #{currentPlayer.auctionOrder || 1}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Player Bio Hero */}
-                  <div className="flex items-start gap-4 sm:gap-6 relative z-10">
-                    <PlayerPhoto
-                      src={currentPlayer.photo}
-                      name={currentPlayer.name}
-                      className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-slate-800 border-2 border-slate-700 text-3xl sm:text-4xl text-slate-300 shadow-2xl flex-shrink-0"
-                    />
-
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <div className="text-[11px] font-mono font-bold text-amber-400 uppercase tracking-widest">
-                        PLAYER ON THE BLOCK
-                      </div>
-                      <h2 className="text-2xl sm:text-4xl font-black text-white tracking-tight leading-tight">
-                        {currentPlayer.name}
-                      </h2>
-
-                      {currentPlayer.experience > 0 && (
-                        <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-xs">
-                          <span className="text-slate-400">
-                            Exp: <strong className="text-white">{currentPlayer.experience} yrs</strong>
-                          </span>
-                        </div>
-                      )}
-
-                      {(currentPlayer.description || currentPlayer.previousPerformance || currentPlayer.notes) && (
-                        <div className="mt-2.5 p-3 rounded-2xl bg-slate-950/80 border border-slate-800 text-xs text-slate-300 italic font-sans leading-relaxed">
-                          "{currentPlayer.description || currentPlayer.previousPerformance || currentPlayer.notes}"
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Career Stats Grid */}
-                  <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 text-center font-mono bg-slate-950 p-3.5 rounded-2xl border border-slate-800 text-xs relative z-10">
-                    <div>
-                      <div className="text-[10px] text-slate-500 uppercase">Matches</div>
-                      <div className="font-black text-white text-sm mt-0.5">{currentPlayer.stats?.matches ?? 0}</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-slate-500 uppercase">Runs</div>
-                      <div className="font-black text-amber-400 text-sm mt-0.5">{currentPlayer.stats?.runs ?? 0}</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-slate-500 uppercase">Avg / SR</div>
-                      <div className="font-bold text-slate-300 text-xs mt-0.5">
-                        {(currentPlayer.stats?.average ?? 0).toFixed(1)} / {Math.round(currentPlayer.stats?.strikeRate ?? 0)}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-slate-500 uppercase">High Score</div>
-                      <div className="font-black text-amber-300 text-sm mt-0.5">{currentPlayer.stats?.highestScore ?? '-'}</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-slate-500 uppercase">Wickets</div>
-                      <div className="font-black text-emerald-400 text-sm mt-0.5">{currentPlayer.stats?.wickets ?? 0}</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-slate-500 uppercase">Economy</div>
-                      <div className="font-bold text-emerald-300 text-xs mt-0.5">
-                        {(currentPlayer.stats?.economyRate ?? 0) > 0 ? (currentPlayer.stats?.economyRate ?? 0).toFixed(2) : '-'}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Base Reserve Price Strip */}
-                  <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between font-mono text-xs relative z-10">
-                    <span className="text-amber-300 font-bold uppercase tracking-wider">OFFICIAL BASE PRICE</span>
-                    <span className="text-base font-black text-amber-400">{currentPlayer.basePrice.toLocaleString()} pts</span>
-                  </div>
+        {/* Live Lot Banner (Points-Free: displays active player & leading team only) */}
+        {currentPlayer && (
+          <div className="p-4 sm:p-5 rounded-3xl bg-slate-900/95 border-2 border-amber-500/50 shadow-[0_0_30px_rgba(245,158,11,0.15)] flex flex-col sm:flex-row items-center justify-between gap-4 relative overflow-hidden">
+            <div className="flex items-center gap-4 min-w-0">
+              <PlayerPhoto
+                src={currentPlayer.photo}
+                name={currentPlayer.name}
+                className="w-16 h-16 rounded-2xl bg-slate-800 border-2 border-amber-400/60 text-xl text-slate-200 flex-shrink-0"
+              />
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-300 font-mono font-black text-[10px] tracking-wider uppercase animate-pulse flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
+                    LIVE ON BLOCK
+                  </span>
+                  <RoleBadge role={currentPlayer.role} size="sm" />
                 </div>
-              ) : (
-                <div className="p-10 sm:p-14 rounded-3xl bg-slate-900 border-2 border-slate-800 text-center space-y-4 shadow-2xl">
-                  <div className="w-20 h-20 rounded-3xl bg-slate-800/80 mx-auto flex items-center justify-center text-4xl shadow-inner">
-                    🏏
-                  </div>
-                  <div>
-                    <h2 className="text-2xl sm:text-3xl font-black text-white">Live Stage on Standby</h2>
-                    <p className="text-sm text-slate-400 font-mono mt-1 max-w-md mx-auto">
-                      {players.length
-                        ? `${players.length} JCPL 4 players are loaded. Waiting for the next lot.`
-                        : 'Awaiting the auctioneer to announce the next player lot on the bidding block...'}
-                    </p>
-                  </div>
-                  {players.length > 0 && (
-                    <div className="max-w-md mx-auto text-left space-y-2">
-                      {players.filter((p) => p.status === 'upcoming').slice(0, 6).map((player) => (
-                        <div key={player.id} className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between">
-                          <span className="text-sm text-white font-semibold">{player.name}</span>
-                          <span className="text-[11px] font-mono text-slate-400">{player.role}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {recentSales.length > 0 && (
-                    <div className="mt-6 pt-6 border-t border-slate-800 max-w-md mx-auto text-left">
-                      <div className="text-[11px] font-mono text-amber-400 font-bold uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5" />
-                        <span>Most Recent Acquisition</span>
-                      </div>
-                      <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-between">
-                        <div>
-                          <div className="font-bold text-white text-base">{recentSales[0].playerName}</div>
-                          <div className="text-xs text-emerald-400 font-mono">Acquired by {recentSales[0].teamName}</div>
-                        </div>
-                        <div className="font-mono font-black text-amber-400 text-lg">
-                          {recentSales[0].soldPrice.toLocaleString()} pts
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
+                <h2 className="text-xl sm:text-2xl font-black text-white truncate mt-1">
+                  {currentPlayer.name}
+                </h2>
+              </div>
             </div>
 
-            {/* Right 5 Columns: Giant Live Bidding Board & History */}
-            <div className="lg:col-span-5 space-y-5">
-              {/* Giant Live Bid Spotlight Card */}
-              <div className="p-6 sm:p-7 rounded-3xl bg-slate-900 border-2 border-fuchsia-500/40 shadow-[0_0_40px_rgba(236,72,153,0.22)] text-center space-y-4 relative overflow-hidden">
-                <div className="flex items-center justify-end px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono">
-                  <div className="flex items-center gap-1 text-emerald-400 font-bold">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                    <span>LIVE</span>
-                  </div>
-                </div>
-
+            {currentBidder ? (
+              <div
+                style={{ borderColor: currentBidder.color || '#eab308' }}
+                className="px-4 py-2.5 rounded-2xl bg-slate-950/90 border-2 flex items-center gap-3 flex-shrink-0"
+              >
+                <span className="text-2xl">{currentBidder.logo}</span>
                 <div>
-                  <div className="text-xs font-mono tracking-widest uppercase text-slate-400 font-bold">
-                    CURRENT HIGH BID
+                  <div className="text-[10px] font-mono font-bold text-amber-400 uppercase tracking-wider">
+                    LEADING FRANCHISE
                   </div>
-                  <div className="text-5xl sm:text-6xl font-black font-mono bg-gradient-to-r from-indigo-600 to-fuchsia-500 bg-clip-text text-transparent tracking-tight my-2 animate-bid-pop">
-                    {currentBid.toLocaleString()}
-                    <span className="text-base font-medium text-slate-400 ml-2">pts</span>
-                  </div>
+                  <div className="text-sm font-black text-white">{currentBidder.name}</div>
                 </div>
+              </div>
+            ) : (
+              <div className="px-4 py-2 rounded-xl bg-slate-950/80 border border-slate-800 text-xs font-mono text-slate-400 flex-shrink-0">
+                Bidding in progress...
+              </div>
+            )}
+          </div>
+        )}
 
-                {/* Leading Franchise Showcase */}
-                <div className="min-h-[70px] flex items-center justify-center">
-                  {currentBidder ? (
-                    <div
-                      style={{
-                        borderColor: currentBidder.color || '#eab308',
-                        background: `linear-gradient(135deg, ${currentBidder.color}22, #ffffff)`,
-                      }}
-                      className="px-5 py-3 rounded-2xl border-2 shadow-xl flex items-center gap-3 w-full max-w-sm justify-center"
-                    >
-                      <span className="text-3xl">{currentBidder.logo}</span>
-                      <div className="text-left">
-                        <div className="text-[10px] text-amber-400 font-mono font-bold uppercase tracking-wider">
-                          LEADING FRANCHISE BIDDER
+        {/* SECTION 1: TEAMS */}
+        {activeTab === 'teams' && (
+          <div className="space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-black text-white flex items-center gap-2">
+                  <Shield className="w-5 h-5 text-amber-400" />
+                  <span>Participating Franchises ({teams.length})</span>
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  All competing JCPL 4 teams, leadership, and current squad composition
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+              {teams.map(team => {
+                const squadPlayers = getTeamPlayers(team.id, team.squad);
+                const batsmen = squadPlayers.filter(p => p.role === 'Batsman').length;
+                const bowlers = squadPlayers.filter(p => p.role === 'Bowler').length;
+                const wk = squadPlayers.filter(p => p.role === 'Wicketkeeper').length;
+
+                return (
+                  <div
+                    key={team.id}
+                    style={{ borderTopColor: team.color || '#eab308' }}
+                    className="rounded-3xl bg-slate-900/90 border border-slate-800 border-t-4 p-5 flex flex-col justify-between hover:border-slate-700 transition-all shadow-xl space-y-4"
+                  >
+                    <div className="space-y-4">
+                      {/* Franchise Card Header */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="text-3xl p-2.5 rounded-2xl bg-slate-950 border border-slate-800 shadow-inner flex-shrink-0">
+                            {team.logo}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <h3 className="font-black text-white text-base leading-tight truncate">{team.name}</h3>
+                              <span className="text-amber-400 font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20">
+                                {team.shortName}
+                              </span>
+                            </div>
+                            <div className="text-xs text-amber-300 font-medium flex items-center gap-1 mt-1">
+                              <Crown className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                              <span className="truncate">Captain: {team.captain || 'TBD'}</span>
+                            </div>
+                          </div>
                         </div>
-                        <div className="text-base font-black text-white">{currentBidder.name}</div>
-                        <div className="text-[10px] text-slate-400 font-mono">
-                          Remaining Purse: {(currentBidder.remainingBudget - currentBid).toLocaleString()} pts
+
+                        <span className="px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono font-bold text-slate-300 flex-shrink-0">
+                          {squadPlayers.length} Players
+                        </span>
+                      </div>
+
+                      {/* Role Distribution Pills */}
+                      <div className="grid grid-cols-3 gap-2 text-center text-xs font-mono">
+                        <div className="p-2 rounded-xl bg-slate-950 border border-slate-800">
+                          <span className="text-[10px] text-slate-500 uppercase block">Batsmen</span>
+                          <span className="font-bold text-rose-400 text-sm">{batsmen}</span>
+                        </div>
+                        <div className="p-2 rounded-xl bg-slate-950 border border-slate-800">
+                          <span className="text-[10px] text-slate-500 uppercase block">Bowlers</span>
+                          <span className="font-bold text-indigo-400 text-sm">{bowlers}</span>
+                        </div>
+                        <div className="p-2 rounded-xl bg-slate-950 border border-slate-800">
+                          <span className="text-[10px] text-slate-500 uppercase block">WK</span>
+                          <span className="font-bold text-amber-400 text-sm">{wk}</span>
                         </div>
                       </div>
                     </div>
-                  ) : (
-                    <div className="px-4 py-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs font-mono text-slate-400">
-                      {currentPlayer ? `Awaiting opening bid at ${currentPlayer.basePrice.toLocaleString()} pts` : 'No active bids'}
-                    </div>
-                  )}
-                </div>
 
-                {/* Lot Bidding Timeline */}
-                <div className="pt-3 border-t border-slate-800 text-left">
-                  <div className="flex items-center justify-between text-xs font-mono mb-2">
-                    <span className="text-slate-400 uppercase font-bold">Bidding Feed ({bidHistory.length})</span>
-                    <span className="text-[10px] text-slate-500">Live Stream</span>
+                    <button
+                      onClick={() => {
+                        setSelectedTeamFilter(team.id);
+                        setActiveTab('players_sold');
+                      }}
+                      className="w-full py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-slate-300 hover:text-amber-300 transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                    >
+                      <Users className="w-3.5 h-3.5" />
+                      <span>View Sold Players ({squadPlayers.length})</span>
+                    </button>
                   </div>
-
-                  {bidHistory.length === 0 ? (
-                    <div className="p-4 rounded-xl bg-slate-950/50 border border-dashed border-slate-800 text-center text-xs text-slate-500 font-mono">
-                      No bids submitted in this round yet.
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                      {bidHistory.map((bid, idx) => (
-                        <div
-                          key={bid.id || idx}
-                          className={`p-2.5 rounded-xl border flex items-center justify-between text-xs font-mono ${
-                            idx === 0
-                              ? 'border-amber-500/60 bg-amber-500/15 text-white font-bold'
-                              : 'border-slate-800/80 bg-slate-950/60 text-slate-400'
-                          }`}
-                        >
-                          <div className="truncate mr-2">
-                            <span className="font-bold text-white">{bid.teamName}</span>
-                            <span className="text-[10px] text-slate-500 ml-2">
-                              {new Date(bid.timestamp).toLocaleTimeString()}
-                            </span>
-                          </div>
-                          <span className="font-black text-amber-400 flex-shrink-0">
-                            {bid.amount.toLocaleString()} pts
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
+                );
+              })}
             </div>
           </div>
         )}
 
-        {/* TAB 2: TEAM ROSTERS (DYNAMIC ALL 12+ TEAMS) */}
-        {activeTab === 'squads' && (
+        {/* SECTION 2: PLAYERS SOLD */}
+        {activeTab === 'players_sold' && (
           <div className="space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-black text-white flex items-center gap-2">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+                  <span>Players Sold by Franchise ({soldPlayers.length} Total)</span>
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Allocated players per team updated live across bidding, Direct Sell, and Direct Add
+                </p>
+              </div>
+            </div>
+
             {/* Team Filter Buttons */}
             <div className="flex flex-wrap items-center gap-2 pb-2 overflow-x-auto no-scrollbar">
               <button
                 onClick={() => setSelectedTeamFilter('all')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   selectedTeamFilter === 'all'
                     ? 'bg-amber-500 text-slate-950 shadow'
                     : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white'
@@ -484,7 +383,7 @@ export const SpectatorView: React.FC = () => {
                 <button
                   key={t.id}
                   onClick={() => setSelectedTeamFilter(t.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                     selectedTeamFilter === t.id
                       ? 'bg-amber-500 text-slate-950 shadow'
                       : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white'
@@ -496,16 +395,12 @@ export const SpectatorView: React.FC = () => {
               ))}
             </div>
 
-            {/* Teams Grid */}
+            {/* Teams & Their Sold Players Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
               {teams
                 .filter(t => selectedTeamFilter === 'all' || t.id === selectedTeamFilter)
                 .map(team => {
-                  const squadPlayers = players.filter(p => team.squad.includes(p.id));
-                  const percentSpent = (team.totalSpent / team.startingBudget) * 100;
-                  const batsmen = squadPlayers.filter(p => p.role === 'Batsman').length;
-                  const bowlers = squadPlayers.filter(p => p.role === 'Bowler').length;
-                  const wk = squadPlayers.filter(p => p.role === 'Wicketkeeper').length;
+                  const squadPlayers = getTeamPlayers(team.id, team.squad);
 
                   return (
                     <div
@@ -513,88 +408,48 @@ export const SpectatorView: React.FC = () => {
                       style={{ borderTopColor: team.color || '#eab308' }}
                       className="rounded-3xl bg-slate-900/90 border border-slate-800 border-t-4 p-5 flex flex-col justify-between hover:border-slate-700 transition-all shadow-xl space-y-4"
                     >
-                      {/* Franchise Card Header */}
                       <div className="space-y-3">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex items-center gap-3">
-                            <span className="text-3xl p-2 rounded-2xl bg-slate-950 border border-slate-800 shadow-inner">
+                        {/* Franchise Header */}
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span className="text-2xl p-2 rounded-2xl bg-slate-950 border border-slate-800 shadow-inner flex-shrink-0">
                               {team.logo}
                             </span>
-                            <div>
+                            <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
-                                <h3 className="font-black text-white text-base leading-tight">{team.name}</h3>
-                                <span className="text-amber-400 font-mono text-[10px] font-bold px-1.5 py-0.2 rounded bg-amber-500/10 border border-amber-500/20">
+                                <h3 className="font-black text-white text-base leading-tight truncate">{team.name}</h3>
+                                <span className="text-amber-400 font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20">
                                   {team.shortName}
                                 </span>
-                              </div>
-                              <div className="text-xs text-amber-300 font-medium flex items-center gap-1 mt-0.5">
-                                <Crown className="w-3.5 h-3.5 text-amber-400" />
-                                <span>Captain: {team.captain || 'Designated Captain'}</span>
                               </div>
                             </div>
                           </div>
 
-                          <span className="px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono font-bold text-slate-300">
-                            {squadPlayers.length} Players
+                          <span className="px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-xs font-mono font-bold text-emerald-300 flex-shrink-0">
+                            {squadPlayers.length} Sold
                           </span>
                         </div>
 
-                        {/* Purse Bar */}
-                        <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1.5 font-mono text-xs">
-                          <div className="flex justify-between items-center">
-                            <span className="text-slate-400">Remaining Purse:</span>
-                            <span className="font-bold text-emerald-400 text-sm">{team.remainingBudget.toLocaleString()} pts</span>
-                          </div>
-                          <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
-                            <div
-                              style={{ width: `${percentSpent}%`, backgroundColor: team.color || '#eab308' }}
-                              className="h-full transition-all duration-300"
-                            />
-                          </div>
-                          <div className="flex justify-between text-[10px] text-slate-500">
-                            <span>Spent: {team.totalSpent.toLocaleString()} pts</span>
-                            <span>{Math.round(percentSpent)}%</span>
-                          </div>
-                        </div>
-
-                        {/* Role Distribution Pills */}
-                        <div className="grid grid-cols-3 gap-2 text-center text-xs font-mono">
-                          <div className="p-1.5 rounded-xl bg-slate-950 border border-slate-800">
-                            <span className="text-[10px] text-slate-500 uppercase block">Batsmen</span>
-                            <span className="font-bold text-rose-400">{batsmen}</span>
-                          </div>
-                          <div className="p-1.5 rounded-xl bg-slate-950 border border-slate-800">
-                            <span className="text-[10px] text-slate-500 uppercase block">Bowlers</span>
-                            <span className="font-bold text-indigo-400">{bowlers}</span>
-                          </div>
-                          <div className="p-1.5 rounded-xl bg-slate-950 border border-slate-800">
-                            <span className="text-[10px] text-slate-500 uppercase block">WK</span>
-                            <span className="font-bold text-amber-400">{wk}</span>
-                          </div>
-                        </div>
-
-                        {/* Acquired Players List */}
-                        <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1">
+                        {/* Acquired Players List (No Prices) */}
+                        <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
                           {squadPlayers.length === 0 ? (
-                            <div className="text-center py-6 text-xs text-slate-500 font-mono border border-dashed border-slate-800 rounded-xl">
-                              No players acquired yet.
+                            <div className="text-center py-8 text-xs text-slate-500 font-mono border border-dashed border-slate-800 rounded-xl">
+                              No players sold to this team yet.
                             </div>
                           ) : (
                             squadPlayers.map(p => (
                               <div
                                 key={p.id}
-                                className="p-2 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between text-xs"
+                                className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between text-xs gap-2"
                               >
-                                <div className="flex items-center gap-2 truncate mr-2">
-                                  
+                                <div className="flex items-center gap-2 min-w-0">
                                   <span className="font-semibold text-white truncate">{p.name}</span>
-                                  {p.isCaptain && <span className="text-[10px]">👑</span>}
-                                  {p.isViceCaptain && <span className="text-[10px]">⭐</span>}
-                                  <span className="text-[10px] text-slate-500 font-mono">({p.role})</span>
+                                  {p.isCaptain && <span title="Captain" className="text-[11px] flex-shrink-0">👑</span>}
+                                  {p.isViceCaptain && <span title="Vice-Captain" className="text-[11px] flex-shrink-0">⭐</span>}
                                 </div>
-                                <span className="font-mono text-amber-400 font-bold flex-shrink-0">
-                                  {p.soldPrice?.toLocaleString()} pts
-                                </span>
+                                <div className="flex items-center gap-1.5 flex-shrink-0">
+                                  <RoleBadge role={p.role} size="sm" />
+                                </div>
                               </div>
                             ))
                           )}
@@ -607,97 +462,64 @@ export const SpectatorView: React.FC = () => {
           </div>
         )}
 
-        {/* TAB 3: SOLD FEED */}
-        {activeTab === 'feed' && (
-          <div className="p-6 sm:p-8 rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-4">
-              <div>
-                <h2 className="text-base font-black text-white uppercase font-mono tracking-wider flex items-center gap-2">
-                  <CheckCircle2 className="w-5 h-5 text-emerald-400" />
-                  <span>Official Tournament Sold Stream ({soldPlayers.length})</span>
-                </h2>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Real-time log of winning bids and franchise player acquisitions
-                </p>
-              </div>
-            </div>
-
-            {recentSales.length === 0 ? (
-              <div className="p-12 text-center text-slate-500 font-mono text-xs">
-                No players have been sold yet. The stream will update automatically as lots conclude.
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {recentSales.map((tx, idx) => (
-                  <div
-                    key={tx.id || idx}
-                    className="p-4 rounded-2xl bg-slate-950 border border-slate-800/80 hover:border-slate-700 transition-colors flex items-center justify-between text-xs gap-3"
-                  >
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <span className="w-7 h-7 rounded-full bg-slate-800 text-slate-400 font-mono font-bold flex items-center justify-center text-xs flex-shrink-0">
-                        #{idx + 1}
-                      </span>
-                      
-                      <div className="min-w-0">
-                        <div className="font-bold text-white text-sm truncate">{tx.playerName}</div>
-                        <div className="text-[11px] text-emerald-400 font-mono mt-0.5">
-                          Sold to <strong className="text-white">{tx.teamName}</strong> • {new Date(tx.timestamp).toLocaleTimeString()}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="text-right font-mono font-black text-amber-400 text-base flex-shrink-0">
-                      {tx.soldPrice.toLocaleString()} pts
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* TAB 4: PURSE STANDINGS LEADERBOARD */}
-        {activeTab === 'leaderboard' && (
-          <div className="p-6 sm:p-8 rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl space-y-4">
+        {/* SECTION 3: PURSE RANKING (Rankings Only — Strictly NO Numerical Purse Values) */}
+        {activeTab === 'purse_ranking' && (
+          <div className="p-6 sm:p-8 rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl space-y-5">
             <div className="border-b border-slate-800 pb-4">
-              <h2 className="text-base font-black text-white uppercase font-mono tracking-wider flex items-center gap-2">
-                <TrendingUp className="w-5 h-5 text-emerald-400" />
-                <span>Franchise Purse & Squad Standings ({teams.length} Teams)</span>
+              <h2 className="text-base sm:text-lg font-black text-white uppercase font-mono tracking-wider flex items-center gap-2">
+                <Award className="w-5 h-5 text-amber-400" />
+                <span>Franchise Purse Ranking ({purseRankedTeams.length} Teams)</span>
               </h2>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Ranked by remaining auction purse points and roster fulfillment
+              <p className="text-xs text-slate-400 mt-1">
+                Live rankings ordered from highest remaining purse to lowest — updates automatically after every transaction
               </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              {[...teams]
-                .sort((a, b) => b.remainingBudget - a.remainingBudget)
-                .map((t, rank) => {
-                  const percent = Math.round((t.totalSpent / t.startingBudget) * 100);
-                  return (
-                    <div
-                      key={t.id}
-                      className="p-4 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-3 text-xs"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span className="w-6 text-center font-mono font-bold text-amber-400 text-sm">
-                          #{rank + 1}
-                        </span>
-                        <span className="text-3xl">{t.logo}</span>
-                        <div className="min-w-0">
-                          <div className="font-bold text-white text-sm truncate">{t.name}</div>
-                          <div className="text-[11px] text-slate-400 font-mono">
-                            Squad: <span className="text-white font-semibold">{t.squad.length} players</span> • Captain: {t.captain || 'TBD'}
-                          </div>
+              {purseRankedTeams.map((t, index) => {
+                const rank = index + 1;
+                const squadCount = getTeamPlayers(t.id, t.squad).length;
+                const rankBadgeStyle =
+                  rank === 1
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-400/60 shadow-[0_0_12px_rgba(245,158,11,0.25)]'
+                    : rank === 2
+                    ? 'bg-slate-300/15 text-slate-200 border-slate-400/50'
+                    : rank === 3
+                    ? 'bg-orange-500/20 text-orange-300 border-orange-400/50'
+                    : 'bg-slate-900 text-slate-400 border-slate-800';
+
+                return (
+                  <div
+                    key={t.id}
+                    style={{ borderLeftColor: t.color || '#eab308' }}
+                    className="p-4 rounded-2xl bg-slate-950 border border-slate-800 border-l-4 flex items-center justify-between gap-3 transition-all hover:border-slate-700"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <span className={`w-9 h-9 rounded-xl border font-mono font-black text-sm flex items-center justify-center flex-shrink-0 ${rankBadgeStyle}`}>
+                        #{rank}
+                      </span>
+                      <span className="text-3xl flex-shrink-0">{t.logo}</span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-black text-white text-sm sm:text-base truncate">{t.name}</span>
+                          <span className="text-[10px] font-mono font-bold text-amber-400 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20">
+                            {t.shortName}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-400 font-mono mt-0.5">
+                          Captain: {t.captain || 'TBD'}
                         </div>
                       </div>
-
-                      <div className="text-right font-mono flex-shrink-0">
-                        <div className="text-emerald-400 font-black text-base">{t.remainingBudget.toLocaleString()} pts</div>
-                        <div className="text-[10px] text-slate-500">Spent: {t.totalSpent.toLocaleString()} ({percent}%)</div>
-                      </div>
                     </div>
-                  );
-                })}
+
+                    <div className="text-right font-mono flex-shrink-0">
+                      <span className="px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-800 text-xs font-bold text-slate-300">
+                        {squadCount} Players
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

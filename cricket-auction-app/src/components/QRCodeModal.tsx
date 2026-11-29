@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import QRCode from 'qrcode';
 import { X, QrCode, Copy, Check, ExternalLink, Tv, Eye, Wifi, Download, Globe, RefreshCw, Smartphone } from 'lucide-react';
+import { useAuction } from '../context/AuctionContext';
 
 interface QRCodeModalProps {
   isOpen: boolean;
@@ -13,8 +14,8 @@ export const QRCodeModal: React.FC<QRCodeModalProps> = ({
   isOpen,
   onClose,
   onOpenProjector,
-  onOpenSpectator,
 }) => {
+  const { category } = useAuction();
   const [copiedType, setCopiedType] = useState<string | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [qrError, setQrError] = useState<string | null>(null);
@@ -28,19 +29,25 @@ export const QRCodeModal: React.FC<QRCodeModalProps> = ({
     return '';
   });
 
-  // Default connection mode: Default to 'wifi' for instant local network / hotspot scanning
+  // Default connection mode: use 'localhost' when browsing locally, 'worldwide' on tunnel, else 'wifi'
   const [connectionMode, setConnectionMode] = useState<'worldwide' | 'wifi' | 'localhost'>(() => {
-    if (typeof window !== 'undefined' && (window.location.hostname.includes('trycloudflare.com') || window.location.hostname.includes('.loca.lt') || window.location.hostname.includes('.ngrok'))) {
-      return 'worldwide';
+    if (typeof window !== 'undefined') {
+      const host = window.location.hostname;
+      if (host.includes('trycloudflare.com') || host.includes('.loca.lt') || host.includes('.ngrok')) {
+        return 'worldwide';
+      }
+      if (host === 'localhost' || host === '127.0.0.1') {
+        return 'localhost';
+      }
     }
     return 'wifi';
   });
 
   const [customHost, setCustomHost] = useState(() => {
-    if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && !window.location.hostname.includes('trycloudflare.com')) {
+    if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1' && !window.location.hostname.includes('trycloudflare.com')) {
       return window.location.hostname;
     }
-    return '10.24.68.105';
+    return '192.168.0.214';
   });
   const [customPort, setCustomPort] = useState(() => {
     if (typeof window !== 'undefined' && window.location.port) {
@@ -100,8 +107,10 @@ export const QRCodeModal: React.FC<QRCodeModalProps> = ({
 
   const cleanOrigin = activeOrigin.replace(/\/+$/, '');
   const basePath = typeof window !== 'undefined' && window.location.pathname.startsWith('/auction') ? '/auction/' : '/auction/';
-  const spectatorUrl = `${cleanOrigin}${basePath}#spectator`;
-  const projectorUrl = `${cleanOrigin}${basePath}#projector`;
+  const catQuery = `?category=${category}`;
+  const spectatorUrl = `${cleanOrigin}${basePath}${catQuery}#spectator`;
+  const captainVcUrl = `${cleanOrigin}${basePath}${catQuery}#captain-view`;
+  const projectorUrl = `${cleanOrigin}${basePath}${catQuery}#projector`;
 
   // Generate QR Code locally via QRCode library with high contrast black-on-white for 100% scanner compatibility
   useEffect(() => {
@@ -360,6 +369,49 @@ export const QRCodeModal: React.FC<QRCodeModalProps> = ({
                   onClick={() => window.open(spectatorUrl, '_blank')}
                   title="Test link in new tab"
                   className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs flex items-center gap-1 shadow transition-all"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Open</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Captain & Vice-Captain View URL Card */}
+            <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/30 flex-shrink-0">
+                  <Eye className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-white">Captain & Vice-Captain View (With Points)</div>
+                  <div className="text-[10px] text-slate-400 truncate max-w-[210px] font-mono mt-0.5">
+                    {captainVcUrl}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 flex-shrink-0">
+                <button
+                  onClick={() => copyToClipboard(captainVcUrl, 'captain-view')}
+                  title="Copy Captain & VC link"
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs flex items-center gap-1 font-semibold transition-colors"
+                >
+                  {copiedType === 'captain-view' ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      <span className="text-emerald-400">Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  onClick={() => window.open(captainVcUrl, '_blank')}
+                  title="Open Captain & VC View in new tab"
+                  className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1 shadow transition-all"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   <span>Open</span>

@@ -82,15 +82,21 @@ type PresetType =
   | 'custom';
 
 export const ExcelImportPage: React.FC<ExcelImportPageProps> = ({ onNavigateToPlayers }) => {
-  const { importPlayers, rules } = useAuction();
+  const { importPlayers, rules, category, hasGrades } = useAuction();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const initialExcelSession = React.useMemo(() => getStoredExcelSession(), []);
+  const initialExcelSession = React.useMemo(
+    () => (category === 'MEN' ? getStoredExcelSession() : null),
+    [category],
+  );
   const bundledRows = React.useMemo(
-    () => loadBundledJcpl4Registrations(rules.gradeBasePrices || {
-      gradeAPlus: 7000, gradeA: 5000, gradeB: 3000, gradeC: 1000,
-    }),
-    [rules.gradeBasePrices],
+    () =>
+      category === 'MEN'
+        ? loadBundledJcpl4Registrations(rules.gradeBasePrices || {
+            gradeAPlus: 7000, gradeA: 5000, gradeB: 3000, gradeC: 1000,
+          })
+        : [],
+    [category, rules.gradeBasePrices],
   );
   const bundledMensRows = React.useMemo(
     () => bundledRows.filter(isMensRegistrationRow),
@@ -98,17 +104,21 @@ export const ExcelImportPage: React.FC<ExcelImportPageProps> = ({ onNavigateToPl
   );
 
   const [parsedRows, setParsedRows] = useState<ParsedPlayerRow[]>(() => (
-    initialExcelSession?.parsedRows?.length ? initialExcelSession.parsedRows : bundledRows
+    category === 'MEN'
+      ? (initialExcelSession?.parsedRows?.length ? initialExcelSession.parsedRows : bundledRows)
+      : []
   ));
   const [selectedIndices, setSelectedIndices] = useState<Set<number>>(
     new Set(
-      initialExcelSession?.selectedIndices?.length
-        ? initialExcelSession.selectedIndices
-        : bundledMensRows.map((row) => row.rawIndex),
+      category === 'MEN'
+        ? (initialExcelSession?.selectedIndices?.length
+            ? initialExcelSession.selectedIndices
+            : bundledMensRows.map((row) => row.rawIndex))
+        : [],
     ),
   );
   const [fileName, setFileName] = useState<string>(
-    initialExcelSession?.fileName || 'JCPL 4 Registeration.xlsx',
+    category === 'MEN' ? (initialExcelSession?.fileName || 'JCPL 4 Registeration.xlsx') : '',
   );
   const [replaceExisting, setReplaceExisting] = useState<boolean>(true);
   const [importSuccessMessage, setImportSuccessMessage] = useState<string | null>(null);
@@ -163,12 +173,15 @@ export const ExcelImportPage: React.FC<ExcelImportPageProps> = ({ onNavigateToPl
           const rows = isJcpl4
             ? parseJcpl4RegistrationRows(rawRows, gradeBasePrices)
             : enrichRowsWithJcplStats(parseExcelOrCsv(buffer, gradeBasePrices), gradeBasePrices).rows;
-          const mensRows = isJcpl4 ? rows.filter(isMensRegistrationRow) : rows;
+          const mensRows = category === 'MEN' && isJcpl4 ? rows.filter(isMensRegistrationRow) : rows;
           const matched = mensRows.filter((row) => row.jcplMatched).length;
           setParsedRows(rows);
+          if (category !== 'MEN') {
+            setSelectedIndices(new Set(rows.map(r => r.rawIndex)));
+          }
           if (matched > 0) {
             setImportSuccessMessage(
-              isJcpl4
+              category === 'MEN' && isJcpl4
                 ? `Loaded ${mensRows.length} JCPL 4 Mens players. Matched stats for ${matched}.`
                 : `Matched JCPL tournament stats for ${matched} of ${rows.length} players.`,
             );
@@ -789,24 +802,26 @@ export const ExcelImportPage: React.FC<ExcelImportPageProps> = ({ onNavigateToPl
                 )}
               </div>
 
-              {/* Grade Filter (Requirement 14) */}
-              <div className="flex items-center gap-1.5">
-                <span className="text-slate-400 text-[11px] font-medium">Grade:</span>
-                <select
-                  value={gradeFilter}
-                  onChange={e => setGradeFilter(e.target.value as GradeFilterType)}
-                  className="px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-amber-300 font-bold focus:outline-none focus:border-amber-500"
-                >
-                  <option value="all">All Grades</option>
-                  <option value="A+">👑 Grade A+ (Captains / Marquee)</option>
-                  <option value="A">⭐ Grade A (Elite)</option>
-                  <option value="B">⚡ Grade B (Core Squad)</option>
-                  <option value="C">🌱 Grade C (Developing)</option>
-                  <option value="Captains">👑 Captains Only</option>
-                  <option value="ViceCaptains">⭐ Vice Captains Only</option>
-                  <option value="Sponsored">🏷️ Sponsored Players Only</option>
-                </select>
-              </div>
+              {/* Grade Filter (Men's Auction Only) */}
+              {hasGrades && (
+                <div className="flex items-center gap-1.5">
+                  <span className="text-slate-400 text-[11px] font-medium">Grade:</span>
+                  <select
+                    value={gradeFilter}
+                    onChange={e => setGradeFilter(e.target.value as GradeFilterType)}
+                    className="px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-amber-300 font-bold focus:outline-none focus:border-amber-500"
+                  >
+                    <option value="all">All Grades</option>
+                    <option value="A+">👑 Grade A+ (Captains / Marquee)</option>
+                    <option value="A">⭐ Grade A (Elite)</option>
+                    <option value="B">⚡ Grade B (Core Squad)</option>
+                    <option value="C">🌱 Grade C (Developing)</option>
+                    <option value="Captains">👑 Captains Only</option>
+                    <option value="ViceCaptains">⭐ Vice Captains Only</option>
+                    <option value="Sponsored">🏷️ Sponsored Players Only</option>
+                  </select>
+                </div>
+              )}
 
               {/* Gender Filter */}
               <div className="flex items-center gap-1.5">

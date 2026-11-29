@@ -25,6 +25,7 @@ import {
 
 export const CaptainManagementPage: React.FC = () => {
   const {
+    hasGrades,
     teams,
     players,
     rules,
@@ -589,17 +590,19 @@ export const CaptainManagementPage: React.FC = () => {
                 />
               </div>
 
-              <select
-                value={gradeFilter}
-                onChange={(e) => setGradeFilter(e.target.value)}
-                className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-300 focus:outline-none focus:border-amber-500"
-              >
-                <option value="all">All Grades</option>
-                <option value="A+">Grade A+</option>
-                <option value="A">Grade A</option>
-                <option value="B">Grade B</option>
-                <option value="C">Grade C</option>
-              </select>
+              {hasGrades && (
+                <select
+                  value={gradeFilter}
+                  onChange={(e) => setGradeFilter(e.target.value)}
+                  className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-300 focus:outline-none focus:border-amber-500"
+                >
+                  <option value="all">All Grades</option>
+                  <option value="A+">Grade A+</option>
+                  <option value="A">Grade A</option>
+                  <option value="B">Grade B</option>
+                  <option value="C">Grade C</option>
+                </select>
+              )}
             </div>
 
             {/* Players List */}

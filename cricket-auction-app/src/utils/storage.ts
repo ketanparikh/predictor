@@ -1,25 +1,30 @@
-import { Team, Player, AuctionTransaction, AuctionRules, TournamentInfo, AuctionOrderingMode, GradeCategoryMaxBid, SaveLogEntry, SaveSnapshot, ActiveAuctionSession, PlayerStatus } from '../types/auction';
+import { Team, Player, AuctionTransaction, AuctionRules, TournamentInfo, AuctionOrderingMode, GradeCategoryMaxBid, SaveLogEntry, SaveSnapshot, ActiveAuctionSession, PlayerStatus, AuctionCategory } from '../types/auction';
 import { initialTeams, initialAuctionRules, initialTournamentInfo } from '../data/demoData';
 import { normalizeGrade, deduplicatePlayers } from './gradeUtils';
 
-const STORAGE_KEYS = {
-  TEAMS: 'cricket_auction_teams_v3',
-  PLAYERS: 'cricket_auction_players_v3',
-  TRANSACTIONS: 'cricket_auction_transactions_v3',
-  RULES: 'cricket_auction_rules_v3',
-  TOURNAMENT: 'cricket_auction_tournament_v3',
-  CURRENT_PLAYER_ID: 'cricket_auction_current_ply_v3',
-  CURRENT_BID: 'cricket_auction_current_bid_v3',
-  CURRENT_BIDDER_ID: 'cricket_auction_current_bidder_v3',
-  BID_HISTORY: 'cricket_auction_bid_history_v3',
-  AUCTION_ORDER_MODE: 'cricket_auction_order_mode_v3',
-  CUSTOM_ORDER_IDS: 'cricket_auction_custom_order_ids_v3',
-  SAVE_LOGS: 'cricket_auction_save_logs_v3',
-  SAVE_SNAPSHOTS: 'cricket_auction_save_snapshots_v3',
-  PLAYER_OVERRIDES: 'cricket_auction_player_overrides_v3',
-  ACTIVE_AUCTION_SESSION: 'cricket_auction_active_session_v3',
-  LAST_SAVED: 'cricket_auction_last_saved_v3',
+export const getStorageKeys = (category: AuctionCategory = 'MEN') => {
+  const prefix = category === 'MEN' ? 'cricket_auction' : `cricket_auction_${category.toLowerCase()}`;
+  return {
+    TEAMS: `${prefix}_teams_v3`,
+    PLAYERS: `${prefix}_players_v3`,
+    TRANSACTIONS: `${prefix}_transactions_v3`,
+    RULES: `${prefix}_rules_v3`,
+    TOURNAMENT: `${prefix}_tournament_v3`,
+    CURRENT_PLAYER_ID: `${prefix}_current_ply_v3`,
+    CURRENT_BID: `${prefix}_current_bid_v3`,
+    CURRENT_BIDDER_ID: `${prefix}_current_bidder_v3`,
+    BID_HISTORY: `${prefix}_bid_history_v3`,
+    AUCTION_ORDER_MODE: `${prefix}_order_mode_v3`,
+    CUSTOM_ORDER_IDS: `${prefix}_custom_order_ids_v3`,
+    SAVE_LOGS: `${prefix}_save_logs_v3`,
+    SAVE_SNAPSHOTS: `${prefix}_save_snapshots_v3`,
+    PLAYER_OVERRIDES: `${prefix}_player_overrides_v3`,
+    ACTIVE_AUCTION_SESSION: `${prefix}_active_session_v3`,
+    LAST_SAVED: `${prefix}_last_saved_v3`,
+  };
 };
+
+const STORAGE_KEYS = getStorageKeys('MEN');
 
 // Legacy keys to clean up automatically
 const LEGACY_STORAGE_PREFIXES = [
@@ -179,10 +184,11 @@ export function sanitizeSingleActiveAuctionPlayer(
   };
 }
 
-export function sanitizeAuctionState(state: AppStoredState): AppStoredState {
+export function sanitizeAuctionState(state: AppStoredState, category: AuctionCategory = 'MEN'): AppStoredState {
   const rules = sanitizeAuctionRules(state.rules);
+  const fallbackTeams = category === 'MEN' ? initialTeams : [];
   const teams = sanitizeTeamPurses(
-    state.teams?.length ? state.teams : initialTeams,
+    state.teams?.length ? state.teams : fallbackTeams,
     rules.startingBudget || TARGET_PURSE,
   );
   const { sanitizedPlayers, sanitizedCurrentPlayerId } = sanitizeSingleActiveAuctionPlayer(
@@ -198,34 +204,42 @@ export function sanitizeAuctionState(state: AppStoredState): AppStoredState {
   };
 }
 
-export const loadStoredState = (): AppStoredState => {
+export const loadStoredState = (category: AuctionCategory = 'MEN'): AppStoredState => {
+  const keys = getStorageKeys(category);
+  const defaultTournament: TournamentInfo =
+    category === 'MEN'
+      ? initialTournamentInfo
+      : {
+          ...initialTournamentInfo,
+          name: category === 'WOMEN' ? "JCPL 4 — Women's Auction" : "JCPL 4 — Kids' Auction",
+        };
   try {
     // Purge any outdated legacy v1 and v2 caches
-    if (typeof window !== 'undefined' && window.localStorage) {
+    if (category === 'MEN' && typeof window !== 'undefined' && window.localStorage) {
       LEGACY_STORAGE_PREFIXES.forEach(key => {
         try { localStorage.removeItem(key); } catch {}
       });
     }
 
-    const rawTeams = localStorage.getItem(STORAGE_KEYS.TEAMS);
-    const rawPlayers = localStorage.getItem(STORAGE_KEYS.PLAYERS);
-    const rawTransactions = localStorage.getItem(STORAGE_KEYS.TRANSACTIONS);
-    const rawRules = localStorage.getItem(STORAGE_KEYS.RULES);
-    const rawTournament = localStorage.getItem(STORAGE_KEYS.TOURNAMENT);
-    const rawCurrentPlayerId = localStorage.getItem(STORAGE_KEYS.CURRENT_PLAYER_ID);
-    const rawCurrentBid = localStorage.getItem(STORAGE_KEYS.CURRENT_BID);
-    const rawCurrentBidderId = localStorage.getItem(STORAGE_KEYS.CURRENT_BIDDER_ID);
-    const rawBidHistory = localStorage.getItem(STORAGE_KEYS.BID_HISTORY);
+    const rawTeams = localStorage.getItem(keys.TEAMS);
+    const rawPlayers = localStorage.getItem(keys.PLAYERS);
+    const rawTransactions = localStorage.getItem(keys.TRANSACTIONS);
+    const rawRules = localStorage.getItem(keys.RULES);
+    const rawTournament = localStorage.getItem(keys.TOURNAMENT);
+    const rawCurrentPlayerId = localStorage.getItem(keys.CURRENT_PLAYER_ID);
+    const rawCurrentBid = localStorage.getItem(keys.CURRENT_BID);
+    const rawCurrentBidderId = localStorage.getItem(keys.CURRENT_BIDDER_ID);
+    const rawBidHistory = localStorage.getItem(keys.BID_HISTORY);
 
     let loadedPlayers: Player[] = rawPlayers ? JSON.parse(rawPlayers) : [];
     const parsedRules: AuctionRules = rawRules ? JSON.parse(rawRules) : initialAuctionRules;
     const loadedRules = sanitizeAuctionRules(parsedRules);
     if (JSON.stringify(parsedRules) !== JSON.stringify(loadedRules)) {
-      localStorage.setItem(STORAGE_KEYS.RULES, JSON.stringify(loadedRules));
+      localStorage.setItem(keys.RULES, JSON.stringify(loadedRules));
     }
 
     if (!rawPlayers) {
-      localStorage.setItem(STORAGE_KEYS.PLAYERS, JSON.stringify([]));
+      localStorage.setItem(keys.PLAYERS, JSON.stringify([]));
     }
 
     // Sanitize any player base prices that were accidentally set to 5100, 3100, 1100
@@ -247,19 +261,19 @@ export const loadStoredState = (): AppStoredState => {
     });
 
     if (didSanitizePrices) {
-      localStorage.setItem(STORAGE_KEYS.PLAYERS, JSON.stringify(loadedPlayers));
+      localStorage.setItem(keys.PLAYERS, JSON.stringify(loadedPlayers));
     }
 
-    loadedPlayers = deduplicatePlayers(applyPlayerOverrides(deduplicatePlayers(loadedPlayers)));
+    loadedPlayers = deduplicatePlayers(applyPlayerOverrides(deduplicatePlayers(loadedPlayers), loadPlayerOverrides(category)));
 
-    const parsedTeams: Team[] = rawTeams ? JSON.parse(rawTeams) : initialTeams;
+    const parsedTeams: Team[] = rawTeams ? JSON.parse(rawTeams) : (category === 'MEN' ? initialTeams : []);
     let loadedTeams = sanitizeTeamPurses(parsedTeams, loadedRules.startingBudget || TARGET_PURSE);
     if (JSON.stringify(parsedTeams) !== JSON.stringify(loadedTeams)) {
-      localStorage.setItem(STORAGE_KEYS.TEAMS, JSON.stringify(loadedTeams));
+      localStorage.setItem(keys.TEAMS, JSON.stringify(loadedTeams));
     }
 
-    // For Mens tournament, ensure a minimum of 12 teams
-    if (loadedTeams.length < 12) {
+    // For Mens tournament only, ensure a minimum of 12 teams
+    if (category === 'MEN' && loadedTeams.length < 12) {
       const existingIds = new Set(loadedTeams.map(t => t.id));
       const toAdd = initialTeams.filter(t => !existingIds.has(t.id));
       loadedTeams = [...loadedTeams, ...toAdd];
@@ -281,13 +295,13 @@ export const loadStoredState = (): AppStoredState => {
           wishlist: [],
         });
       }
-      localStorage.setItem(STORAGE_KEYS.TEAMS, JSON.stringify(loadedTeams));
+      localStorage.setItem(keys.TEAMS, JSON.stringify(loadedTeams));
     }
 
-    const rawOrderMode = localStorage.getItem(STORAGE_KEYS.AUCTION_ORDER_MODE);
-    const rawCustomOrderIds = localStorage.getItem(STORAGE_KEYS.CUSTOM_ORDER_IDS);
-    const rawActiveSession = localStorage.getItem(STORAGE_KEYS.ACTIVE_AUCTION_SESSION);
-    const rawLastSaved = localStorage.getItem(STORAGE_KEYS.LAST_SAVED);
+    const rawOrderMode = localStorage.getItem(keys.AUCTION_ORDER_MODE);
+    const rawCustomOrderIds = localStorage.getItem(keys.CUSTOM_ORDER_IDS);
+    const rawActiveSession = localStorage.getItem(keys.ACTIVE_AUCTION_SESSION);
+    const rawLastSaved = localStorage.getItem(keys.LAST_SAVED);
 
     const parsedCurrentPlayerId = rawCurrentPlayerId ? JSON.parse(rawCurrentPlayerId) : null;
     const { sanitizedPlayers, sanitizedCurrentPlayerId } = sanitizeSingleActiveAuctionPlayer(
@@ -300,7 +314,7 @@ export const loadStoredState = (): AppStoredState => {
       players: sanitizedPlayers,
       transactions: rawTransactions ? JSON.parse(rawTransactions) : [],
       rules: loadedRules,
-      tournament: rawTournament ? JSON.parse(rawTournament) : initialTournamentInfo,
+      tournament: rawTournament ? JSON.parse(rawTournament) : defaultTournament,
       currentPlayerId: sanitizedCurrentPlayerId,
       currentBid: rawCurrentBid ? Number(rawCurrentBid) : 0,
       currentBidderId: rawCurrentBidderId ? JSON.parse(rawCurrentBidderId) : null,
@@ -311,13 +325,13 @@ export const loadStoredState = (): AppStoredState => {
       lastSaved: rawLastSaved || new Date().toISOString(),
     };
   } catch (err) {
-    console.error('Error loading stored auction state, resetting to demo:', err);
+    console.error('Error loading stored auction state, resetting:', err);
     return {
-      teams: initialTeams,
+      teams: category === 'MEN' ? initialTeams : [],
       players: [],
       transactions: [],
       rules: initialAuctionRules,
-      tournament: initialTournamentInfo,
+      tournament: defaultTournament,
       currentPlayerId: null,
       currentBid: 0,
       currentBidderId: null,
@@ -328,9 +342,20 @@ export const loadStoredState = (): AppStoredState => {
   }
 };
 
-export const saveStoredState = (state: Partial<AppStoredState>) => {
+export const isReadOnlyClientWindow = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  const hash = window.location.hash.toLowerCase();
+  const isRemoteTunnel = window.location.hostname.includes('trycloudflare.com');
+  if (hash === '#spectator' || hash === '#projector' || hash === '#captain-view') return true;
+  if (isRemoteTunnel && hash !== '#admin') return true;
+  return false;
+};
+
+export const saveStoredState = (state: Partial<AppStoredState>, category: AuctionCategory = 'MEN') => {
+  if (isReadOnlyClientWindow()) return;
+  const keys = getStorageKeys(category);
   try {
-    if (state.teams !== undefined) localStorage.setItem(STORAGE_KEYS.TEAMS, JSON.stringify(state.teams));
+    if (state.teams !== undefined) localStorage.setItem(keys.TEAMS, JSON.stringify(state.teams));
     if (state.players !== undefined || state.currentPlayerId !== undefined) {
       const activeId = state.currentPlayerId !== undefined ? state.currentPlayerId : null;
       const targetPlayers = state.players !== undefined ? state.players : [];
@@ -338,26 +363,26 @@ export const saveStoredState = (state: Partial<AppStoredState>) => {
         targetPlayers,
         activeId
       );
-      localStorage.setItem(STORAGE_KEYS.PLAYERS, JSON.stringify(sanitizedPlayers));
-      localStorage.setItem(STORAGE_KEYS.CURRENT_PLAYER_ID, JSON.stringify(sanitizedCurrentPlayerId));
+      localStorage.setItem(keys.PLAYERS, JSON.stringify(sanitizedPlayers));
+      localStorage.setItem(keys.CURRENT_PLAYER_ID, JSON.stringify(sanitizedCurrentPlayerId));
     }
-    if (state.transactions !== undefined) localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(state.transactions));
-    if (state.rules !== undefined) localStorage.setItem(STORAGE_KEYS.RULES, JSON.stringify(state.rules));
-    if (state.tournament !== undefined) localStorage.setItem(STORAGE_KEYS.TOURNAMENT, JSON.stringify(state.tournament));
-    if (state.currentBid !== undefined) localStorage.setItem(STORAGE_KEYS.CURRENT_BID, String(state.currentBid));
-    if (state.currentBidderId !== undefined) localStorage.setItem(STORAGE_KEYS.CURRENT_BIDDER_ID, JSON.stringify(state.currentBidderId));
-    if (state.bidHistory !== undefined) localStorage.setItem(STORAGE_KEYS.BID_HISTORY, JSON.stringify(state.bidHistory));
-    if (state.auctionOrderMode !== undefined) localStorage.setItem(STORAGE_KEYS.AUCTION_ORDER_MODE, state.auctionOrderMode);
-    if (state.customAuctionOrderIds !== undefined) localStorage.setItem(STORAGE_KEYS.CUSTOM_ORDER_IDS, JSON.stringify(state.customAuctionOrderIds));
+    if (state.transactions !== undefined) localStorage.setItem(keys.TRANSACTIONS, JSON.stringify(state.transactions));
+    if (state.rules !== undefined) localStorage.setItem(keys.RULES, JSON.stringify(state.rules));
+    if (state.tournament !== undefined) localStorage.setItem(keys.TOURNAMENT, JSON.stringify(state.tournament));
+    if (state.currentBid !== undefined) localStorage.setItem(keys.CURRENT_BID, String(state.currentBid));
+    if (state.currentBidderId !== undefined) localStorage.setItem(keys.CURRENT_BIDDER_ID, JSON.stringify(state.currentBidderId));
+    if (state.bidHistory !== undefined) localStorage.setItem(keys.BID_HISTORY, JSON.stringify(state.bidHistory));
+    if (state.auctionOrderMode !== undefined) localStorage.setItem(keys.AUCTION_ORDER_MODE, state.auctionOrderMode);
+    if (state.customAuctionOrderIds !== undefined) localStorage.setItem(keys.CUSTOM_ORDER_IDS, JSON.stringify(state.customAuctionOrderIds));
     if (state.activeAuctionSession !== undefined) {
       if (state.activeAuctionSession) {
-        localStorage.setItem(STORAGE_KEYS.ACTIVE_AUCTION_SESSION, JSON.stringify(state.activeAuctionSession));
+        localStorage.setItem(keys.ACTIVE_AUCTION_SESSION, JSON.stringify(state.activeAuctionSession));
       } else {
-        localStorage.removeItem(STORAGE_KEYS.ACTIVE_AUCTION_SESSION);
+        localStorage.removeItem(keys.ACTIVE_AUCTION_SESSION);
       }
     }
     const now = new Date().toISOString();
-    localStorage.setItem(STORAGE_KEYS.LAST_SAVED, now);
+    localStorage.setItem(keys.LAST_SAVED, now);
   } catch (err) {
     console.error('Error saving auction state to localStorage:', err);
   }
@@ -365,23 +390,26 @@ export const saveStoredState = (state: Partial<AppStoredState>) => {
 
 // ================= PLAYER OVERRIDES MANAGEMENT (PERMANENT EDITS) =================
 
-export const loadPlayerOverrides = (): Record<string, Partial<Player>> => {
+export const loadPlayerOverrides = (category: AuctionCategory = 'MEN'): Record<string, Partial<Player>> => {
+  const keys = getStorageKeys(category);
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.PLAYER_OVERRIDES);
+    const raw = localStorage.getItem(keys.PLAYER_OVERRIDES);
     if (raw) return JSON.parse(raw);
   } catch {}
   return {};
 };
 
-export const savePlayerOverride = (playerId: string, override: Partial<Player>): void => {
+export const savePlayerOverride = (playerId: string, override: Partial<Player>, category: AuctionCategory = 'MEN'): void => {
+  if (isReadOnlyClientWindow()) return;
+  const keys = getStorageKeys(category);
   try {
-    const current = loadPlayerOverrides();
+    const current = loadPlayerOverrides(category);
     current[playerId] = { ...(current[playerId] || {}), ...override };
-    localStorage.setItem(STORAGE_KEYS.PLAYER_OVERRIDES, JSON.stringify(current));
+    localStorage.setItem(keys.PLAYER_OVERRIDES, JSON.stringify(current));
 
     // Also persist to server disk storage in background
     if (typeof fetch !== 'undefined') {
-      fetch('/api/player-overrides', {
+      fetch(`/api/player-overrides?category=${category}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ [playerId]: current[playerId] }),
@@ -392,14 +420,16 @@ export const savePlayerOverride = (playerId: string, override: Partial<Player>):
   }
 };
 
-export const saveAllPlayerOverrides = (overrides: Record<string, Partial<Player>>): void => {
+export const saveAllPlayerOverrides = (overrides: Record<string, Partial<Player>>, category: AuctionCategory = 'MEN'): void => {
+  if (isReadOnlyClientWindow()) return;
+  const keys = getStorageKeys(category);
   try {
-    const current = loadPlayerOverrides();
+    const current = loadPlayerOverrides(category);
     const merged = { ...current, ...overrides };
-    localStorage.setItem(STORAGE_KEYS.PLAYER_OVERRIDES, JSON.stringify(merged));
+    localStorage.setItem(keys.PLAYER_OVERRIDES, JSON.stringify(merged));
 
     if (typeof fetch !== 'undefined') {
-      fetch('/api/player-overrides', {
+      fetch(`/api/player-overrides?category=${category}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(merged),
@@ -440,19 +470,22 @@ export const applyPlayerOverrides = (
 
 // ================= SAVE LOGS & SNAPSHOTS MANAGEMENT =================
 
-export const loadSaveLogs = (): SaveLogEntry[] => {
+export const loadSaveLogs = (category: AuctionCategory = 'MEN'): SaveLogEntry[] => {
+  const keys = getStorageKeys(category);
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.SAVE_LOGS);
+    const raw = localStorage.getItem(keys.SAVE_LOGS);
     if (raw) return JSON.parse(raw);
   } catch {}
   return [];
 };
 
-export const replaceSaveLogs = (logs: SaveLogEntry[]): void => {
+export const replaceSaveLogs = (logs: SaveLogEntry[], category: AuctionCategory = 'MEN'): void => {
+  if (isReadOnlyClientWindow()) return;
+  const keys = getStorageKeys(category);
   try {
-    localStorage.setItem(STORAGE_KEYS.SAVE_LOGS, JSON.stringify(logs));
+    localStorage.setItem(keys.SAVE_LOGS, JSON.stringify(logs));
     if (typeof fetch !== 'undefined') {
-      fetch('/api/save-logs-reset', {
+      fetch(`/api/save-logs-reset?category=${category}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ logs }),
@@ -461,15 +494,17 @@ export const replaceSaveLogs = (logs: SaveLogEntry[]): void => {
   } catch {}
 };
 
-export const appendSaveLog = (entry: SaveLogEntry): void => {
+export const appendSaveLog = (entry: SaveLogEntry, category: AuctionCategory = 'MEN'): void => {
+  if (isReadOnlyClientWindow()) return;
+  const keys = getStorageKeys(category);
   try {
-    const logs = loadSaveLogs();
-    const updated = [entry, ...logs.filter((l) => l.id !== entry.id)].slice(0, 500); // retain up to 500 audit logs
-    localStorage.setItem(STORAGE_KEYS.SAVE_LOGS, JSON.stringify(updated));
+    const logs = loadSaveLogs(category);
+    const updated = [entry, ...logs.filter((l) => l.id !== entry.id)].slice(0, 500);
+    localStorage.setItem(keys.SAVE_LOGS, JSON.stringify(updated));
 
     // Also sync to server disk log storage
     if (typeof fetch !== 'undefined') {
-      fetch('/api/save-logs', {
+      fetch(`/api/save-logs?category=${category}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(entry),
@@ -478,9 +513,10 @@ export const appendSaveLog = (entry: SaveLogEntry): void => {
   } catch {}
 };
 
-export const loadSaveSnapshots = (): SaveSnapshot[] => {
+export const loadSaveSnapshots = (category: AuctionCategory = 'MEN'): SaveSnapshot[] => {
+  const keys = getStorageKeys(category);
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.SAVE_SNAPSHOTS);
+    const raw = localStorage.getItem(keys.SAVE_SNAPSHOTS);
     if (raw) return JSON.parse(raw);
   } catch {}
   return [];
@@ -489,8 +525,10 @@ export const loadSaveSnapshots = (): SaveSnapshot[] => {
 export const createAndStoreSnapshot = (
   description: string,
   state: AppStoredState,
-  name?: string
+  name?: string,
+  category: AuctionCategory = 'MEN'
 ): SaveSnapshot => {
+  const keys = getStorageKeys(category);
   const snapshot: SaveSnapshot = {
     id: `snap-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
     timestamp: new Date().toISOString(),
@@ -512,9 +550,9 @@ export const createAndStoreSnapshot = (
   };
 
   try {
-    const existing = loadSaveSnapshots();
-    const updated = [snapshot, ...existing].slice(0, 20); // retain up to 20 restore points
-    localStorage.setItem(STORAGE_KEYS.SAVE_SNAPSHOTS, JSON.stringify(updated));
+    const existing = loadSaveSnapshots(category);
+    const updated = [snapshot, ...existing].slice(0, 20);
+    localStorage.setItem(keys.SAVE_SNAPSHOTS, JSON.stringify(updated));
   } catch (err) {
     console.error('Failed to store snapshot:', err);
   }
@@ -522,8 +560,9 @@ export const createAndStoreSnapshot = (
   return snapshot;
 };
 
-export const getLastSavedTimestamp = (): string => {
-  return localStorage.getItem(STORAGE_KEYS.LAST_SAVED) || new Date().toISOString();
+export const getLastSavedTimestamp = (category: AuctionCategory = 'MEN'): string => {
+  const keys = getStorageKeys(category);
+  return localStorage.getItem(keys.LAST_SAVED) || new Date().toISOString();
 };
 
 export const exportStateAsJSON = (state: AppStoredState): void => {
@@ -536,7 +575,10 @@ export const exportStateAsJSON = (state: AppStoredState): void => {
   downloadAnchor.remove();
 };
 
-export const clearAuctionStorage = (): void => {
-  Object.values(STORAGE_KEYS).forEach(k => localStorage.removeItem(k));
-  LEGACY_STORAGE_PREFIXES.forEach(k => localStorage.removeItem(k));
+export const clearAuctionStorage = (category: AuctionCategory = 'MEN'): void => {
+  const keys = getStorageKeys(category);
+  Object.values(keys).forEach(k => localStorage.removeItem(k));
+  if (category === 'MEN') {
+    LEGACY_STORAGE_PREFIXES.forEach(k => localStorage.removeItem(k));
+  }
 };

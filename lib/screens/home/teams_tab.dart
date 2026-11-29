@@ -501,7 +501,7 @@ class _TeamsTabState extends State<TeamsTab> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          team.name,
+                          team.name.isNotEmpty ? team.name : 'Team ${teamIndex}',
                           style: theme.textTheme.titleLarge?.copyWith(
                             fontWeight: FontWeight.bold,
                             color: teamColors[0],
@@ -509,7 +509,9 @@ class _TeamsTabState extends State<TeamsTab> {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        if (sponsorName != null) ...[
+                        if (sponsorName != null &&
+                            sponsorName.toLowerCase() !=
+                                team.name.toLowerCase()) ...[
                           Text(
                             sponsorName,
                             style: TextStyle(

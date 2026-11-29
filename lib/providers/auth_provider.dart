@@ -8,15 +8,12 @@ class AuthProvider with ChangeNotifier {
   final AdminBypassService _adminBypass = AdminBypassService();
   User? _user;
 
-  bool _localAdminSession = false;
-
   User? get user => _user;
-  bool get isAuthenticated => _user != null || _localAdminSession;
-  bool get isLocalAdminSession => _localAdminSession;
+  bool get isAuthenticated => _user != null;
   String get sessionDisplayName =>
       _user?.displayName ??
       _user?.email?.split('@').first ??
-      (_localAdminSession ? 'Admin' : 'Player');
+      'Player';
 
   AuthProvider() {
     _auth.authStateChanges().listen((User? user) {
@@ -27,6 +24,8 @@ class AuthProvider with ChangeNotifier {
 
   Future<void> checkAuthState() async {
     _user = _auth.currentUser;
+    // Clear any leftover PIN-based admin bypass from older builds.
+    await _adminBypass.clear();
     notifyListeners();
   }
 
@@ -38,19 +37,17 @@ class AuthProvider with ChangeNotifier {
   Future<bool> signInWithGoogle() async {
     try {
       _errorMessage = null;
+      await _adminBypass.clear();
 
       UserCredential userCredential;
 
       if (kIsWeb) {
-        // For web: use signInWithPopup or signInWithRedirect
         GoogleAuthProvider googleProvider = GoogleAuthProvider();
         googleProvider.addScope('email');
         googleProvider.addScope('profile');
 
         userCredential = await _auth.signInWithPopup(googleProvider);
       } else {
-        // For mobile: would use google_sign_in package
-        // But since we're web-only, this won't be reached
         throw UnimplementedError('Mobile sign-in not implemented');
       }
 
@@ -146,7 +143,6 @@ class AuthProvider with ChangeNotifier {
       );
       _user = credential.user;
 
-      // Update display name if provided
       if (displayName != null && displayName.isNotEmpty && _user != null) {
         await _user!.updateDisplayName(displayName);
         await _user!.reload();
@@ -185,48 +181,8 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
-  /// Skip Google sign-in. Uses anonymous auth when enabled; otherwise a local admin session.
-  Future<bool> signInAsAdminBypass() async {
-    try {
-      _errorMessage = null;
-      await _adminBypass.enable();
-      final credential = await _auth.signInAnonymously();
-      _user = credential.user;
-      _localAdminSession = true;
-      if (_user != null &&
-          (_user!.displayName == null || _user!.displayName!.isEmpty)) {
-        await _user!.updateDisplayName('Admin');
-        await _user!.reload();
-        _user = _auth.currentUser;
-      }
-      notifyListeners();
-      return true;
-    } on FirebaseAuthException catch (e) {
-      debugPrint('Admin bypass error: ${e.code} - ${e.message}');
-      return _enterLocalAdminSession();
-    } catch (e) {
-      debugPrint('Admin bypass error: $e');
-      return _enterLocalAdminSession();
-    }
-  }
-
-  Future<bool> _enterLocalAdminSession() async {
-    await _adminBypass.enable();
-    _localAdminSession = true;
-    _errorMessage = null;
-    notifyListeners();
-    return true;
-  }
-
-  Future<bool> restoreAdminBypassIfNeeded() async {
-    if (_auth.currentUser != null) return true;
-    if (!await _adminBypass.isEnabled()) return false;
-    return _enterLocalAdminSession();
-  }
-
   Future<void> signOut() async {
     await _adminBypass.clear();
-    _localAdminSession = false;
     await _auth.signOut();
     _user = null;
     notifyListeners();

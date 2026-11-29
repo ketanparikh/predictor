@@ -1,32 +1,236 @@
 {
   "teams": [
-    { "id": "team_1", "sponsor": "Sponsor TBA", "captain": "Captain TBA", "viceCaptain": "Vice Captain TBA" },
-    { "id": "team_2", "sponsor": "Sponsor TBA", "captain": "Captain TBA", "viceCaptain": "Vice Captain TBA" },
-    { "id": "team_3", "sponsor": "Sponsor TBA", "captain": "Captain TBA", "viceCaptain": "Vice Captain TBA" },
-    { "id": "team_4", "sponsor": "Sponsor TBA", "captain": "Captain TBA", "viceCaptain": "Vice Captain TBA" },
-    { "id": "team_5", "sponsor": "Sponsor TBA", "captain": "Captain TBA", "viceCaptain": "Vice Captain TBA" },
-    { "id": "team_6", "sponsor": "Sponsor TBA", "captain": "Captain TBA", "viceCaptain": "Vice Captain TBA" },
-    { "id": "team_7", "sponsor": "Sponsor TBA", "captain": "Captain TBA", "viceCaptain": "Vice Captain TBA" },
-    { "id": "team_8", "sponsor": "Sponsor TBA", "captain": "Captain TBA", "viceCaptain": "Vice Captain TBA" },
-    { "id": "team_9", "sponsor": "Sponsor TBA", "captain": "Captain TBA", "viceCaptain": "Vice Captain TBA" },
-    { "id": "team_10", "sponsor": "Sponsor TBA", "captain": "Captain TBA", "viceCaptain": "Vice Captain TBA" },
-    { "id": "team_11", "sponsor": "Sponsor TBA", "captain": "Captain TBA", "viceCaptain": "Vice Captain TBA" },
-    { "id": "team_12", "sponsor": "Sponsor TBA", "captain": "Captain TBA", "viceCaptain": "Vice Captain TBA" }
+    {
+      "id": "team_1",
+      "name": "Team Amol",
+      "sponsor": "Reliance Sports Ltd",
+      "captain": "Amol pawar",
+      "viceCaptain": "Pankaj"
+    },
+    {
+      "id": "team_2",
+      "name": "Team Rehet",
+      "sponsor": "India Cements Guild",
+      "captain": "Rehet kalsi",
+      "viceCaptain": "Vedant Rathi"
+    },
+    {
+      "id": "team_3",
+      "name": "Team Chetan",
+      "sponsor": "United Spirits Club",
+      "captain": "Chetan Sharma",
+      "viceCaptain": "Vicky sharma"
+    },
+    {
+      "id": "team_4",
+      "name": "Team Paras",
+      "sponsor": "Red Chillies Sports",
+      "captain": "Paras Bheda",
+      "viceCaptain": "Anthony Michael"
+    },
+    {
+      "id": "team_5",
+      "name": "Team Akshay",
+      "sponsor": "JSW & GMR Consortium",
+      "captain": "Akshay",
+      "viceCaptain": "Mahesh A Kulkarni"
+    },
+    {
+      "id": "team_6",
+      "name": "Team Dhurv",
+      "sponsor": "Emerging Media UK",
+      "captain": "Dhruv Jhalani",
+      "viceCaptain": "Sachin Jain"
+    },
+    {
+      "id": "team_7",
+      "name": "Team Amit",
+      "sponsor": "Sun TV Network",
+      "captain": "Amit Gupta",
+      "viceCaptain": "Hrishikesh Baradkar"
+    },
+    {
+      "id": "team_8",
+      "name": "Team Avinash",
+      "sponsor": "CVC Capital Partners",
+      "captain": "Avinash Gupta",
+      "viceCaptain": "Dipal Panchal"
+    },
+    {
+      "id": "team_9",
+      "name": "Team Prasad",
+      "sponsor": "RPSG Group",
+      "captain": "Prasad Wagh",
+      "viceCaptain": "Ketan Parikh"
+    },
+    {
+      "id": "team_10",
+      "name": "Team Gurmeet",
+      "sponsor": "KPH Dream Cricket",
+      "captain": "Gurmeet Singh kalsi",
+      "viceCaptain": "Ashish Singh"
+    },
+    {
+      "id": "team_11",
+      "name": "Team Gaurav",
+      "sponsor": "Sahara Sports Venture",
+      "captain": "Gaurav Kad",
+      "viceCaptain": "Bhushan Patkar"
+    },
+    {
+      "id": "team_12",
+      "name": "Team Tanmay",
+      "sponsor": "Torrent Sports Group",
+      "captain": "Tanmay Shahane",
+      "viceCaptain": "Divit khanna"
+    }
   ],
   "womensTeams": [
-    { "id": "womens_team_1", "name": "Women's Team 1", "companyName": "TBA", "sponsor": "Sponsor TBA", "players": ["Player 1", "Player 2", "Player 3", "Player 4", "Player 5", "Player 6", "Player 7"] },
-    { "id": "womens_team_2", "name": "Women's Team 2", "companyName": "TBA", "sponsor": "Sponsor TBA", "players": ["Player 1", "Player 2", "Player 3", "Player 4", "Player 5", "Player 6", "Player 7"] },
-    { "id": "womens_team_3", "name": "Women's Team 3", "companyName": "TBA", "sponsor": "Sponsor TBA", "players": ["Player 1", "Player 2", "Player 3", "Player 4", "Player 5", "Player 6", "Player 7"] },
-    { "id": "womens_team_4", "name": "Women's Team 4", "companyName": "TBA", "sponsor": "Sponsor TBA", "players": ["Player 1", "Player 2", "Player 3", "Player 4", "Player 5", "Player 6", "Player 7"] }
+    {
+      "id": "womens_team_1",
+      "name": "Women's Team 1",
+      "companyName": "TBA",
+      "sponsor": "Sponsor TBA",
+      "players": [
+        "Player 1",
+        "Player 2",
+        "Player 3",
+        "Player 4",
+        "Player 5",
+        "Player 6",
+        "Player 7"
+      ]
+    },
+    {
+      "id": "womens_team_2",
+      "name": "Women's Team 2",
+      "companyName": "TBA",
+      "sponsor": "Sponsor TBA",
+      "players": [
+        "Player 1",
+        "Player 2",
+        "Player 3",
+        "Player 4",
+        "Player 5",
+        "Player 6",
+        "Player 7"
+      ]
+    },
+    {
+      "id": "womens_team_3",
+      "name": "Women's Team 3",
+      "companyName": "TBA",
+      "sponsor": "Sponsor TBA",
+      "players": [
+        "Player 1",
+        "Player 2",
+        "Player 3",
+        "Player 4",
+        "Player 5",
+        "Player 6",
+        "Player 7"
+      ]
+    },
+    {
+      "id": "womens_team_4",
+      "name": "Women's Team 4",
+      "companyName": "TBA",
+      "sponsor": "Sponsor TBA",
+      "players": [
+        "Player 1",
+        "Player 2",
+        "Player 3",
+        "Player 4",
+        "Player 5",
+        "Player 6",
+        "Player 7"
+      ]
+    }
   ],
   "boysTeams": [
-    { "id": "boys_team_1", "name": "Boys Team 1", "captain": "Captain TBA", "players": ["Player 1", "Player 2", "Player 3", "Player 4", "Player 5", "Player 6", "Player 7"] },
-    { "id": "boys_team_2", "name": "Boys Team 2", "captain": "Captain TBA", "players": ["Player 1", "Player 2", "Player 3", "Player 4", "Player 5", "Player 6", "Player 7"] },
-    { "id": "boys_team_3", "name": "Boys Team 3", "captain": "Captain TBA", "players": ["Player 1", "Player 2", "Player 3", "Player 4", "Player 5", "Player 6", "Player 7"] },
-    { "id": "boys_team_4", "name": "Boys Team 4", "captain": "Captain TBA", "players": ["Player 1", "Player 2", "Player 3", "Player 4", "Player 5", "Player 6", "Player 7"] }
+    {
+      "id": "boys_team_1",
+      "name": "Boys Team 1",
+      "captain": "Captain TBA",
+      "players": [
+        "Player 1",
+        "Player 2",
+        "Player 3",
+        "Player 4",
+        "Player 5",
+        "Player 6",
+        "Player 7"
+      ]
+    },
+    {
+      "id": "boys_team_2",
+      "name": "Boys Team 2",
+      "captain": "Captain TBA",
+      "players": [
+        "Player 1",
+        "Player 2",
+        "Player 3",
+        "Player 4",
+        "Player 5",
+        "Player 6",
+        "Player 7"
+      ]
+    },
+    {
+      "id": "boys_team_3",
+      "name": "Boys Team 3",
+      "captain": "Captain TBA",
+      "players": [
+        "Player 1",
+        "Player 2",
+        "Player 3",
+        "Player 4",
+        "Player 5",
+        "Player 6",
+        "Player 7"
+      ]
+    },
+    {
+      "id": "boys_team_4",
+      "name": "Boys Team 4",
+      "captain": "Captain TBA",
+      "players": [
+        "Player 1",
+        "Player 2",
+        "Player 3",
+        "Player 4",
+        "Player 5",
+        "Player 6",
+        "Player 7"
+      ]
+    }
   ],
   "girlsTeams": [
-    { "id": "girls_team_1", "name": "Girls Team 1", "players": ["Player 1", "Player 2", "Player 3", "Player 4", "Player 5", "Player 6", "Player 7"] },
-    { "id": "girls_team_2", "name": "Girls Team 2", "players": ["Player 1", "Player 2", "Player 3", "Player 4", "Player 5", "Player 6", "Player 7"] }
+    {
+      "id": "girls_team_1",
+      "name": "Girls Team 1",
+      "players": [
+        "Player 1",
+        "Player 2",
+        "Player 3",
+        "Player 4",
+        "Player 5",
+        "Player 6",
+        "Player 7"
+      ]
+    },
+    {
+      "id": "girls_team_2",
+      "name": "Girls Team 2",
+      "players": [
+        "Player 1",
+        "Player 2",
+        "Player 3",
+        "Player 4",
+        "Player 5",
+        "Player 6",
+        "Player 7"
+      ]
+    }
   ]
 }

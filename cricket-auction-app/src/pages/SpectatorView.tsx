@@ -36,7 +36,7 @@ export const SpectatorView: React.FC = () => {
   const [selectedTeamFilter, setSelectedTeamFilter] = useState<string>('all');
 
   const soldPlayers = useMemo(
-    () => players.filter(p => p.status === 'sold' || Boolean(p.teamId)),
+    () => players.filter(p => Boolean(p.teamId) && (p.status === 'sold' || p.isCaptain || p.isViceCaptain)),
     [players]
   );
 
@@ -56,7 +56,7 @@ export const SpectatorView: React.FC = () => {
     return players.filter(p => {
       const belongs =
         squadIds.includes(p.id) ||
-        (p.status === 'sold' && p.teamId === teamId);
+        (p.teamId === teamId && (p.status === 'sold' || p.isCaptain || p.isViceCaptain));
       if (!belongs || seen.has(p.id)) return false;
       seen.add(p.id);
       return true;
@@ -362,7 +362,7 @@ export const SpectatorView: React.FC = () => {
                   <span>Players Sold by Franchise ({soldPlayers.length} Total)</span>
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Allocated players per team updated live across bidding, Direct Sell, and Direct Add
+                  Only players allotted to a franchise (sold, captain, and vice-captain)
                 </p>
               </div>
             </div>

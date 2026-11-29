@@ -20,15 +20,15 @@ class _AuctionsTabState extends State<AuctionsTab> {
   Widget build(BuildContext context) {
     final adminProvider = Provider.of<AdminProvider>(context);
     if (adminProvider.loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
+            return const Center(child: CircularProgressIndicator());
+          }
 
     final isAdmin = adminProvider.isAdmin;
     final showAdminStudio = isAdmin && (_adminWantsStudio ?? true);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
+              children: [
         if (isAdmin)
           Material(
             color: const Color(0xFFEEF2FF),
@@ -48,16 +48,16 @@ class _AuctionsTabState extends State<AuctionsTab> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: Colors.white,
+                        decoration: BoxDecoration(
+                              color: Colors.white,
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
                           color: AppTheme.primaryColor.withValues(alpha: 0.18),
                         ),
                       ),
-                      child: Row(
-                        children: [
-                          Expanded(
+              child: Row(
+                children: [
+                  Expanded(
                             child: _AuctionModeButton(
                               selected: !showAdminStudio,
                               icon: Icons.visibility_outlined,
@@ -88,7 +88,7 @@ class _AuctionsTabState extends State<AuctionsTab> {
             color: AppTheme.primaryColor.withValues(alpha: 0.08),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Text(
+                              child: Text(
                 'Live auction feed · read only',
                 style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
               ),
@@ -125,31 +125,31 @@ class _AuctionModeButton extends StatelessWidget {
         onTap: selected ? null : onTap,
         borderRadius: BorderRadius.circular(8),
         child: Ink(
-          decoration: BoxDecoration(
+              decoration: BoxDecoration(
             gradient: selected ? AppTheme.energyGradient : null,
             color: selected ? null : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
-          ),
+                borderRadius: BorderRadius.circular(8),
+              ),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          child: Row(
+              child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
-            children: [
+                children: [
               Icon(icon, size: 16, color: color),
               const SizedBox(width: 6),
               Flexible(
-                child: Text(
+                    child: Text(
                   label,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.outfit(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                     color: color,
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
-          ),
-        ),
+            ),
       ),
     );
   }

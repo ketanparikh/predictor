@@ -33,7 +33,8 @@ class _AuctionStudioEmbedState extends State<AuctionStudioEmbed> {
 
   String _srcFor(bool admin) {
     final mode = admin ? 'admin' : 'spectator';
-    return '/auction/index.html?view=$mode#$mode';
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    return '/auction/index.html?view=$mode&v=$stamp#$mode';
   }
 
   void _ensureIframe(String src) {

@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { 
   Team, 
   Player, 
+  PlayerGrade,
   PlayerStatus,
   AuctionTransaction, 
   AuctionRules, 
@@ -11,7 +12,8 @@ import {
   AuctionOrderingMode,
   GradeCategoryMaxBid,
   SaveLogEntry,
-  SaveSnapshot
+  SaveSnapshot,
+  ActiveAuctionSession
 } from '../types/auction';
 import { initialTeams, initialAuctionRules, initialTournamentInfo } from '../data/demoData';
 import {
@@ -30,6 +32,7 @@ import {
   saveAllPlayerOverrides,
   applyPlayerOverrides,
   sanitizeAuctionState,
+  sanitizeSingleActiveAuctionPlayer,
 } from '../utils/storage';
 import {
   loadAuctionStateFromFirestore,
@@ -42,6 +45,7 @@ import { triggerSoldConfetti } from '../utils/confetti';
 import { ParsedPlayerRow } from '../utils/excelParser';
 import { bundledJcpl4AsPlayers, mergeBundledCareerStats, parsedRowToPlayer, regradeAuctionPlayers, shouldReplaceWithMensRoster } from '../utils/jcpl4Registrations';
 import { validatePurchase, calculateMaxAllowableBidForPlayer, getTeamGradeMetrics, TeamGradeMetrics, captainFixedCost } from '../utils/auctionValidation';
+import { normalizeGrade, isGradeMatch, canonicalPlayerNameKey, deduplicatePlayers } from '../utils/gradeUtils';
 
 export interface LastAuctionResult {
   type: 'sold' | 'unsold';
@@ -62,6 +66,7 @@ interface AuctionContextType {
   rules: AuctionRules;
   tournament: TournamentInfo;
   currentPlayer: Player | null;
+  currentPlayerId: string | null;
   currentBid: number;
   currentBidder: Team | null;
   bidHistory: BidRecord[];
@@ -107,11 +112,14 @@ interface AuctionContextType {
   restoreFromSnapshot: (snapshotId: string) => { success: boolean; message: string };
 
   // Auction Actions
-  startAuctionForPlayer: (playerId: string) => void;
+  startAuctionForPlayer: (playerId: string) => { success: boolean; message: string; alreadyActive?: boolean };
+  cancelCurrentAuction: (modifiedBy?: string) => { success: boolean; message: string };
+  activeAuctionSession?: ActiveAuctionSession | null;
   placeBid: (teamId: string, incrementOrAmount?: number, isAbsoluteAmount?: boolean) => { success: boolean; message?: string };
   undoLastBid: () => void;
   markPlayerSold: () => { success: boolean; message?: string };
-  directSellPlayer: (teamId: string, amount: number) => { success: boolean; message?: string };
+  directSellPlayer: (teamId: string, amount: number, playerToSell?: Player) => { success: boolean; message?: string };
+  directAddPlayerToTeam: (teamId: string, playerId: string, amount: number) => { success: boolean; message: string };
   markPlayerUnsold: () => void;
   skipOrNextPlayer: () => void;
   reAuctionPlayer: (playerId: string) => void;
@@ -130,6 +138,11 @@ interface AuctionContextType {
   // Player Database Management
   addPlayer: (playerData: Omit<Player, 'id' | 'status'>) => Player;
   editPlayer: (player: Player) => void;
+  bulkEditPlayerGrades: (
+    playerIds: string[],
+    targetGrade: PlayerGrade,
+    modifiedBy?: string
+  ) => { success: boolean; modifiedCount: number; message: string; bulkBatchId: string };
   bulkUpdatePlayers: (updatedPlayers: Player[], description?: string) => void;
   deletePlayer: (playerId: string) => void;
   deleteAllPlayers: () => void;
@@ -219,6 +232,8 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
   const [currentBidderId, setCurrentBidderId] = useState<string | null>(null);
   const [bidHistory, setBidHistory] = useState<BidRecord[]>([]);
   const [lastActionResult, setLastActionResult] = useState<LastAuctionResult | null>(null);
+  const [activeAuctionSession, setActiveAuctionSession] = useState<ActiveAuctionSession | null>(null);
+  const isStartingAuctionRef = useRef(false);
 
   // Mock Auction Mode state
   const [isMockAuction, setIsMockAuction] = useState<boolean>(false);
@@ -264,8 +279,14 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
     const isSpectator = isSpectatorOrProjectorView();
 
     const applyStored = (stored: AppStoredState) => {
+      // Strictly sanitize single active player invariant: COUNT(players WHERE status === 'in_auction') <= 1
+      const { sanitizedPlayers, sanitizedCurrentPlayerId } = sanitizeSingleActiveAuctionPlayer(
+        stored.players || [],
+        stored.currentPlayerId ?? null
+      );
+
       setTeams(stored.teams?.length ? stored.teams : initialTeams);
-      setPlayers(stored.players);
+      setPlayers(sanitizedPlayers);
       setTransactions(stored.transactions || []);
       const normalizedRules: AuctionRules = {
         ...(stored.rules || initialAuctionRules),
@@ -281,10 +302,18 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
       };
       setRules(normalizedRules);
       setTournament(stored.tournament || initialTournamentInfo);
-      setCurrentPlayerId(stored.currentPlayerId ?? null);
+      setCurrentPlayerId(sanitizedCurrentPlayerId);
       setCurrentBid(stored.currentBid ?? 0);
       setCurrentBidderId(stored.currentBidderId ?? null);
       setBidHistory((stored.bidHistory as unknown as BidRecord[]) || []);
+      setActiveAuctionSession(stored.activeAuctionSession || (sanitizedCurrentPlayerId ? {
+        sessionId: `session-restored-${Date.now()}`,
+        playerId: sanitizedCurrentPlayerId,
+        status: 'active',
+        currentBid: stored.currentBid ?? 1000,
+        highestBidderTeamId: stored.currentBidderId ?? null,
+        startedAt: new Date().toISOString(),
+      } : null));
       setAuctionOrderMode(stored.auctionOrderMode || 'default');
       if (stored.customAuctionOrderIds) setCustomAuctionOrderIds(stored.customAuctionOrderIds);
       setTimerSeconds(stored.rules?.timerDuration || 15);
@@ -297,11 +326,24 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
       const basePlayers = shouldReplaceWithMensRoster(sanitized.players || [])
         ? bundledJcpl4AsPlayers(prices, 'mens')
         : sanitized.players;
+      const deduplicated = deduplicatePlayers(basePlayers || []);
       const players = regradeAuctionPlayers(
-        mergeBundledCareerStats(basePlayers || [], prices, 'mens'),
+        mergeBundledCareerStats(deduplicated, prices, 'mens'),
         prices,
+        false, // preserve assigned grades!
       );
-      return { ...sanitized, players, teams: sanitized.teams };
+      // Ensure overrides are applied to the final roster so admin edits never revert
+      const finalPlayers = applyPlayerOverrides(players, loadPlayerOverrides());
+      const { sanitizedPlayers, sanitizedCurrentPlayerId } = sanitizeSingleActiveAuctionPlayer(
+        deduplicatePlayers(finalPlayers),
+        sanitized.currentPlayerId ?? null
+      );
+      return {
+        ...sanitized,
+        players: sanitizedPlayers,
+        currentPlayerId: sanitizedCurrentPlayerId,
+        teams: sanitized.teams,
+      };
     };
 
     if (isSpectator) {
@@ -358,13 +400,26 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
       const candidateTeams = candidate.teams?.length ? candidate.teams : local.teams;
       let candidatePlayers = candidate.players?.length ? candidate.players : local.players;
 
+      // Always deduplicate player records across databases
+      candidatePlayers = deduplicatePlayers(candidatePlayers);
+
       // Always apply permanent player overrides so administrator edits never revert
       candidatePlayers = applyPlayerOverrides(candidatePlayers, mergedOverrides);
 
       // Ensure team purses strictly align with captain, vice-captain, and transaction expenditures
       const alignedTeams = candidateTeams.map(t => {
-        const cap = candidatePlayers.find(p => p.id === t.captainPlayerId || (p.captainOfTeamId === t.id) || ((p.teamId === t.id || t.squad.includes(p.id)) && p.isCaptain));
-        const vc = candidatePlayers.find(p => p.id === t.viceCaptainPlayerId || (p.viceCaptainOfTeamId === t.id) || ((p.teamId === t.id || t.squad.includes(p.id)) && p.isViceCaptain));
+        const cap = candidatePlayers.find(p =>
+          (t.captainPlayerId && p.id === t.captainPlayerId) ||
+          p.captainOfTeamId === t.id ||
+          (p.isCaptain && (p.teamId === t.id || (t.squad && t.squad.includes(p.id)))) ||
+          (t.captain && p.name && p.name.trim().toLowerCase() === t.captain.trim().toLowerCase())
+        );
+        const vc = candidatePlayers.find(p =>
+          (t.viceCaptainPlayerId && p.id === t.viceCaptainPlayerId) ||
+          p.viceCaptainOfTeamId === t.id ||
+          (p.isViceCaptain && (p.teamId === t.id || (t.squad && t.squad.includes(p.id)))) ||
+          (t.viceCaptain && p.name && p.name.trim().toLowerCase() === t.viceCaptain.trim().toLowerCase())
+        );
         const leadershipCost = (cap?.soldPrice || 0) + (vc?.soldPrice || 0);
 
         const txSpent = (candidate.transactions || [])
@@ -508,9 +563,12 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
       }
       payload = {
         ...payload,
-        players: regradeAuctionPlayers(
-          mergeBundledCareerStats(payload.players || [], prices, 'mens'),
-          prices,
+        players: deduplicatePlayers(
+          regradeAuctionPlayers(
+            mergeBundledCareerStats(deduplicatePlayers(payload.players || []), prices, 'mens'),
+            prices,
+            false,
+          )
         ),
       };
       try {
@@ -519,8 +577,12 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
         }
       } catch {}
       const overrides = loadPlayerOverrides();
-      const updatedPlayers = applyPlayerOverrides(payload.players, overrides);
-      setPlayers(updatedPlayers);
+      const updatedPlayers = deduplicatePlayers(applyPlayerOverrides(payload.players, overrides));
+      const { sanitizedPlayers, sanitizedCurrentPlayerId } = sanitizeSingleActiveAuctionPlayer(
+        updatedPlayers,
+        payload.currentPlayerId ?? null
+      );
+      setPlayers(sanitizedPlayers);
 
       const alignedTeams = payload.teams.map(t => {
         const cap = updatedPlayers.find(p => p.id === t.captainPlayerId || (p.captainOfTeamId === t.id) || ((p.teamId === t.id || t.squad.includes(p.id)) && p.isCaptain));
@@ -558,10 +620,18 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
       };
       setRules(normalizedIncomingRules);
       setTournament(payload.tournament || initialTournamentInfo);
-      setCurrentPlayerId(payload.currentPlayerId ?? null);
+      setCurrentPlayerId(sanitizedCurrentPlayerId);
       setCurrentBid(payload.currentBid ?? 0);
       setCurrentBidderId(payload.currentBidderId ?? null);
       setBidHistory(payload.bidHistory as unknown as BidRecord[] || []);
+      setActiveAuctionSession(payload.activeAuctionSession || (sanitizedCurrentPlayerId ? {
+        sessionId: `session-incoming-${Date.now()}`,
+        playerId: sanitizedCurrentPlayerId,
+        status: 'active',
+        currentBid: payload.currentBid ?? 1000,
+        highestBidderTeamId: payload.currentBidderId ?? null,
+        startedAt: new Date().toISOString(),
+      } : null));
       setAuctionOrderMode(payload.auctionOrderMode || 'default');
       if (payload.customAuctionOrderIds) {
         setCustomAuctionOrderIds(payload.customAuctionOrderIds);
@@ -840,11 +910,13 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
 
   // ================= AUCTION ORDERING & QUEUE LOGIC =================
   const getOrderedUpcomingPlayers = useCallback((): Player[] => {
-    const upcoming = players.filter(p => p.status === 'upcoming');
+    const upcoming = deduplicatePlayers(
+      players.filter(p => p.status === 'upcoming' && !p.isCaptain && !p.isViceCaptain && !p.teamId)
+    );
     if (auctionOrderMode === 'grade') {
       const gradeRank: Record<string, number> = { 'A+': 0, 'A': 1, 'B': 2, 'C': 3 };
       return [...upcoming].sort((a, b) => {
-        const rankDiff = (gradeRank[a.grade] ?? 99) - (gradeRank[b.grade] ?? 99);
+        const rankDiff = (gradeRank[normalizeGrade(a.grade)] ?? 99) - (gradeRank[normalizeGrade(b.grade)] ?? 99);
         if (rankDiff !== 0) return rankDiff;
         const orderA = a.auctionOrder ?? 99999;
         const orderB = b.auctionOrder ?? 99999;
@@ -1006,22 +1078,27 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
 
       // Target team updates: set captain, add to squad, adjust budget
       if (t.id === teamId) {
-        const oldCapPlayer = prevCaptainOfTargetTeamId
-          ? players.find(p => p.id === prevCaptainOfTargetTeamId)
-          : null;
-        const refundOldCapCost = isAlreadyCaptainOfThisTeam ? oldCaptainPrice : (oldCapPlayer?.soldPrice || 0);
-
+        const startBudget = t.startingBudget || rules.startingBudget || 100000;
         const filteredSquad = t.squad.filter(id => id !== prevCaptainOfTargetTeamId && id !== playerId);
-        const newBudget = Math.max(0, t.remainingBudget + refundOldCapCost - cost);
-        const newSpent = Math.max(0, t.totalSpent - refundOldCapCost + cost);
+        const vcPlayer = players.find(p => p.id === t.viceCaptainPlayerId || p.viceCaptainOfTeamId === t.id);
+        const vcCost = Number(vcPlayer?.soldPrice || 0);
+
+        // Transaction auction spending
+        const txSpent = (transactions || [])
+          .filter(tx => !tx.undone && tx.teamId === t.id)
+          .reduce((sum, tx) => sum + (tx.soldPrice || 0), 0);
+
+        const totalSpent = cost + vcCost + txSpent;
+        const remainingBudget = Math.max(0, startBudget - totalSpent);
 
         return {
           ...t,
           captain: player.name,
           captainPlayerId: player.id,
           squad: [...filteredSquad, player.id],
-          remainingBudget: newBudget,
-          totalSpent: newSpent,
+          startingBudget: startBudget,
+          remainingBudget,
+          totalSpent,
         };
       }
       return t;
@@ -1241,22 +1318,27 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
       }
 
       if (t.id === teamId) {
-        const oldVcPlayer = prevVcOfTargetTeamId
-          ? players.find(p => p.id === prevVcOfTargetTeamId)
-          : null;
-        const refundOldVcCost = isAlreadyVcOfThisTeam ? oldVcPrice : (oldVcPlayer?.soldPrice || 0);
-
+        const startBudget = t.startingBudget || rules.startingBudget || 100000;
         const filteredSquad = t.squad.filter(id => id !== prevVcOfTargetTeamId && id !== playerId);
-        const newBudget = Math.max(0, t.remainingBudget + refundOldVcCost - cost);
-        const newSpent = Math.max(0, t.totalSpent - refundOldVcCost + cost);
+        const capPlayer = players.find(p => p.id === t.captainPlayerId || p.captainOfTeamId === t.id || (t.captain && p.name.trim().toLowerCase() === t.captain.trim().toLowerCase()));
+        const capCost = Number(capPlayer?.soldPrice || 0);
+
+        // Transaction auction spending
+        const txSpent = (transactions || [])
+          .filter(tx => !tx.undone && tx.teamId === t.id)
+          .reduce((sum, tx) => sum + (tx.soldPrice || 0), 0);
+
+        const totalSpent = capCost + cost + txSpent;
+        const remainingBudget = Math.max(0, startBudget - totalSpent);
 
         return {
           ...t,
           viceCaptain: player.name,
           viceCaptainPlayerId: player.id,
           squad: [...filteredSquad, player.id],
-          remainingBudget: newBudget,
-          totalSpent: newSpent,
+          startingBudget: startBudget,
+          remainingBudget,
+          totalSpent,
         };
       }
       return t;
@@ -1405,14 +1487,26 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
         teamId: team.id,
       });
 
-      const newBudget = Math.max(0, team.remainingBudget - netDiff);
-      const newSpent = Math.max(0, team.totalSpent + netDiff);
+      const startBudget = team.startingBudget || rules.startingBudget || 100000;
+      const vc = team.viceCaptainPlayerId
+        ? players.find(p => p.id === team.viceCaptainPlayerId)
+        : players.find(p => p.viceCaptainOfTeamId === team.id || ((p.teamId === team.id || team.squad.includes(p.id)) && p.isViceCaptain));
+      const vcCost = Number(vc?.soldPrice || 0);
+
+      const txSpent = (transactions || [])
+        .filter(tx => !tx.undone && tx.teamId === team.id)
+        .reduce((sum, tx) => sum + (tx.soldPrice || 0), 0);
+
+      const totalSpent = cost + vcCost + txSpent;
+      const remainingBudget = Math.max(0, startBudget - totalSpent);
+
       updatedTeamsMap.set(team.id, {
         ...team,
         captain: captain.name,
         captainPlayerId: captain.id,
-        remainingBudget: newBudget,
-        totalSpent: newSpent,
+        startingBudget: startBudget,
+        remainingBudget,
+        totalSpent,
         squad: team.squad.includes(captain.id) ? team.squad : [...team.squad, captain.id],
       });
     });
@@ -1493,14 +1587,26 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
         teamId: team.id,
       });
 
-      const newBudget = Math.max(0, team.remainingBudget - netDiff);
-      const newSpent = Math.max(0, team.totalSpent + netDiff);
+      const startBudget = team.startingBudget || rules.startingBudget || 100000;
+      const cap = team.captainPlayerId
+        ? players.find(p => p.id === team.captainPlayerId)
+        : players.find(p => p.captainOfTeamId === team.id || ((p.teamId === team.id || team.squad.includes(p.id)) && p.isCaptain) || (team.captain && p.name.trim().toLowerCase() === team.captain.trim().toLowerCase()));
+      const capCost = Number(cap?.soldPrice || 0);
+
+      const txSpent = (transactions || [])
+        .filter(tx => !tx.undone && tx.teamId === team.id)
+        .reduce((sum, tx) => sum + (tx.soldPrice || 0), 0);
+
+      const totalSpent = capCost + cost + txSpent;
+      const remainingBudget = Math.max(0, startBudget - totalSpent);
+
       updatedTeamsMap.set(team.id, {
         ...team,
         viceCaptain: vc.name,
         viceCaptainPlayerId: vc.id,
-        remainingBudget: newBudget,
-        totalSpent: newSpent,
+        startingBudget: startBudget,
+        remainingBudget,
+        totalSpent,
         squad: team.squad.includes(vc.id) ? team.squad : [...team.squad, vc.id],
       });
     });
@@ -1543,22 +1649,187 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
     };
   }, [teams, players, rules, transactions, tournament, currentPlayerId, currentBid, currentBidderId, bidHistory, auctionOrderMode, customAuctionOrderIds, broadcastState, pushStateToServer, logAndPersistSave]);
 
-  // START AUCTION FOR A PLAYER
-  const startAuctionForPlayer = useCallback((playerId: string) => {
-    const ply = players.find(p => p.id === playerId);
-    if (!ply) return;
+  // START AUCTION FOR A PLAYER (Strict Single Active Player Enforcement)
+  const startAuctionForPlayer = useCallback((playerId: string): { success: boolean; message: string; alreadyActive?: boolean } => {
+    // 0. Rapid click / re-entrancy lock
+    if (isStartingAuctionRef.current) {
+      return { success: false, message: 'Auction start already in progress...' };
+    }
 
-    // Reset current auction round
-    setCurrentPlayerId(playerId);
-    setCurrentBid(ply.basePrice);
+    // 1. Double-click check: if already active for this exact player, return success without duplicating
+    if (currentPlayerId === playerId) {
+      return { success: true, message: 'This player is already on the auction block.', alreadyActive: true };
+    }
+
+    // 2. Active auction conflict check: prevent starting another player while an auction is currently active
+    if (currentPlayerId && currentPlayerId !== playerId) {
+      const activePlayer = players.find(p => p.id === currentPlayerId);
+      if (activePlayer && (activePlayer.status === 'in_auction' || currentBidderId !== null || bidHistory.length > 0)) {
+        return {
+          success: false,
+          message: `Active Auction in Progress! "${activePlayer.name}" is currently on the auction block. Please sell, mark unsold, or cancel the active lot before starting another player.`,
+        };
+      }
+    }
+
+    const targetPlayer = players.find(p => p.id === playerId);
+    if (!targetPlayer) {
+      return { success: false, message: 'Player not found in database.' };
+    }
+
+    if (targetPlayer.status === 'sold' || targetPlayer.teamId) {
+      return { success: false, message: `${targetPlayer.name} is already sold and cannot be auctioned.` };
+    }
+
+    if (targetPlayer.isCaptain || targetPlayer.isPreAssignedCaptain) {
+      return { success: false, message: `${targetPlayer.name} is assigned as a team Captain and cannot be auctioned in regular bidding.` };
+    }
+
+    try {
+      isStartingAuctionRef.current = true;
+      const initialPrice = targetPlayer.basePrice || 1000;
+      const sessionId = `session-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+      // 3. ATOMIC STATE TRANSITION: Enforce strictly ONE active player
+      // Only the targeted player gets status: 'in_auction'. Every other player is guaranteed reset!
+      const updatedPlayers = players.map(p => {
+        if (p.id === playerId) {
+          return { ...p, status: 'in_auction' as const };
+        }
+        if (p.status === 'in_auction') {
+          return { ...p, status: (p.teamId ? 'sold' : 'upcoming') as PlayerStatus };
+        }
+        return p;
+      });
+
+      // 4. Update bidding & session states
+      setCurrentPlayerId(playerId);
+      setCurrentBid(initialPrice);
+      setCurrentBidderId(null);
+      setBidHistory([]);
+      setIsTimerRunning(false);
+      setTimerSeconds(rules.timerDuration || 15);
+      setPlayers(updatedPlayers);
+
+      // 5. Build authoritative session object
+      const activeSession: ActiveAuctionSession = {
+        sessionId,
+        playerId,
+        status: 'active',
+        currentBid: initialPrice,
+        highestBidderTeamId: null,
+        startedAt: new Date().toISOString(),
+      };
+      setActiveAuctionSession(activeSession);
+
+      // 6. Persist to storage & server disk cache atomically
+      const stateToSave: Partial<AppStoredState> = {
+        players: updatedPlayers,
+        currentPlayerId: playerId,
+        currentBid: initialPrice,
+        currentBidderId: null,
+        bidHistory: [],
+        activeAuctionSession: activeSession,
+      };
+      saveStoredState(stateToSave);
+
+      // 7. Audit log entry
+      const now = new Date();
+      const logEntry: SaveLogEntry = {
+        id: `start-auction-${playerId}-${Date.now()}`,
+        timestamp: now.toISOString(),
+        date: now.toLocaleDateString('en-IN'),
+        time: now.toLocaleTimeString('en-IN'),
+        type: 'player_edit',
+        status: 'success',
+        action: 'Auction Started',
+        fieldChanged: 'Auction Status',
+        previousValue: `Upcoming (Lot #${targetPlayer.auctionOrder || '-'})`,
+        newValue: `LIVE NOW (Lot #${targetPlayer.auctionOrder || '-'})`,
+        modifiedBy: 'Auctioneer',
+        playerId,
+        playerName: targetPlayer.name,
+        description: `Started active bidding session for ${targetPlayer.name} (Base Price: ₹${initialPrice.toLocaleString('en-IN')} pts, Session: ${sessionId})`,
+      };
+      appendSaveLog(logEntry);
+      setSaveLogs(prev => [logEntry, ...prev.filter(l => l.id !== logEntry.id)].slice(0, 500));
+
+      return {
+        success: true,
+        message: `Auction started for ${targetPlayer.name}!`,
+      };
+    } finally {
+      setTimeout(() => {
+        isStartingAuctionRef.current = false;
+      }, 300);
+    }
+  }, [players, currentPlayerId, currentBidderId, bidHistory, rules.timerDuration]);
+
+  // CANCEL CURRENT AUCTION LOT (Return player to upcoming queue safely)
+  const cancelCurrentAuction = useCallback((modifiedBy: string = 'Auctioneer'): { success: boolean; message: string } => {
+    if (!currentPlayerId) {
+      return { success: false, message: 'No auction is currently active to cancel.' };
+    }
+
+    const ply = players.find(p => p.id === currentPlayerId);
+    const plyName = ply ? ply.name : 'Unknown Player';
+
+    // 1. Reset all players from in_auction back to upcoming (or sold if teamId exists)
+    const updatedPlayers = players.map(p => {
+      if (p.status === 'in_auction' || p.id === currentPlayerId) {
+        return {
+          ...p,
+          status: (p.teamId ? 'sold' : 'upcoming') as PlayerStatus,
+        };
+      }
+      return p;
+    });
+
+    // 2. Clear auction state
+    setIsTimerRunning(false);
+    setCurrentPlayerId(null);
+    setCurrentBid(0);
     setCurrentBidderId(null);
     setBidHistory([]);
-    setIsTimerRunning(false);
-    setTimerSeconds(rules.timerDuration);
+    setActiveAuctionSession(null);
+    setPlayers(updatedPlayers);
 
-    // Update player status to in_auction
-    setPlayers(prev => prev.map(p => p.id === playerId ? { ...p, status: 'in_auction' } : p));
-  }, [players, rules.timerDuration]);
+    // 3. Persist atomically
+    saveStoredState({
+      players: updatedPlayers,
+      currentPlayerId: null,
+      currentBid: 0,
+      currentBidderId: null,
+      bidHistory: [],
+      activeAuctionSession: null,
+    });
+
+    // 4. Audit Log
+    const now = new Date();
+    const logEntry: SaveLogEntry = {
+      id: `cancel-auction-${currentPlayerId}-${Date.now()}`,
+      timestamp: now.toISOString(),
+      date: now.toLocaleDateString('en-IN'),
+      time: now.toLocaleTimeString('en-IN'),
+      type: 'player_edit',
+      status: 'success',
+      action: 'Auction Cancelled',
+      fieldChanged: 'Auction Status',
+      previousValue: 'LIVE NOW',
+      newValue: 'Upcoming',
+      modifiedBy,
+      playerId: currentPlayerId,
+      playerName: plyName,
+      description: `Cancelled active auction lot for ${plyName}. Player returned to upcoming queue.`,
+    };
+    appendSaveLog(logEntry);
+    setSaveLogs(prev => [logEntry, ...prev.filter(l => l.id !== logEntry.id)].slice(0, 500));
+
+    return {
+      success: true,
+      message: `Auction for "${plyName}" cancelled. Player returned to upcoming list.`,
+    };
+  }, [currentPlayerId, players]);
 
   // PLACE BID
   const placeBid = useCallback((
@@ -1595,7 +1866,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
       };
     }
 
-    // Centralized auction rules & squad validation (Grade caps, spending limits, leadership)
+    // Centralized auction rules & squad validation (Squad capacity & smart purse reserve)
     const purchaseValidation = validatePurchase(team, currentPlayer, newBidAmount, players, rules);
     if (!purchaseValidation.isValid) {
       return { success: false, message: purchaseValidation.error };
@@ -1655,14 +1926,48 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
 
     setCurrentBid(newBidAmount);
     setCurrentBidderId(team.id);
-    setBidHistory(prev => [newRecord, ...prev]);
+    const updatedHistory = [newRecord, ...bidHistory];
+    setBidHistory(updatedHistory);
+
+    // Save bid to persistent state immediately
+    saveStoredState({
+      currentBid: newBidAmount,
+      currentBidderId: team.id,
+      bidHistory: updatedHistory,
+      currentPlayerId: currentPlayer.id,
+    });
+
+    // Record bid audit log
+    const prevAmount = currentBid;
+    const now = new Date();
+    const dateStr = now.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+    const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+    const logEntry: SaveLogEntry = {
+      id: `bid-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      timestamp: now.toISOString(),
+      type: 'bid',
+      status: 'success',
+      action: 'Bid Placed',
+      playerName: currentPlayer.name,
+      playerId: currentPlayer.id,
+      fieldChanged: 'Highest Bid',
+      previousValue: prevAmount > 0 ? `₹${prevAmount.toLocaleString('en-IN')}` : 'Base Price',
+      newValue: `₹${newBidAmount.toLocaleString('en-IN')} (${team.name})`,
+      modifiedBy: team.name,
+      date: dateStr,
+      time: timeStr,
+      description: `Bid Placed: ${team.name} bid ₹${newBidAmount.toLocaleString('en-IN')} on ${currentPlayer.name} (Lot #${currentPlayer.auctionOrder || 1})`,
+    };
+    appendSaveLog(logEntry);
+    setSaveLogs(prev => [logEntry, ...prev.filter(l => l.id !== logEntry.id)].slice(0, 500));
 
     // Reset timer on new bid
     setTimerSeconds(rules.timerDuration);
     soundFx.playBid();
 
     return { success: true };
-  }, [teams, currentPlayer, currentBidderId, currentBid, rules, players]);
+  }, [teams, currentPlayer, currentBidderId, currentBid, rules, players, bidHistory]);
 
   // UNDO LAST BID
   const undoLastBid = useCallback(() => {
@@ -1692,14 +1997,14 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
 
     const finalPrice = currentBid;
 
-    // Strict squad composition and grade limits validation (Max 2 A, 3 B, 2 C)
+    // Strict squad composition and smart reserve validation
     const saleValidation = validatePurchase(winningTeam, currentPlayer, finalPrice, players, rules);
     if (!saleValidation.isValid) {
       return { success: false, message: saleValidation.error };
     }
 
     // 1. Update Team Budget & Squad (Overflow guarded)
-    setTeams(prev => prev.map(t => {
+    const updatedTeams = teams.map(t => {
       if (t.id === winningTeam.id) {
         return {
           ...t,
@@ -1709,20 +2014,28 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
         };
       }
       return t;
-    }));
+    });
+    setTeams(updatedTeams);
 
-    // 2. Update Player Status
-    setPlayers(prev => prev.map(p => {
+    // 2. Update Player Status (strictly clear all in_auction flags)
+    const updatedPlayers = players.map(p => {
       if (p.id === currentPlayer.id) {
         return {
           ...p,
-          status: 'sold',
+          status: 'sold' as const,
           teamId: winningTeam.id,
           soldPrice: finalPrice,
         };
       }
+      if (p.status === 'in_auction') {
+        return {
+          ...p,
+          status: (p.teamId ? 'sold' : 'upcoming') as PlayerStatus,
+        };
+      }
       return p;
-    }));
+    });
+    setPlayers(updatedPlayers);
 
     const txId = `tx-${Date.now()}`;
     const tx: AuctionTransaction = {
@@ -1738,7 +2051,44 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
       timestamp: new Date().toISOString(),
       bidHistory: [...bidHistory],
     };
-    setTransactions(prev => [tx, ...prev]);
+    const updatedTransactions = [tx, ...transactions];
+    setTransactions(updatedTransactions);
+
+    // Persist sold state to storage immediately
+    saveStoredState({
+      teams: updatedTeams,
+      players: updatedPlayers,
+      transactions: updatedTransactions,
+      currentPlayerId: null,
+      currentBid: 0,
+      currentBidderId: null,
+      bidHistory: [],
+      activeAuctionSession: null,
+    });
+    setActiveAuctionSession(null);
+
+    // Record detailed audit log
+    const now = new Date();
+    const dateStr = now.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+    const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const logEntry: SaveLogEntry = {
+      id: `sale-${currentPlayer.id}-${Date.now()}`,
+      timestamp: now.toISOString(),
+      type: 'sale',
+      status: 'success',
+      action: 'Player Sold',
+      playerName: currentPlayer.name,
+      playerId: currentPlayer.id,
+      fieldChanged: 'Status, Team, Price',
+      previousValue: `Upcoming (Base ₹${currentPlayer.basePrice.toLocaleString('en-IN')})`,
+      newValue: `Sold to ${winningTeam.name} for ₹${finalPrice.toLocaleString('en-IN')}`,
+      modifiedBy: 'Auctioneer',
+      date: dateStr,
+      time: timeStr,
+      description: `Auction Sale: ${currentPlayer.name} (Grade ${currentPlayer.grade}) sold to ${winningTeam.name} for ₹${finalPrice.toLocaleString('en-IN')} points`,
+    };
+    appendSaveLog(logEntry);
+    setSaveLogs(prev => [logEntry, ...prev.filter(l => l.id !== logEntry.id)].slice(0, 500));
 
     // Track for 1-click Undo
     setLastActionResult({
@@ -1768,11 +2118,14 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
     setBidHistory([]);
 
     return { success: true };
-  }, [currentPlayer, currentBidderId, teams, currentBid, bidHistory, rules.animationsEnabled]);
+  }, [currentPlayer, currentBidderId, teams, currentBid, bidHistory, rules.animationsEnabled, players, transactions]);
 
-  // DIRECT SELL PLAYER (Single-screen quick assignment)
-  const directSellPlayer = useCallback((teamId: string, amount: number): { success: boolean; message?: string } => {
-    if (!currentPlayer) return { success: false, message: 'No active player in auction.' };
+  // DIRECT SELL PLAYER (Single-screen quick assignment or direct from list)
+  const directSellPlayer = useCallback((teamId: string, amount: number, playerToSell?: Player): { success: boolean; message?: string } => {
+    const target = playerToSell || currentPlayer;
+    if (!target) return { success: false, message: 'No active player selected for direct sell.' };
+    if (target.status === 'sold') return { success: false, message: `${target.name} is already sold.` };
+
     const team = teams.find(t => t.id === teamId);
     if (!team) return { success: false, message: 'Selected franchise not found.' };
 
@@ -1788,13 +2141,13 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
       return { success: false, message: `Insufficient budget! ${team.name} has only ${team.remainingBudget.toLocaleString()} points remaining.` };
     }
 
-    // Centralized auction rules & squad validation (Grade caps, spending limits, leadership)
-    const directSellValidation = validatePurchase(team, currentPlayer, amount, players, rules);
+    // Centralized auction rules & squad validation (Squad capacity & smart purse reserve)
+    const directSellValidation = validatePurchase(team, target, amount, players, rules);
     if (!directSellValidation.isValid) {
       return { success: false, message: directSellValidation.error };
     }
 
-    const { maxBid, reason } = calculateMaxBidForTeam(team, rules, currentPlayer, players);
+    const { maxBid, reason } = calculateMaxBidForTeam(team, rules, target, players);
     if (amount > maxBid) {
       return {
         success: false,
@@ -1802,18 +2155,9 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
       };
     }
 
-    // Grade & Category Maximum Bidding Limits (Part 2, Req 9)
-    const gradeCatCap = getGradeCategoryMaxBid(currentPlayer);
-    if (gradeCatCap !== null && amount > gradeCatCap) {
-      return {
-        success: false,
-        message: `Category Cap Exceeded! Grade ${currentPlayer.grade} ${currentPlayer.role} has a maximum direct sale cap of ${gradeCatCap.toLocaleString()} pts.`,
-      };
-    }
-
     const squadPlayers = players.filter(p => team.squad.includes(p.id));
-    const isCurrentPlayerSponsored = !!(currentPlayer.isSponsored || (currentPlayer.sponsorTag && currentPlayer.sponsorTag.trim()));
-    if (isCurrentPlayerSponsored) {
+    const isTargetSponsored = !!(target.isSponsored || (target.sponsorTag && target.sponsorTag.trim()));
+    if (isTargetSponsored) {
       const existingSponsored = squadPlayers.find(p => p.isSponsored || (p.sponsorTag && p.sponsorTag.trim()));
       if (existingSponsored) {
         return {
@@ -1825,72 +2169,266 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
 
     const finalPrice = amount;
 
-    setTeams(prev => prev.map(t => {
+    const updatedTeams = teams.map(t => {
       if (t.id === team.id) {
         return {
           ...t,
           remainingBudget: Math.max(0, t.remainingBudget - finalPrice),
           totalSpent: t.totalSpent + finalPrice,
-          squad: [...t.squad, currentPlayer.id],
+          squad: [...t.squad, target.id],
         };
       }
       return t;
-    }));
+    });
+    setTeams(updatedTeams);
 
-    setPlayers(prev => prev.map(p => {
-      if (p.id === currentPlayer.id) {
+    const updatedPlayers = players.map(p => {
+      if (p.id === target.id) {
         return {
           ...p,
-          status: 'sold',
+          status: 'sold' as const,
           teamId: team.id,
           soldPrice: finalPrice,
         };
       }
       return p;
-    }));
+    });
+    setPlayers(updatedPlayers);
 
     const txId = `tx-${Date.now()}`;
     const tx: AuctionTransaction = {
       id: txId,
-      playerId: currentPlayer.id,
-      playerName: currentPlayer.name,
-      playerRole: currentPlayer.role,
-      playerGrade: currentPlayer.grade,
+      playerId: target.id,
+      playerName: target.name,
+      playerRole: target.role,
+      playerGrade: target.grade,
       teamId: team.id,
       teamName: team.name,
-      basePrice: currentPlayer.basePrice,
+      basePrice: target.basePrice,
       soldPrice: finalPrice,
       timestamp: new Date().toISOString(),
       bidHistory: [...bidHistory],
     };
-    setTransactions(prev => [tx, ...prev]);
+    const updatedTransactions = [tx, ...transactions];
+    setTransactions(updatedTransactions);
 
-    setLastActionResult({
-      type: 'sold',
-      player: currentPlayer,
-      teamId: team.id,
-      teamName: team.name,
-      soldPrice: finalPrice,
-      transactionId: txId,
-      bidHistory: [...bidHistory],
-      currentBid: finalPrice,
-      currentBidderId: team.id,
+    // Save state immediately
+    const isOnBlock = currentPlayer?.id === target.id;
+    saveStoredState({
+      teams: updatedTeams,
+      players: updatedPlayers,
+      transactions: updatedTransactions,
+      ...(isOnBlock ? {
+        currentPlayerId: null,
+        currentBid: 0,
+        currentBidderId: null,
+        bidHistory: [],
+      } : {}),
     });
 
+    // Record audit log
+    const now = new Date();
+    const dateStr = now.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+    const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const logEntry: SaveLogEntry = {
+      id: `direct-sell-${target.id}-${Date.now()}`,
+      timestamp: now.toISOString(),
+      type: 'direct_sell',
+      status: 'success',
+      action: 'Direct Sell Completed',
+      playerName: target.name,
+      playerId: target.id,
+      fieldChanged: 'Status, Team, Price',
+      previousValue: `Upcoming (Base ₹${target.basePrice.toLocaleString('en-IN')})`,
+      newValue: `Sold to ${team.name} for ₹${finalPrice.toLocaleString('en-IN')}`,
+      modifiedBy: 'Administrator',
+      date: dateStr,
+      time: timeStr,
+      description: `Direct Sell: ${target.name} (Grade ${target.grade}) directly sold to ${team.name} for ₹${finalPrice.toLocaleString('en-IN')} points`,
+    };
+    appendSaveLog(logEntry);
+    setSaveLogs(prev => [logEntry, ...prev.filter(l => l.id !== logEntry.id)].slice(0, 500));
+
+    if (isOnBlock) {
+      setLastActionResult({
+        type: 'sold',
+        player: target,
+        teamId: team.id,
+        teamName: team.name,
+        soldPrice: finalPrice,
+        transactionId: txId,
+        bidHistory: [...bidHistory],
+        currentBid: finalPrice,
+        currentBidderId: team.id,
+      });
+
+      soundFx.playGavel();
+      soundFx.playFanfare();
+      if (rules.animationsEnabled) {
+        triggerSoldConfetti();
+      }
+
+      setIsTimerRunning(false);
+      setCurrentPlayerId(null);
+      setCurrentBid(0);
+      setCurrentBidderId(null);
+      setBidHistory([]);
+    } else {
+      soundFx.playGavel();
+      if (rules.animationsEnabled) {
+        triggerSoldConfetti();
+      }
+    }
+
+    return { success: true };
+  }, [currentPlayer, teams, players, rules, bidHistory, transactions, getGradeCategoryMaxBid]);
+
+  // DIRECT ADD PLAYER TO TEAM (Administrator Direct Addition)
+  const directAddPlayerToTeam = useCallback((
+    teamId: string,
+    playerId: string,
+    amount: number
+  ): { success: boolean; message: string } => {
+    const targetPlayer = players.find(p => p.id === playerId);
+    if (!targetPlayer) return { success: false, message: 'Player not found in database.' };
+
+    const targetTeam = teams.find(t => t.id === teamId);
+    if (!targetTeam) return { success: false, message: 'Purchasing franchise not found.' };
+
+    if (targetPlayer.status === 'sold' || targetTeam.squad.includes(playerId)) {
+      return { success: false, message: `${targetPlayer.name} is already sold or assigned to a franchise.` };
+    }
+
+    const maxSquadSize = rules?.squadRules?.maxSquadSize ?? 9;
+    if (targetTeam.squad.length >= maxSquadSize) {
+      return { success: false, message: `Squad limit reached! ${targetTeam.name} already has ${maxSquadSize} players.` };
+    }
+
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 1000) {
+      return { success: false, message: 'Purchase price must be at least ₹1,000 points.' };
+    }
+
+    if (amount > targetTeam.remainingBudget) {
+      return {
+        success: false,
+        message: `Insufficient purse! ${targetTeam.name} has only ₹${targetTeam.remainingBudget.toLocaleString('en-IN')} points remaining.`
+      };
+    }
+
+    // Smart Reserve check
+    const slotsRemainingAfterThis = Math.max(0, maxSquadSize - targetTeam.squad.length - 1);
+    const minReserveRequired = slotsRemainingAfterThis * 1000;
+    if (amount > targetTeam.remainingBudget - minReserveRequired) {
+      return {
+        success: false,
+        message: `Smart Reserve requirement! ${targetTeam.name} must reserve at least ₹${minReserveRequired.toLocaleString('en-IN')} points for the remaining ${slotsRemainingAfterThis} squad slot${slotsRemainingAfterThis !== 1 ? 's' : ''} (min ₹1,000/player). Max allowable price is ₹${Math.max(0, targetTeam.remainingBudget - minReserveRequired).toLocaleString('en-IN')}.`
+      };
+    }
+
+    const validation = validatePurchase(targetTeam, targetPlayer, amount, players, rules);
+    if (!validation.isValid) {
+      return { success: false, message: validation.error || 'Validation failed.' };
+    }
+
+    const previousStatus = targetPlayer.status;
+    const previousTeamId = targetPlayer.teamId;
+
+    // 1. Update Player
+    const updatedPlayers = players.map(p => {
+      if (p.id === playerId) {
+        return {
+          ...p,
+          status: 'sold' as const,
+          teamId: targetTeam.id,
+          soldPrice: amount,
+        };
+      }
+      return p;
+    });
+
+    // 2. Update Team
+    const updatedTeams = teams.map(t => {
+      if (t.id === targetTeam.id) {
+        const nextSquad = t.squad.includes(playerId) ? t.squad : [...t.squad, playerId];
+        return {
+          ...t,
+          squad: nextSquad,
+          remainingBudget: Math.max(0, t.remainingBudget - amount),
+          totalSpent: t.totalSpent + amount,
+        };
+      }
+      return t;
+    });
+
+    // 3. Create Transaction
+    const txId = `tx-direct-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
+    const newTx: AuctionTransaction = {
+      id: txId,
+      playerId,
+      playerName: targetPlayer.name,
+      playerRole: targetPlayer.role,
+      playerGrade: targetPlayer.grade,
+      teamId: targetTeam.id,
+      teamName: targetTeam.name,
+      basePrice: targetPlayer.basePrice || 1000,
+      soldPrice: amount,
+      timestamp: new Date().toISOString(),
+      bidHistory: [],
+    };
+    const updatedTx = [newTx, ...transactions];
+
+    // 4. Update Current Player if this was currentPlayer
+    if (currentPlayerId === playerId) {
+      setCurrentPlayerId(null);
+      setCurrentBid(0);
+      setCurrentBidderId(null);
+    }
+
+    // 5. Update state
+    setPlayers(updatedPlayers);
+    setTeams(updatedTeams);
+    setTransactions(updatedTx);
+
+    // 6. Sound & animation
     soundFx.playGavel();
-    soundFx.playFanfare();
     if (rules.animationsEnabled) {
       triggerSoldConfetti();
     }
 
-    setIsTimerRunning(false);
-    setCurrentPlayerId(null);
-    setCurrentBid(0);
-    setCurrentBidderId(null);
-    setBidHistory([]);
+    // 7. Log & persist permanently
+    const now = new Date();
+    const dateStr = now.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+    const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const logEntry: SaveLogEntry = {
+      id: `direct-add-${targetPlayer.id}-${Date.now()}`,
+      timestamp: now.toISOString(),
+      type: 'direct_sell',
+      status: 'success',
+      action: 'Direct Player Added',
+      playerName: targetPlayer.name,
+      playerId: targetPlayer.id,
+      fieldChanged: 'Status, Team, Price',
+      previousValue: `Upcoming (Base ₹${(targetPlayer.basePrice || 1000).toLocaleString('en-IN')})`,
+      newValue: `Sold to ${targetTeam.name} for ₹${amount.toLocaleString('en-IN')}`,
+      modifiedBy: 'Administrator',
+      date: dateStr,
+      time: timeStr,
+      description: `Direct Player Add: ${targetPlayer.name} directly added to ${targetTeam.name} squad for ₹${amount.toLocaleString('en-IN')} points`,
+    };
+    appendSaveLog(logEntry);
+    setSaveLogs(prev => [logEntry, ...prev.filter(l => l.id !== logEntry.id)].slice(0, 500));
 
-    return { success: true };
-  }, [currentPlayer, teams, players, rules, bidHistory]);
+    saveStoredState({
+      players: updatedPlayers,
+      teams: updatedTeams,
+      transactions: updatedTx,
+    });
+
+    return {
+      success: true,
+      message: `Successfully added ${targetPlayer.name} to ${targetTeam.name} for ₹${amount.toLocaleString('en-IN')} points!`,
+    };
+  }, [players, teams, rules, transactions, currentPlayer, logAndPersistSave]);
 
   // MARK PLAYER UNSOLD
   const markPlayerUnsold = useCallback(() => {
@@ -1907,17 +2445,58 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
       currentBidderId,
     });
 
-    setPlayers(prev => prev.map(p => {
+    const updatedPlayers = players.map(p => {
       if (p.id === currentPlayer.id) {
         return {
           ...p,
-          status: 'unsold',
+          status: 'unsold' as const,
           teamId: null,
           soldPrice: null,
         };
       }
+      if (p.status === 'in_auction') {
+        return {
+          ...p,
+          status: (p.teamId ? 'sold' : 'upcoming') as PlayerStatus,
+        };
+      }
       return p;
-    }));
+    });
+    setPlayers(updatedPlayers);
+    setActiveAuctionSession(null);
+
+    // Save unsold state immediately
+    saveStoredState({
+      players: updatedPlayers,
+      currentPlayerId: null,
+      currentBid: 0,
+      currentBidderId: null,
+      bidHistory: [],
+      activeAuctionSession: null,
+    });
+
+    // Record audit log
+    const now = new Date();
+    const dateStr = now.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+    const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const logEntry: SaveLogEntry = {
+      id: `unsold-${currentPlayer.id}-${Date.now()}`,
+      timestamp: now.toISOString(),
+      type: 'unsold',
+      status: 'success',
+      action: 'Player Unsold',
+      playerName: currentPlayer.name,
+      playerId: currentPlayer.id,
+      fieldChanged: 'Status',
+      previousValue: 'Status: In Auction',
+      newValue: 'Status: Unsold',
+      modifiedBy: 'Auctioneer',
+      date: dateStr,
+      time: timeStr,
+      description: `Player Unsold: ${currentPlayer.name} (Grade ${currentPlayer.grade}) marked unsold at base price ₹${currentPlayer.basePrice.toLocaleString('en-IN')}`,
+    };
+    appendSaveLog(logEntry);
+    setSaveLogs(prev => [logEntry, ...prev.filter(l => l.id !== logEntry.id)].slice(0, 500));
 
     soundFx.playUnsold();
 
@@ -1926,7 +2505,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
     setCurrentBid(0);
     setCurrentBidderId(null);
     setBidHistory([]);
-  }, [currentPlayer, currentBid, currentBidderId, bidHistory]);
+  }, [currentPlayer, currentBid, currentBidderId, bidHistory, players]);
 
   // UNDO LAST AUCTION RESULT (SOLD OR UNSOLD)
   const undoLastResult = useCallback((): { success: boolean; message: string } => {
@@ -1956,7 +2535,17 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
       }
     }
 
-    // 3. Revert player status to 'in_auction'
+    // 3. Revert player status to 'in_auction', and ensure any other player is not in_auction
+    const restoredSession: ActiveAuctionSession = {
+      sessionId: `session-undo-${Date.now()}`,
+      playerId: player.id,
+      status: 'active',
+      currentBid: savedBid,
+      highestBidderTeamId: savedBidder,
+      startedAt: new Date().toISOString(),
+    };
+    setActiveAuctionSession(restoredSession);
+
     setPlayers(prev => prev.map(p => {
       if (p.id === player.id) {
         return {
@@ -1964,6 +2553,12 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
           status: 'in_auction',
           teamId: null,
           soldPrice: null,
+        };
+      }
+      if (p.status === 'in_auction') {
+        return {
+          ...p,
+          status: (p.teamId ? 'sold' : 'upcoming') as PlayerStatus,
         };
       }
       return p;
@@ -1988,11 +2583,21 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
 
   // SKIP / NEXT UPCOMING PLAYER
   const skipOrNextPlayer = useCallback(() => {
-    const ordered = getOrderedUpcomingPlayers();
-    if (ordered.length > 0) {
-      startAuctionForPlayer(ordered[0].id);
+    // If bids were placed on current active player, do not skip silently
+    if (currentPlayerId && currentBidderId !== null) {
+      return { success: false, message: 'Bids have been placed on this lot! Please conclude the auction (Sell or Mark Unsold).' };
     }
-  }, [getOrderedUpcomingPlayers, startAuctionForPlayer]);
+    const ordered = getOrderedUpcomingPlayers();
+    const nextCandidate = ordered.find(p => p.id !== currentPlayerId);
+    if (!nextCandidate) {
+      return { success: false, message: 'No more upcoming players in queue.' };
+    }
+    // Safely clear previous unbid lot if any
+    if (currentPlayerId) {
+      cancelCurrentAuction('Admin Skip');
+    }
+    return startAuctionForPlayer(nextCandidate.id);
+  }, [currentPlayerId, currentBidderId, getOrderedUpcomingPlayers, cancelCurrentAuction, startAuctionForPlayer]);
 
   // RE-AUCTION AN UNSOLD PLAYER
   const reAuctionPlayer = useCallback((playerId: string) => {
@@ -2018,7 +2623,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
     if (!tx || tx.undone) return;
 
     // 1. Restore team budget & remove from squad
-    setTeams(prev => prev.map(t => {
+    const updatedTeams = teams.map(t => {
       if (t.id === tx.teamId) {
         return {
           ...t,
@@ -2028,45 +2633,101 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
         };
       }
       return t;
-    }));
+    });
+    setTeams(updatedTeams);
 
     // 2. Return player to upcoming pool
-    setPlayers(prev => prev.map(p => {
+    const updatedPlayers = players.map(p => {
       if (p.id === tx.playerId) {
         return {
           ...p,
-          status: 'upcoming',
+          status: 'upcoming' as const,
           teamId: null,
           soldPrice: null,
         };
       }
       return p;
-    }));
+    });
+    setPlayers(updatedPlayers);
 
     // 3. Mark transaction as undone
-    setTransactions(prev => prev.map(t => t.id === transactionId ? { ...t, undone: true } : t));
-  }, [transactions]);
+    const updatedTransactions = transactions.map(t => t.id === transactionId ? { ...t, undone: true } : t);
+    setTransactions(updatedTransactions);
 
-  // ADD PLAYER
+    // 4. Save state immediately
+    saveStoredState({
+      teams: updatedTeams,
+      players: updatedPlayers,
+      transactions: updatedTransactions,
+    });
+
+    // 5. Record audit log
+    const now = new Date();
+    const dateStr = now.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+    const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const logEntry: SaveLogEntry = {
+      id: `undo-${tx.playerId}-${Date.now()}`,
+      timestamp: now.toISOString(),
+      type: 'manual',
+      status: 'success',
+      action: 'Sale Undone',
+      playerName: tx.playerName,
+      playerId: tx.playerId,
+      fieldChanged: 'Status, Team, Price',
+      previousValue: `Sold to ${tx.teamName} for ₹${tx.soldPrice.toLocaleString('en-IN')}`,
+      newValue: 'Status: Upcoming',
+      modifiedBy: 'Administrator',
+      date: dateStr,
+      time: timeStr,
+      description: `Sale Undone: ${tx.playerName} returned to upcoming pool; ₹${tx.soldPrice.toLocaleString('en-IN')} refunded to ${tx.teamName}`,
+    };
+    appendSaveLog(logEntry);
+    setSaveLogs(prev => [logEntry, ...prev.filter(l => l.id !== logEntry.id)].slice(0, 500));
+  }, [transactions, teams, players]);
+
+  // ADD PLAYER (Guarded against duplicate entries)
   const addPlayer = useCallback((playerData: Omit<Player, 'id' | 'status'>): Player => {
-    const newId = `ply-${Date.now()}`;
+    const nameKey = canonicalPlayerNameKey(playerData.name);
+    const existing = players.find(p => canonicalPlayerNameKey(p.name) === nameKey);
+    if (existing) {
+      const updated: Player = {
+        ...existing,
+        ...playerData,
+        grade: normalizeGrade(playerData.grade || existing.grade),
+      };
+      setPlayers(prev => {
+        const next = deduplicatePlayers(prev.map(p => p.id === existing.id ? updated : p));
+        saveStoredState({ players: next });
+        return next;
+      });
+      return updated;
+    }
+
+    const newId = `ply-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
     const newPlayer: Player = {
       ...playerData,
       id: newId,
+      grade: normalizeGrade(playerData.grade),
       status: 'upcoming',
       auctionOrder: players.length + 1,
     };
 
     setPlayers(prev => {
-      const updated = [...prev, newPlayer];
+      const updated = deduplicatePlayers([...prev, newPlayer]);
       saveStoredState({ players: updated });
       return updated;
     });
     return newPlayer;
-  }, [players.length]);
+  }, [players]);
 
   // EDIT PLAYER (With permanent storage and detailed audit logging)
-  const editPlayer = useCallback((updatedPlayer: Player, modifiedBy: string = 'Administrator') => {
+  const editPlayer = useCallback((rawPlayer: Player, modifiedBy: string = 'Administrator') => {
+    // 0. Ensure player grade is normalized
+    const updatedPlayer: Player = {
+      ...rawPlayer,
+      grade: normalizeGrade(rawPlayer.grade),
+    };
+
     // 1. Get previous player synchronously from current state
     const oldPlayer = players.find(p => p.id === updatedPlayer.id);
 
@@ -2154,6 +2815,94 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
     setSaveLogs(prev => [logEntry, ...prev.filter(l => l.id !== logEntry.id)].slice(0, 500));
   }, [players, currentPlayerId, currentBidderId]);
 
+  // DEDICATED BULK EDIT PLAYER GRADES
+  const bulkEditPlayerGrades = useCallback(
+    (
+      playerIds: string[],
+      targetGrade: PlayerGrade,
+      modifiedBy: string = 'Administrator'
+    ): { success: boolean; modifiedCount: number; message: string; bulkBatchId: string } => {
+      const normalizedTarget = normalizeGrade(targetGrade);
+      const bulkBatchId = `bulk-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const targetIdSet = new Set(playerIds);
+      const now = new Date();
+      const dateStr = now.toLocaleDateString('en-GB');
+      const timeStr = now.toLocaleTimeString('en-IN');
+
+      // Identify affected players
+      const affectedPlayers = players.filter(
+        p => targetIdSet.has(p.id) && normalizeGrade(p.grade) !== normalizedTarget
+      );
+
+      const newLogs: SaveLogEntry[] = [];
+
+      // 1. Save permanent overrides & generate individual audit logs grouped under bulkBatchId
+      affectedPlayers.forEach((p, index) => {
+        const oldGrade = normalizeGrade(p.grade);
+        savePlayerOverride(p.id, {
+          grade: normalizedTarget,
+          basePrice: 1000,
+        });
+
+        const entry: SaveLogEntry = {
+          id: `log-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 6)}`,
+          timestamp: now.toISOString(),
+          date: dateStr,
+          time: timeStr,
+          type: 'bulk_edit',
+          status: 'success',
+          action: 'Bulk Grade Edit',
+          fieldChanged: 'Grade',
+          previousValue: `Grade: ${oldGrade}`,
+          newValue: `Grade: ${normalizedTarget}`,
+          modifiedBy,
+          playerId: p.id,
+          playerName: p.name,
+          bulkBatchId,
+          description: `Player: ${p.name} | Action: Bulk Grade Edit | Previous: Grade ${oldGrade} | New: Grade ${normalizedTarget} | Batch: ${bulkBatchId} | Status: Successfully Saved`,
+        };
+
+        appendSaveLog(entry);
+        newLogs.push(entry);
+      });
+
+      if (newLogs.length > 0) {
+        setSaveLogs(prev => [...newLogs.reverse(), ...prev].slice(0, 500));
+      }
+
+      const modifiedCount = affectedPlayers.length;
+
+      // 2. Atomically update React state and write to server state cache
+      setPlayers(prev => {
+        const updated = prev.map(p => {
+          if (targetIdSet.has(p.id)) {
+            return {
+              ...p,
+              grade: normalizedTarget,
+              basePrice: 1000,
+            };
+          }
+          return p;
+        });
+        saveStoredState({ players: updated });
+        return updated;
+      });
+
+      // 3. If current auction lot player was edited and no bid placed, update bid
+      if (currentPlayerId && targetIdSet.has(currentPlayerId) && currentBidderId === null) {
+        setCurrentBid(1000);
+      }
+
+      return {
+        success: true,
+        modifiedCount,
+        message: `Successfully updated ${modifiedCount} player${modifiedCount === 1 ? '' : 's'} to Grade ${normalizedTarget}!`,
+        bulkBatchId,
+      };
+    },
+    [players, currentPlayerId, currentBidderId]
+  );
+
   // BULK UPDATE PLAYERS
   const bulkUpdatePlayers = useCallback((updatedPlayers: Player[], description?: string) => {
     setPlayers(prev => {
@@ -2223,32 +2972,56 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
     });
   }, []);
 
-  // IMPORT PLAYERS FROM EXCEL
+  // IMPORT PLAYERS FROM EXCEL (Deduplicated with merge)
   const importPlayers = useCallback((parsedRows: ParsedPlayerRow[], replaceExisting: boolean = false) => {
     const newPlayers: Player[] = parsedRows.map((r, idx) =>
       parsedRowToPlayer(
         {
           ...r,
+          grade: normalizeGrade(r.grade),
           auctionOrder: r.auctionOrder !== undefined
             ? r.auctionOrder
             : ((replaceExisting ? 0 : players.length) + idx + 1),
         },
         idx,
-        `ply-${Date.now()}`,
+        `ply-${Date.now()}-${idx}`,
       ),
     );
 
     if (replaceExisting) {
-      setPlayers(newPlayers);
-      saveStoredState({ players: newPlayers });
+      const deduped = deduplicatePlayers(newPlayers);
+      setPlayers(deduped);
+      saveStoredState({ players: deduped });
     } else {
       setPlayers(prev => {
-        const updated = [...prev, ...newPlayers];
-        saveStoredState({ players: updated });
-        return updated;
+        const existingNameMap = new Map(prev.map(p => [canonicalPlayerNameKey(p.name), p]));
+        const updatedList = [...prev];
+
+        newPlayers.forEach(np => {
+          const key = canonicalPlayerNameKey(np.name);
+          if (existingNameMap.has(key)) {
+            const idx = updatedList.findIndex(p => canonicalPlayerNameKey(p.name) === key);
+            if (idx >= 0) {
+              updatedList[idx] = {
+                ...updatedList[idx],
+                ...np,
+                id: updatedList[idx].id,
+                status: updatedList[idx].status,
+                teamId: updatedList[idx].teamId,
+                soldPrice: updatedList[idx].soldPrice,
+              };
+            }
+          } else {
+            updatedList.push(np);
+          }
+        });
+
+        const deduped = deduplicatePlayers(updatedList);
+        saveStoredState({ players: deduped });
+        return deduped;
       });
     }
-  }, [players.length]);
+  }, [players]);
 
   // ADD NEW TEAM
   const addTeam = useCallback((teamData: {
@@ -2555,36 +3328,84 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
   // RESTART AUCTION (Resets sales back to pool; preserves captains/VC; clears local + server + Firestore history)
   const restartAuction = useCallback(async (modifiedBy: string = 'Administrator'): Promise<{ success: boolean; message: string; reversedCount?: number; returnedCount?: number }> => {
     try {
-      let reversedCount = transactions.length;
+      const reversedCount = transactions.length;
       let returnedCount = 0;
       const startBudget = rules.startingBudget || 100000;
 
-      const nextPlayers = players.map(p => {
-        if (p.isCaptain || p.isViceCaptain) return p;
-        if (p.status === 'sold' || p.status === 'unsold' || p.teamId) {
-          returnedCount++;
+      const getPlayerLeadershipInfo = (p: Player) => {
+        for (const t of teams) {
+          if (t.captainPlayerId === p.id || p.captainOfTeamId === t.id || (t.captain && p.name.trim().toLowerCase() === t.captain.trim().toLowerCase())) {
+            return { isLeadership: true, isCaptain: true, isViceCaptain: false, teamId: t.id };
+          }
+          if (t.viceCaptainPlayerId === p.id || p.viceCaptainOfTeamId === t.id || (t.viceCaptain && p.name.trim().toLowerCase() === t.viceCaptain.trim().toLowerCase())) {
+            return { isLeadership: true, isCaptain: false, isViceCaptain: true, teamId: t.id };
+          }
+          if ((p.isCaptain || p.isPreAssignedCaptain) && (p.teamId === t.id || (t.squad && t.squad.includes(p.id)))) {
+            return { isLeadership: true, isCaptain: true, isViceCaptain: false, teamId: t.id };
+          }
+          if ((p.isViceCaptain || p.isPreAssignedViceCaptain) && (p.teamId === t.id || (t.squad && t.squad.includes(p.id)))) {
+            return { isLeadership: true, isCaptain: false, isViceCaptain: true, teamId: t.id };
+          }
+        }
+        return {
+          isLeadership: Boolean(p.isCaptain || p.isViceCaptain || p.isPreAssignedCaptain || p.isPreAssignedViceCaptain),
+          isCaptain: Boolean(p.isCaptain || p.isPreAssignedCaptain),
+          isViceCaptain: Boolean(p.isViceCaptain || p.isPreAssignedViceCaptain),
+          teamId: p.teamId || p.captainOfTeamId || p.viceCaptainOfTeamId,
+        };
+      };
+
+      const nextPlayers: Player[] = players.map(p => {
+        const info = getPlayerLeadershipInfo(p);
+        if (info.isLeadership) {
           return {
             ...p,
-            status: 'upcoming' as const,
-            soldPrice: null,
-            teamId: null,
+            isCaptain: info.isCaptain,
+            isViceCaptain: info.isViceCaptain,
+            teamId: info.teamId || p.teamId,
+            status: 'sold' as PlayerStatus,
+            soldPrice: p.soldPrice !== null && p.soldPrice !== undefined ? p.soldPrice : 0,
           };
         }
-        return p;
+        if (p.status === 'sold' || p.status === 'unsold' || p.teamId) {
+          returnedCount++;
+        }
+        return {
+          ...p,
+          status: 'upcoming' as PlayerStatus,
+          soldPrice: null,
+          teamId: null,
+          soldToTeamId: undefined,
+        };
       });
 
-      const nextTeams = teams.map(t => {
-        const preservedSquad = (t.squad || []).filter(pid => {
-          if (t.captainPlayerId && pid === t.captainPlayerId) return true;
-          if (t.viceCaptainPlayerId && pid === t.viceCaptainPlayerId) return true;
-          const p = nextPlayers.find(x => x.id === pid);
-          return Boolean(p && (p.isCaptain || p.isViceCaptain || p.captainOfTeamId === t.id || p.viceCaptainOfTeamId === t.id));
-        });
-        const leadershipCost = nextPlayers
-          .filter(p => preservedSquad.includes(p.id))
-          .reduce((sum, p) => sum + (p.soldPrice || 0), 0);
+      const nextTeams: Team[] = teams.map(t => {
+        const cap = nextPlayers.find(p =>
+          (t.captainPlayerId && p.id === t.captainPlayerId) ||
+          p.captainOfTeamId === t.id ||
+          (p.isCaptain && (p.teamId === t.id || (t.squad && t.squad.includes(p.id)))) ||
+          (t.captain && p.name.trim().toLowerCase() === t.captain.trim().toLowerCase())
+        );
+
+        const vc = nextPlayers.find(p =>
+          (t.viceCaptainPlayerId && p.id === t.viceCaptainPlayerId) ||
+          p.viceCaptainOfTeamId === t.id ||
+          (p.isViceCaptain && (p.teamId === t.id || (t.squad && t.squad.includes(p.id)))) ||
+          (t.viceCaptain && p.name.trim().toLowerCase() === t.viceCaptain.trim().toLowerCase())
+        );
+
+        const preservedSquad: string[] = [];
+        if (cap && !preservedSquad.includes(cap.id)) preservedSquad.push(cap.id);
+        if (vc && !preservedSquad.includes(vc.id)) preservedSquad.push(vc.id);
+
+        const leadershipCost = Number(cap?.soldPrice || 0) + Number(vc?.soldPrice || 0);
+
         return {
           ...t,
+          captain: cap ? cap.name : t.captain,
+          captainPlayerId: cap ? cap.id : t.captainPlayerId,
+          viceCaptain: vc ? vc.name : t.viceCaptain,
+          viceCaptainPlayerId: vc ? vc.id : t.viceCaptainPlayerId,
           startingBudget: startBudget,
           totalSpent: leadershipCost,
           remainingBudget: Math.max(0, startBudget - leadershipCost),
@@ -2592,9 +3413,10 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
         };
       });
 
+      const nextTransactions: AuctionTransaction[] = [];
       setPlayers(nextPlayers);
       setTeams(nextTeams);
-      setTransactions([]);
+      setTransactions(nextTransactions);
       setCurrentPlayerId(null);
       setCurrentBid(0);
       setCurrentBidderId(null);
@@ -2604,7 +3426,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
       const nextState: AppStoredState = {
         teams: nextTeams,
         players: nextPlayers,
-        transactions: [],
+        transactions: nextTransactions,
         rules,
         tournament,
         currentPlayerId: null,
@@ -2619,6 +3441,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
       lastPushedJsonRef.current = '';
       pushStateToServer(nextState);
       await pushAuctionStateToFirestore(nextState);
+      broadcastState(nextState);
 
       const now = new Date();
       const logEntry: SaveLogEntry = {
@@ -2646,7 +3469,13 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
         await fetch('/api/auction-restart', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ modifiedBy, clearLogs: true }),
+          body: JSON.stringify({
+            modifiedBy,
+            clearLogs: true,
+            teams: nextTeams,
+            players: nextPlayers,
+            transactions: [],
+          }),
         });
       } catch {}
 
@@ -2663,7 +3492,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
         message: 'Failed to reset auction',
       };
     }
-  }, [players, teams, transactions, rules, tournament, auctionOrderMode, customAuctionOrderIds, pushStateToServer]);
+  }, [teams, players, transactions, rules, tournament, auctionOrderMode, customAuctionOrderIds, broadcastState, pushStateToServer]);
 
   // CLEAR AUCTION HISTORY (Clears transaction history and bid logs WITHOUT touching player ownership, squads or budgets)
   const clearAuctionHistory = useCallback(async (modifiedBy: string = 'Administrator'): Promise<{ success: boolean; message: string; deletedCount?: number }> => {
@@ -2730,6 +3559,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
         rules,
         tournament,
         currentPlayer,
+        currentPlayerId,
         currentBid,
         currentBidder,
         bidHistory,
@@ -2740,10 +3570,13 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
         resetTimer,
         setCustomTimerDuration,
         startAuctionForPlayer,
+        cancelCurrentAuction,
+        activeAuctionSession,
         placeBid,
         undoLastBid,
         markPlayerSold,
         directSellPlayer,
+        directAddPlayerToTeam,
         markPlayerUnsold,
         skipOrNextPlayer,
         reAuctionPlayer,
@@ -2756,6 +3589,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode }> = ({ children })
         resetMockAuction,
         addPlayer,
         editPlayer,
+        bulkEditPlayerGrades,
         bulkUpdatePlayers,
         deletePlayer,
         deleteAllPlayers,

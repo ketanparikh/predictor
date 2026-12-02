@@ -56,11 +56,48 @@ export interface AppStoredState {
 }
 
 const TARGET_PURSE = 100000;
+const WOMEN_KIDS_TARGET_PURSE = 40000;
+const WOMEN_KIDS_TEAM_COUNT = 4;
 const TARGET_SQUAD_SIZE = 9;
 
-/** Restore Nov 1-safe auction rules: 100000 purse and 9-player squad cap. */
-export function sanitizeAuctionRules(rules?: AuctionRules | null): AuctionRules {
-  const source = rules || initialAuctionRules;
+export function createEmptyCategoryTeams(category: 'WOMEN' | 'KIDS'): Team[] {
+  const palette =
+    category === 'WOMEN'
+      ? [
+          { color: '#ec4899', secondary: '#be185d', logo: '⚡' },
+          { color: '#a855f7', secondary: '#7e22ce', logo: '🔥' },
+          { color: '#f43f5e', secondary: '#be123c', logo: '👑' },
+          { color: '#06b6d4', secondary: '#0e7490', logo: '🌟' },
+        ]
+      : [
+          { color: '#0ea5e9', secondary: '#0369a1', logo: '⚡' },
+          { color: '#10b981', secondary: '#047857', logo: '🦁' },
+          { color: '#f59e0b', secondary: '#b45309', logo: '🚀' },
+          { color: '#8b5cf6', secondary: '#6d28d9', logo: '🌟' },
+        ];
+
+  return Array.from({ length: WOMEN_KIDS_TEAM_COUNT }, (_, idx) => ({
+    id: `${category.toLowerCase()}-team-${idx + 1}`,
+    name: '',
+    shortName: `T${idx + 1}`,
+    logo: palette[idx].logo,
+    color: palette[idx].color,
+    secondaryColor: palette[idx].secondary,
+    owner: '',
+    captain: '',
+    viceCaptain: '',
+    startingBudget: WOMEN_KIDS_TARGET_PURSE,
+    remainingBudget: WOMEN_KIDS_TARGET_PURSE,
+    totalSpent: 0,
+    squad: [],
+    wishlist: [],
+  }));
+}
+
+/** Restore safe auction rules: 100000 purse for Men's, 40000 purse for Women's & Kids'. */
+export function sanitizeAuctionRules(rules?: AuctionRules | null, category: AuctionCategory = 'MEN'): AuctionRules {
+  const defaultPurse = category === 'MEN' ? TARGET_PURSE : WOMEN_KIDS_TARGET_PURSE;
+  const source = rules || { ...initialAuctionRules, startingBudget: defaultPurse };
   let loadedRules: AuctionRules = {
     ...source,
     squadRules: {
@@ -94,7 +131,13 @@ export function sanitizeAuctionRules(rules?: AuctionRules | null): AuctionRules 
   if (!loadedRules.startingBudget || loadedRules.startingBudget === 50000) {
     loadedRules = {
       ...loadedRules,
-      startingBudget: TARGET_PURSE,
+      startingBudget: defaultPurse,
+    };
+  }
+  if (category !== 'MEN' && !rules?.startingBudget) {
+    loadedRules = {
+      ...loadedRules,
+      startingBudget: WOMEN_KIDS_TARGET_PURSE,
     };
   }
 
@@ -185,11 +228,24 @@ export function sanitizeSingleActiveAuctionPlayer(
 }
 
 export function sanitizeAuctionState(state: AppStoredState, category: AuctionCategory = 'MEN'): AppStoredState {
-  const rules = sanitizeAuctionRules(state.rules);
-  const fallbackTeams = category === 'MEN' ? initialTeams : [];
+  const rules = sanitizeAuctionRules(state.rules, category);
+  const hasLeakedMensTeams =
+    category !== 'MEN' &&
+    Array.isArray(state.teams) &&
+    state.teams.length === 12 &&
+    state.teams[0]?.id === 'team-1' &&
+    (!state.players || state.players.length === 0);
+
+  const fallbackTeams = category === 'MEN' ? initialTeams : createEmptyCategoryTeams(category);
+  const rawTeams = hasLeakedMensTeams
+    ? fallbackTeams
+    : state.teams?.length
+    ? state.teams
+    : fallbackTeams;
+
   const teams = sanitizeTeamPurses(
-    state.teams?.length ? state.teams : fallbackTeams,
-    rules.startingBudget || TARGET_PURSE,
+    rawTeams,
+    rules.startingBudget || (category === 'MEN' ? TARGET_PURSE : WOMEN_KIDS_TARGET_PURSE),
   );
   const { sanitizedPlayers, sanitizedCurrentPlayerId } = sanitizeSingleActiveAuctionPlayer(
     state.players || [],
@@ -232,8 +288,11 @@ export const loadStoredState = (category: AuctionCategory = 'MEN'): AppStoredSta
     const rawBidHistory = localStorage.getItem(keys.BID_HISTORY);
 
     let loadedPlayers: Player[] = rawPlayers ? JSON.parse(rawPlayers) : [];
-    const parsedRules: AuctionRules = rawRules ? JSON.parse(rawRules) : initialAuctionRules;
-    const loadedRules = sanitizeAuctionRules(parsedRules);
+    const defaultPurse = category === 'MEN' ? TARGET_PURSE : WOMEN_KIDS_TARGET_PURSE;
+    const parsedRules: AuctionRules = rawRules
+      ? JSON.parse(rawRules)
+      : { ...initialAuctionRules, startingBudget: defaultPurse };
+    const loadedRules = sanitizeAuctionRules(parsedRules, category);
     if (JSON.stringify(parsedRules) !== JSON.stringify(loadedRules)) {
       localStorage.setItem(keys.RULES, JSON.stringify(loadedRules));
     }
@@ -266,9 +325,16 @@ export const loadStoredState = (category: AuctionCategory = 'MEN'): AppStoredSta
 
     loadedPlayers = deduplicatePlayers(applyPlayerOverrides(deduplicatePlayers(loadedPlayers), loadPlayerOverrides(category)));
 
-    const parsedTeams: Team[] = rawTeams ? JSON.parse(rawTeams) : (category === 'MEN' ? initialTeams : []);
-    let loadedTeams = sanitizeTeamPurses(parsedTeams, loadedRules.startingBudget || TARGET_PURSE);
-    if (JSON.stringify(parsedTeams) !== JSON.stringify(loadedTeams)) {
+    const parsedTeams: Team[] = rawTeams
+      ? JSON.parse(rawTeams)
+      : category === 'MEN'
+      ? initialTeams
+      : createEmptyCategoryTeams(category);
+    let loadedTeams = sanitizeTeamPurses(
+      parsedTeams,
+      loadedRules.startingBudget || (category === 'MEN' ? TARGET_PURSE : WOMEN_KIDS_TARGET_PURSE)
+    );
+    if (!rawTeams || JSON.stringify(parsedTeams) !== JSON.stringify(loadedTeams)) {
       localStorage.setItem(keys.TEAMS, JSON.stringify(loadedTeams));
     }
 
@@ -327,10 +393,10 @@ export const loadStoredState = (category: AuctionCategory = 'MEN'): AppStoredSta
   } catch (err) {
     console.error('Error loading stored auction state, resetting:', err);
     return {
-      teams: category === 'MEN' ? initialTeams : [],
+      teams: category === 'MEN' ? initialTeams : createEmptyCategoryTeams(category),
       players: [],
       transactions: [],
-      rules: initialAuctionRules,
+      rules: { ...initialAuctionRules, startingBudget: category === 'MEN' ? TARGET_PURSE : WOMEN_KIDS_TARGET_PURSE },
       tournament: defaultTournament,
       currentPlayerId: null,
       currentBid: 0,

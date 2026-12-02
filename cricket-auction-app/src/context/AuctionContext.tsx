@@ -35,6 +35,7 @@ import {
   sanitizeAuctionState,
   sanitizeSingleActiveAuctionPlayer,
   isReadOnlyClientWindow,
+  createEmptyCategoryTeams,
 } from '../utils/storage';
 import {
   loadAuctionStateFromFirestore,
@@ -64,6 +65,10 @@ export interface LastAuctionResult {
 interface AuctionContextType {
   category: AuctionCategory;
   hasGrades: boolean;
+  isCvcAuthenticated: boolean;
+  isCvcAuthLoading: boolean;
+  loginMensCvc: (password: string) => Promise<{ success: boolean; error?: string }>;
+  logoutMensCvc: () => Promise<void>;
   teams: Team[];
   players: Player[];
   transactions: AuctionTransaction[];
@@ -241,10 +246,25 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
   const clearAuctionStorage = useCallback(() => _clearAuctionStorage(category), [category]);
   const getLastSavedTimestamp = useCallback(() => _getLastSavedTimestamp(category), [category]);
   const [isLoaded, setIsLoaded] = useState(false);
-  const [teams, setTeams] = useState<Team[]>(category === 'MEN' ? initialTeams : []);
+  const isMensCvcWindow =
+    category === 'MEN' &&
+    typeof window !== 'undefined' &&
+    window.location.hash.toLowerCase() === '#captain-view';
+
+  const [isCvcAuthenticated, setIsCvcAuthenticated] = useState<boolean>(() => !isMensCvcWindow);
+  const [isCvcAuthLoading, setIsCvcAuthLoading] = useState<boolean>(() => isMensCvcWindow);
+  const [cvcToken, setCvcToken] = useState<string | null>(null);
+
+  const [teams, setTeams] = useState<Team[]>(() => {
+    if (isMensCvcWindow) return [];
+    return category === 'MEN' ? initialTeams : createEmptyCategoryTeams(category);
+  });
   const [players, setPlayers] = useState<Player[]>([]);
   const [transactions, setTransactions] = useState<AuctionTransaction[]>([]);
-  const [rules, setRules] = useState<AuctionRules>(initialAuctionRules);
+  const [rules, setRules] = useState<AuctionRules>({
+    ...initialAuctionRules,
+    startingBudget: category === 'MEN' ? 100000 : 40000,
+  });
   const [tournament, setTournament] = useState<TournamentInfo>(
     category === 'MEN'
       ? initialTournamentInfo
@@ -293,8 +313,102 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
   // Helper to reliably check if current window is spectator/projector/captain-view
   const isSpectatorOrProjectorView = (): boolean => isReadOnlyClientWindow();
 
+  // Men's C/VC Session Verification & Login/Logout
+  useEffect(() => {
+    if (!isMensCvcWindow) {
+      setIsCvcAuthenticated(true);
+      setIsCvcAuthLoading(false);
+      return;
+    }
+
+    let active = true;
+    const savedToken = typeof window !== 'undefined' ? sessionStorage.getItem('jcpl_mens_cvc_token') : null;
+    if (!savedToken) {
+      setIsCvcAuthenticated(false);
+      setCvcToken(null);
+      setIsCvcAuthLoading(false);
+      return;
+    }
+
+    fetch('/api/cvc-auth/status?category=MEN', {
+      headers: { Authorization: `Bearer ${savedToken}` },
+    })
+      .then(res => (res.ok ? res.json() : { authenticated: false }))
+      .then(data => {
+        if (!active) return;
+        if (data?.authenticated) {
+          setCvcToken(savedToken);
+          setIsCvcAuthenticated(true);
+        } else {
+          sessionStorage.removeItem('jcpl_mens_cvc_token');
+          setCvcToken(null);
+          setIsCvcAuthenticated(false);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setCvcToken(null);
+        setIsCvcAuthenticated(false);
+      })
+      .finally(() => {
+        if (active) setIsCvcAuthLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isMensCvcWindow]);
+
+  const loginMensCvc = useCallback(async (password: string): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const res = await fetch('/api/cvc-auth/login?category=MEN', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.success && data?.token) {
+        sessionStorage.setItem('jcpl_mens_cvc_token', data.token);
+        setCvcToken(data.token);
+        setIsCvcAuthenticated(true);
+        return { success: true };
+      }
+      return { success: false, error: data?.error || 'Incorrect password.' };
+    } catch {
+      return { success: false, error: 'Unable to verify password with server.' };
+    }
+  }, []);
+
+  const logoutMensCvc = useCallback(async () => {
+    const token = cvcToken || (typeof window !== 'undefined' ? sessionStorage.getItem('jcpl_mens_cvc_token') : null);
+    try {
+      if (token) {
+        await fetch('/api/cvc-auth/logout?category=MEN', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      }
+    } catch {}
+    if (typeof window !== 'undefined') {
+      sessionStorage.removeItem('jcpl_mens_cvc_token');
+      sessionStorage.removeItem('cricket_auction_spectator_fast_cache_MEN');
+    }
+    setCvcToken(null);
+    setIsCvcAuthenticated(false);
+    setTeams([]);
+    setPlayers([]);
+    setTransactions([]);
+    setBidHistory([]);
+    setCurrentPlayerId(null);
+    setCurrentBid(0);
+    setCurrentBidderId(null);
+  }, [cvcToken]);
+
   // Load initial state
   useEffect(() => {
+    if (isMensCvcWindow && !cvcToken) {
+      return;
+    }
     let cancelled = false;
     const isSpectator = isSpectatorOrProjectorView();
 
@@ -381,7 +495,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       };
     };
 
-    if (isSpectator) {
+    if (isSpectator && !isMensCvcWindow) {
       try {
         const cached = sessionStorage.getItem(`cricket_auction_spectator_fast_cache_${category}`);
         if (cached) {
@@ -394,6 +508,27 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
     }
 
     void (async () => {
+      if (isMensCvcWindow) {
+        if (!cvcToken) return;
+        try {
+          const res = await fetch('/api/cvc-state?category=MEN', {
+            headers: { Authorization: `Bearer ${cvcToken}` },
+          });
+          if (res.status === 401) {
+            await logoutMensCvc();
+            return;
+          }
+          if (res.ok) {
+            const data = await res.json();
+            if (!cancelled && data) {
+              applyStored(withRoster(data));
+              setIsLoaded(true);
+            }
+          }
+        } catch {}
+        return;
+      }
+
       const local = withRoster(loadStoredState());
       let serverState: AppStoredState | null = null;
       let serverOverrides: Record<string, Partial<Player>> = {};
@@ -528,7 +663,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
     return () => {
       cancelled = true;
     };
-  }, [category]);
+  }, [category, isMensCvcWindow, cvcToken]);
 
   // Broadcast state helper (Same browser tabs)
   const broadcastState = useCallback((stateToBroadcast: AppStoredState) => {
@@ -688,9 +823,22 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
     const fetchLatestServerState = () => {
       // Only spectators and projectors sync from server; admin is the authoritative source
       if (!checkIsSpectatorOrProjector()) return;
+      if (isMensCvcWindow && !cvcToken) return;
 
-      fetch(`/api/auction-state?category=${category}`)
-        .then(res => res.ok ? res.json() : null)
+      const endpoint = isMensCvcWindow
+        ? '/api/cvc-state?category=MEN'
+        : `/api/auction-state?category=${category}`;
+      const headers: Record<string, string> =
+        isMensCvcWindow && cvcToken ? { Authorization: `Bearer ${cvcToken}` } : {};
+
+      fetch(endpoint, { headers })
+        .then(res => {
+          if (res.status === 401 && isMensCvcWindow) {
+            void logoutMensCvc();
+            return null;
+          }
+          return res.ok ? res.json() : null;
+        })
         .then(data => {
           if (data && checkIsSpectatorOrProjector()) {
             applyIncomingState(data);
@@ -704,7 +852,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       fetchLatestServerState();
     }
 
-    const unsubFirestore = category === 'MEN'
+    const unsubFirestore = category === 'MEN' && !isMensCvcWindow
       ? subscribeAuctionStateFromFirestore((data) => {
           if (!checkIsSpectatorOrProjector()) return;
           try {
@@ -726,7 +874,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
 
     // 3. Instant cross-tab storage listener (Zero latency on same device/browser)
     const handleStorageChange = () => {
-      if (checkIsSpectatorOrProjector()) {
+      if (checkIsSpectatorOrProjector() && !isMensCvcWindow) {
         try {
           const stored = loadStoredState();
           applyIncomingState(stored);
@@ -739,7 +887,11 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
     let es: EventSource | null = null;
     const connectSSE = () => {
       try {
-        es = new EventSource(`/api/auction-stream?category=${category}`);
+        if (isMensCvcWindow && !cvcToken) return;
+        const streamUrl = isMensCvcWindow
+          ? `/api/cvc-stream?category=MEN&token=${encodeURIComponent(cvcToken || '')}`
+          : `/api/auction-stream?category=${category}`;
+        es = new EventSource(streamUrl);
         es.onmessage = (evt) => {
           try {
             if (evt.data && evt.data.trim().startsWith('{')) {
@@ -771,7 +923,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       clearInterval(interval);
       unsubFirestore();
     };
-  }, []);
+  }, [category, isMensCvcWindow, cvcToken]);
 
 
   // Sync sound settings
@@ -3332,16 +3484,17 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       setTeams(initialTeams);
       setPlayers(bundledJcpl4AsPlayers(prices, 'mens'));
       setTournament(initialTournamentInfo);
+      setRules(initialAuctionRules);
     } else {
-      setTeams([]);
+      setTeams(createEmptyCategoryTeams(category));
       setPlayers([]);
       setTournament({
         ...initialTournamentInfo,
         name: category === 'WOMEN' ? "JCPL 4 — Women's Auction" : "JCPL 4 — Kids' Auction",
       });
+      setRules({ ...initialAuctionRules, startingBudget: 40000 });
     }
     setTransactions([]);
-    setRules(initialAuctionRules);
     setCurrentPlayerId(null);
     setCurrentBid(0);
     setCurrentBidderId(null);
@@ -3362,12 +3515,13 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
         wishlist: [],
       }));
       setTeams(emptyTeams);
+      setRules(initialAuctionRules);
     } else {
-      setTeams([]);
+      setTeams(createEmptyCategoryTeams(category));
+      setRules({ ...initialAuctionRules, startingBudget: 40000 });
     }
     setPlayers([]);
     setTransactions([]);
-    setRules(initialAuctionRules);
     setCurrentPlayerId(null);
     setCurrentBid(0);
     setCurrentBidderId(null);
@@ -3626,6 +3780,10 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       value={{
         category,
         hasGrades,
+        isCvcAuthenticated,
+        isCvcAuthLoading,
+        loginMensCvc,
+        logoutMensCvc,
         teams,
         players,
         transactions,

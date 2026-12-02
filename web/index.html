@@ -96,25 +96,30 @@
     });
 
     (function boot() {
-      var script = document.createElement('script');
-      script.src = 'flutter_bootstrap.js?v=' + {{flutter_service_worker_version}};
-      script.async = true;
-      document.body.appendChild(script);
-
+      function start() {
+        var script = document.createElement('script');
+        script.src = 'flutter_bootstrap.js?v=' + {{flutter_service_worker_version}};
+        script.async = true;
+        document.body.appendChild(script);
+      }
+      var pending = [];
       try {
         if ('serviceWorker' in navigator) {
-          navigator.serviceWorker.getRegistrations().then(function (regs) {
-            regs.forEach(function (r) { r.unregister(); });
-          });
+          pending.push(
+            navigator.serviceWorker.getRegistrations().then(function (regs) {
+              return Promise.all(regs.map(function (r) { return r.unregister(); }));
+            })
+          );
         }
         if (window.caches) {
-          caches.keys().then(function (keys) {
-            keys.forEach(function (k) { caches.delete(k); });
-          });
+          pending.push(
+            caches.keys().then(function (keys) {
+              return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+            })
+          );
         }
-      } catch (e) {
-        console.warn('Could not clear old web cache', e);
-      }
+      } catch (e) {}
+      Promise.all(pending).then(start, start);
     })();
   </script>
 </body>

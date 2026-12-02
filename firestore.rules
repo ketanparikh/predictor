@@ -1,10 +1,17 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isAdminEmail() {
+      return request.auth != null && request.auth.token.email in [
+        'rehetkalsi5@gmail.com',
+        'ketparik@gmail.com'
+      ];
+    }
+
     function isAdmin() {
       return request.auth != null && (
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        request.auth.token.firebase.sign_in_provider == 'anonymous'
+        isAdminEmail() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
 
@@ -77,10 +84,13 @@ service cloud.firestore {
       }
     }
 
-    // Admins collection: users can read their own admin flag; no client writes
+    // Admins collection: allowlisted Google emails may register their own uid
     match /admins/{userId} {
       allow read: if request.auth != null && request.auth.uid == userId;
-      allow write: if false;
+      allow create, update: if request.auth != null
+        && request.auth.uid == userId
+        && isAdminEmail();
+      allow delete: if false;
     }
 
     // Live cricket-auction-app state (admin writes, everyone reads)

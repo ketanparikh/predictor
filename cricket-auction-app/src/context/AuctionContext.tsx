@@ -222,7 +222,7 @@ export function calculateMaxBidForTeam(
     maxBid,
     minReserveRequired,
     remainingSlotsNeeded: slotsRemainingAfterThis,
-    reason: slotsRemainingAfterThis > 0
+    reason: slotsRemainingAfterThis > 0 
       ? `Must reserve ${minReserveRequired.toLocaleString()} pts for ${slotsRemainingAfterThis} remaining squad slot(s).`
       : undefined,
   };
@@ -534,20 +534,34 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       let serverOverrides: Record<string, Partial<Player>> = {};
       let serverLogs: SaveLogEntry[] = [];
 
+      const parseAuctionJson = async (res: Response | null): Promise<any | null> => {
+        if (!res || !res.ok) return null;
+        const contentType = res.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) return null;
+        try {
+          return await res.json();
+        } catch {
+          return null;
+        }
+      };
+
       try {
         const [stateRes, overridesRes, logsRes] = await Promise.all([
           fetch(`/api/auction-state?category=${category}`).catch(() => null),
           fetch(`/api/player-overrides?category=${category}`).catch(() => null),
           fetch(`/api/save-logs?category=${category}`).catch(() => null),
         ]);
-        if (stateRes && stateRes.ok) {
-          serverState = await stateRes.json();
+        const parsedState = await parseAuctionJson(stateRes);
+        if (parsedState?.players && parsedState?.teams) {
+          serverState = parsedState as AppStoredState;
         }
-        if (overridesRes && overridesRes.ok) {
-          serverOverrides = await overridesRes.json();
+        const parsedOverrides = await parseAuctionJson(overridesRes);
+        if (parsedOverrides && typeof parsedOverrides === 'object') {
+          serverOverrides = parsedOverrides as Record<string, Partial<Player>>;
         }
-        if (logsRes && logsRes.ok) {
-          serverLogs = await logsRes.json();
+        const parsedLogs = await parseAuctionJson(logsRes);
+        if (Array.isArray(parsedLogs)) {
+          serverLogs = parsedLogs as SaveLogEntry[];
         }
       } catch {}
 
@@ -559,12 +573,40 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       const mergedOverrides = { ...serverOverrides, ...localOverrides };
       saveAllPlayerOverrides(mergedOverrides);
 
-      // Choose base state: prefer disk serverState if it has players/teams, otherwise local
+      const scoreAuctionState = (state: AppStoredState | null | undefined): number => {
+        if (!state?.teams?.length) return -1;
+        let score = state.teams.length;
+        for (const team of state.teams) {
+          const name = `${team.name || ''}`.toLowerCase();
+          if (name.startsWith('team ')) score += 8;
+          if (/(strikers|super kings|challengers|night knights|capital kings|royals club|sunrisers|titans force|super giants|kings elite|warriors prime|ahmedabad aces)/i.test(name)) {
+            score -= 12;
+          }
+          if (team.captain && !/tba/i.test(team.captain)) score += 4;
+          if (team.viceCaptain && !/tba/i.test(team.viceCaptain)) score += 4;
+          if (team.captainPlayerId) score += 2;
+          if (team.viceCaptainPlayerId) score += 2;
+          score += Math.min((team.squad || []).length, 12);
+        }
+        score += Math.min(state.players?.length || 0, 200) / 10;
+        const sold = (state.players || []).filter(p => p.status === 'sold' || p.isCaptain || p.isViceCaptain).length;
+        score += sold;
+        return score;
+      };
+
+      // Prefer the richest source so stale localStorage / demo franchise names
+      // cannot hide the live JCPL team names and C/VC allotments.
+      const candidates: AppStoredState[] = [local];
+      if (serverState?.players?.length) candidates.push(serverState);
+      if (remote?.players?.length) candidates.push(remote);
       let candidate: AppStoredState = local;
-      if (serverState && ((serverState.players && serverState.players.length > 0) || (serverState.teams && serverState.teams.length > 0))) {
-        candidate = serverState;
-      } else if (remote && remote.players && remote.players.length > 0 && !local.players?.length) {
-        candidate = remote;
+      let bestScore = Number.NEGATIVE_INFINITY;
+      for (const option of candidates) {
+        const score = scoreAuctionState(option);
+        if (score > bestScore) {
+          bestScore = score;
+          candidate = option;
+        }
       }
 
       const candidateTeams = candidate.teams?.length ? candidate.teams : local.teams;
@@ -615,7 +657,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       });
 
       applyStored(next);
-      if (!isSpectator) {
+    if (!isSpectator) {
         saveStoredState(next);
       }
 
@@ -635,7 +677,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
 
       setSaveSnapshots(loadSaveSnapshots());
       setLastSavedTimestamp(getLastSavedTimestamp());
-      setIsLoaded(true);
+    setIsLoaded(true);
     })();
 
     if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
@@ -1904,11 +1946,11 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       });
 
       // 4. Update bidding & session states
-      setCurrentPlayerId(playerId);
+    setCurrentPlayerId(playerId);
       setCurrentBid(initialPrice);
-      setCurrentBidderId(null);
-      setBidHistory([]);
-      setIsTimerRunning(false);
+    setCurrentBidderId(null);
+    setBidHistory([]);
+    setIsTimerRunning(false);
       setTimerSeconds(rules.timerDuration || 15);
       setPlayers(updatedPlayers);
 
@@ -2453,29 +2495,29 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
     setSaveLogs(prev => [logEntry, ...prev.filter(l => l.id !== logEntry.id)].slice(0, 500));
 
     if (isOnBlock) {
-      setLastActionResult({
-        type: 'sold',
+    setLastActionResult({
+      type: 'sold',
         player: target,
-        teamId: team.id,
-        teamName: team.name,
-        soldPrice: finalPrice,
-        transactionId: txId,
-        bidHistory: [...bidHistory],
-        currentBid: finalPrice,
-        currentBidderId: team.id,
-      });
+      teamId: team.id,
+      teamName: team.name,
+      soldPrice: finalPrice,
+      transactionId: txId,
+      bidHistory: [...bidHistory],
+      currentBid: finalPrice,
+      currentBidderId: team.id,
+    });
 
-      soundFx.playGavel();
-      soundFx.playFanfare();
-      if (rules.animationsEnabled) {
-        triggerSoldConfetti();
-      }
+    soundFx.playGavel();
+    soundFx.playFanfare();
+    if (rules.animationsEnabled) {
+      triggerSoldConfetti();
+    }
 
-      setIsTimerRunning(false);
-      setCurrentPlayerId(null);
-      setCurrentBid(0);
-      setCurrentBidderId(null);
-      setBidHistory([]);
+    setIsTimerRunning(false);
+    setCurrentPlayerId(null);
+    setCurrentBid(0);
+    setCurrentBidderId(null);
+    setBidHistory([]);
     } else {
       soundFx.playGavel();
       if (rules.animationsEnabled) {
@@ -3267,8 +3309,8 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
     setTeams(prev => {
       const updated = [...prev, newTeam];
       saveStoredState({ teams: updated });
-      return updated;
-    });
+        return updated;
+      });
 
     return newTeam;
   }, [rules.startingBudget]);

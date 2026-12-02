@@ -37,12 +37,7 @@ class _SplashScreenState extends State<SplashScreen>
 
   Future<void> _boot() async {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
-    final authFuture = () async {
-      await authProvider.checkAuthState();
-      if (!authProvider.isAuthenticated) {
-        await authProvider.restoreAdminBypassIfNeeded();
-      }
-    }();
+    final authFuture = authProvider.checkAuthState();
 
     // Start the intro only once the title font is ready, so JCPL doesn't
     // swap typefaces mid-flash.

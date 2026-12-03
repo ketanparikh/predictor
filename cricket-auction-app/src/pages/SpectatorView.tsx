@@ -23,12 +23,19 @@ type SpectatorSection = 'teams' | 'players_sold' | 'purse_ranking';
 
 export const SpectatorView: React.FC = () => {
   const {
+    category,
     tournament,
     currentPlayer,
     currentBidder,
     teams,
     players,
   } = useAuction();
+  const categoryTitle =
+    category === 'MEN'
+      ? "MEN'S SPECTATOR WINDOW"
+      : category === 'WOMEN'
+      ? "WOMEN'S SPECTATOR WINDOW"
+      : "KIDS' SPECTATOR WINDOW";
   const { isDark } = useTheme();
 
   const [activeTab, setActiveTab] = useState<SpectatorSection>('teams');
@@ -157,7 +164,7 @@ export const SpectatorView: React.FC = () => {
 
           <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white font-mono text-xs">
             <Eye className="w-3.5 h-3.5 text-pink-200" />
-            <span className="font-bold">Spectator View</span>
+            <span className="font-bold">{categoryTitle}</span>
           </div>
 
           <ThemeToggle compact />

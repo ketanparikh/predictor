@@ -6,6 +6,7 @@ import tailwindcss from '@tailwindcss/vite'
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import crypto from 'crypto';
 
 function getActiveTunnelUrl(): string {
   try {
@@ -87,14 +88,14 @@ function getCategoryFromUrl(rawUrl?: string): CategoryKey {
   return 'MEN';
 }
 
-function computeCategorySummary(store: CategoryStore) {
+function computeCategorySummary(store: CategoryStore, category: CategoryKey) {
   const players = Array.isArray(store.state?.players) ? store.state.players : [];
   const teams = Array.isArray(store.state?.teams) ? store.state.teams : [];
   const transactions = Array.isArray(store.state?.transactions) ? store.state.transactions : [];
   const currentPlayerId = store.state?.currentPlayerId || null;
 
   const playersCount = players.length;
-  const teamsCount = teams.length;
+  const teamsCount = teams.length || (category === 'MEN' ? 12 : 4);
   const soldCount = players.filter((p: any) => p.status === 'sold').length;
   const upcomingCount = players.filter((p: any) => p.status === 'upcoming').length;
 
@@ -171,6 +172,81 @@ function auctionSyncPlugin(): Plugin {
     KIDS: initStore('KIDS'),
   };
 
+  // ================= MEN'S C/VC SERVER-SIDE AUTHENTICATION =================
+  const authFilePath = path.join(cacheDir, 'mens-cvc-auth.json');
+  const activeCvcSessions = new Map<string, { expiresAt: number }>();
+  const mensCvcSseClients = new Set<any>();
+  const CVC_SESSION_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours
+
+  const readAuthRecord = (): { salt: string; hash: string } | null => {
+    try {
+      if (fs.existsSync(authFilePath)) {
+        const data = JSON.parse(fs.readFileSync(authFilePath, 'utf8'));
+        if (data?.salt && data?.hash) return { salt: data.salt, hash: data.hash };
+      }
+    } catch {}
+    return null;
+  };
+
+  const verifyMensCvcPassword = (candidate: string): boolean => {
+    const rec = readAuthRecord();
+    if (!rec || !candidate) return false;
+    try {
+      const derived = crypto.scryptSync(candidate, rec.salt, 64);
+      const expected = Buffer.from(rec.hash, 'hex');
+      if (derived.length !== expected.length) return false;
+      return crypto.timingSafeEqual(derived, expected);
+    } catch {
+      return false;
+    }
+  };
+
+  const updateMensCvcPassword = (newPassword: string): boolean => {
+    try {
+      const salt = crypto.randomBytes(16).toString('hex');
+      const hash = crypto.scryptSync(newPassword, salt, 64).toString('hex');
+      fs.writeFileSync(
+        authFilePath,
+        JSON.stringify({ algorithm: 'scrypt', salt, hash, updatedAt: new Date().toISOString() }, null, 2),
+        'utf8'
+      );
+      // Invalidate all existing sessions on password change
+      activeCvcSessions.clear();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const extractCvcToken = (req: any): string => {
+    const authHeader = String(req.headers?.['authorization'] || '');
+    if (authHeader.toLowerCase().startsWith('bearer ')) {
+      return authHeader.slice(7).trim();
+    }
+    const xToken = String(req.headers?.['x-cvc-token'] || '').trim();
+    if (xToken) return xToken;
+    try {
+      const rawUrl = req.url || '';
+      const qIdx = rawUrl.indexOf('?');
+      if (qIdx !== -1) {
+        const params = new URLSearchParams(rawUrl.slice(qIdx + 1));
+        return String(params.get('token') || '').trim();
+      }
+    } catch {}
+    return '';
+  };
+
+  const isValidCvcSession = (token: string): boolean => {
+    if (!token) return false;
+    const session = activeCvcSessions.get(token);
+    if (!session) return false;
+    if (Date.now() > session.expiresAt) {
+      activeCvcSessions.delete(token);
+      return false;
+    }
+    return true;
+  };
+
   return {
     name: 'auction-network-sync-plugin',
     configureServer(server: ViteDevServer) {
@@ -197,11 +273,135 @@ function auctionSyncPlugin(): Plugin {
         // CORS Headers for Wi-Fi devices & remote spectators
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-CVC-Token');
 
         if (req.method === 'OPTIONS') {
           res.statusCode = 204;
           res.end();
+          return;
+        }
+
+        // 0a. Men's C/VC Authentication Endpoints
+        if (url === '/api/cvc-auth/login' && req.method === 'POST') {
+          let body = '';
+          req.on('data', chunk => { body += chunk; });
+          req.on('end', () => {
+            try {
+              const { password } = JSON.parse(body || '{}');
+              if (verifyMensCvcPassword(String(password || ''))) {
+                const token = crypto.randomBytes(32).toString('hex');
+                const expiresAt = Date.now() + CVC_SESSION_TTL_MS;
+                activeCvcSessions.set(token, { expiresAt });
+                res.setHeader('Content-Type', 'application/json');
+                res.end(JSON.stringify({ success: true, token, expiresAt }));
+              } else {
+                res.statusCode = 401;
+                res.setHeader('Content-Type', 'application/json');
+                res.end(JSON.stringify({ success: false, error: 'Incorrect password. Access to Men\'s C/VC Window denied.' }));
+              }
+            } catch {
+              res.statusCode = 400;
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify({ success: false, error: 'Invalid request' }));
+            }
+          });
+          return;
+        }
+
+        if (url === '/api/cvc-auth/status' && req.method === 'GET') {
+          const token = extractCvcToken(req);
+          res.setHeader('Content-Type', 'application/json');
+          if (isValidCvcSession(token)) {
+            const sess = activeCvcSessions.get(token)!;
+            res.end(JSON.stringify({ authenticated: true, expiresAt: sess.expiresAt }));
+          } else {
+            res.statusCode = 401;
+            res.end(JSON.stringify({ authenticated: false }));
+          }
+          return;
+        }
+
+        if (url === '/api/cvc-auth/logout' && req.method === 'POST') {
+          const token = extractCvcToken(req);
+          if (token) activeCvcSessions.delete(token);
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ success: true }));
+          return;
+        }
+
+        if (url === '/api/cvc-auth/change-password' && req.method === 'POST') {
+          let body = '';
+          req.on('data', chunk => { body += chunk; });
+          req.on('end', () => {
+            try {
+              const { currentPassword, newPassword } = JSON.parse(body || '{}');
+              if (!verifyMensCvcPassword(String(currentPassword || ''))) {
+                res.statusCode = 401;
+                res.setHeader('Content-Type', 'application/json');
+                res.end(JSON.stringify({ success: false, error: 'Current password is incorrect.' }));
+                return;
+              }
+              const trimmed = String(newPassword || '').trim();
+              if (trimmed.length < 4) {
+                res.statusCode = 400;
+                res.setHeader('Content-Type', 'application/json');
+                res.end(JSON.stringify({ success: false, error: 'New password must be at least 4 characters.' }));
+                return;
+              }
+              const ok = updateMensCvcPassword(trimmed);
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify({ success: ok }));
+            } catch {
+              res.statusCode = 400;
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify({ success: false, error: 'Invalid request' }));
+            }
+          });
+          return;
+        }
+
+        // Protected Men's C/VC State Endpoint (requires valid server session token)
+        if (url === '/api/cvc-state' && req.method === 'GET') {
+          if (category === 'MEN') {
+            const token = extractCvcToken(req);
+            if (!isValidCvcSession(token)) {
+              res.statusCode = 401;
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify({ error: 'Unauthorized: Valid Men\'s C/VC authentication required.' }));
+              return;
+            }
+          }
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(store.state || null));
+          return;
+        }
+
+        // Protected Men's C/VC SSE Stream
+        if (url === '/api/cvc-stream') {
+          if (category === 'MEN') {
+            const token = extractCvcToken(req);
+            if (!isValidCvcSession(token)) {
+              res.statusCode = 401;
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify({ error: 'Unauthorized' }));
+              return;
+            }
+          }
+          res.writeHead(200, {
+            'Content-Type': 'text/event-stream',
+            'Cache-Control': 'no-cache, no-transform',
+            'Connection': 'keep-alive',
+            'X-Accel-Buffering': 'no',
+          });
+          mensCvcSseClients.add(res);
+          if (store.state) {
+            res.write(`data: ${JSON.stringify(store.state)}\n\n`);
+          } else {
+            res.write(': connected\n\n');
+          }
+          req.on('close', () => {
+            mensCvcSseClients.delete(res);
+          });
           return;
         }
 
@@ -219,9 +419,9 @@ function auctionSyncPlugin(): Plugin {
           res.setHeader('Content-Type', 'application/json');
           res.end(
             JSON.stringify({
-              MEN: computeCategorySummary(stores.MEN),
-              WOMEN: computeCategorySummary(stores.WOMEN),
-              KIDS: computeCategorySummary(stores.KIDS),
+              MEN: computeCategorySummary(stores.MEN, 'MEN'),
+              WOMEN: computeCategorySummary(stores.WOMEN, 'WOMEN'),
+              KIDS: computeCategorySummary(stores.KIDS, 'KIDS'),
             })
           );
           return;
@@ -277,6 +477,15 @@ function auctionSyncPlugin(): Plugin {
                     client.write(sseMessage);
                   } catch {
                     store.sseClients.delete(client);
+                  }
+                }
+                if (category === 'MEN') {
+                  for (const client of mensCvcSseClients) {
+                    try {
+                      client.write(sseMessage);
+                    } catch {
+                      mensCvcSseClients.delete(client);
+                    }
                   }
                 }
               }

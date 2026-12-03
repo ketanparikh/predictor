@@ -25,6 +25,7 @@ import {
 
 export const TeamsPage: React.FC = () => {
   const {
+    category,
     teams,
     players,
     rules,
@@ -167,7 +168,9 @@ export const TeamsPage: React.FC = () => {
                     </span>
                     <div>
                       <div className="flex items-center gap-1.5">
-                        <h3 className="font-bold text-white text-base leading-tight">{team.name}</h3>
+                        <h3 className="font-bold text-white text-base leading-tight">
+                          {team.name || <span className="text-slate-400 italic">Team Slot (Click Edit to Name)</span>}
+                        </h3>
                         <button
                           onClick={() => handleOpenEdit(team)}
                           title="Edit team name"
@@ -371,18 +374,19 @@ export const TeamsPage: React.FC = () => {
 
                   <button
                     onClick={() => {
-                      if (teams.length <= 12) {
-                        alert('Tournament Rule: A minimum of 12 teams is required for the tournament.');
+                      const minTeams = category === 'MEN' ? 12 : 4;
+                      if (teams.length <= minTeams) {
+                        alert(`Tournament Rule: A minimum of ${minTeams} teams is required for this tournament.`);
                         return;
                       }
-                      if (window.confirm(`Are you sure you want to remove franchise "${team.name}"? Squad members will return to the auction player pool.`)) {
+                      if (window.confirm(`Are you sure you want to remove franchise "${team.name || team.shortName}"? Squad members will return to the auction player pool.`)) {
                         const res = removeTeam(team.id);
                         showNotification(res.message);
                       }
                     }}
-                    title={teams.length <= 12 ? 'Minimum 12 teams required for tournament' : `Remove ${team.name}`}
+                    title={teams.length <= (category === 'MEN' ? 12 : 4) ? `Minimum ${category === 'MEN' ? 12 : 4} teams required` : `Remove ${team.name || team.shortName}`}
                     className={`p-1.5 rounded-lg border transition-colors ${
-                      teams.length <= 12
+                      teams.length <= (category === 'MEN' ? 12 : 4)
                         ? 'border-slate-800 text-slate-700 cursor-not-allowed'
                         : 'border-slate-800 hover:border-rose-500/50 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer'
                     }`}

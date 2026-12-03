@@ -32,7 +32,9 @@ type CVCViewTab = 'purse_overview' | 'live_bidding' | 'players_sold' | 'purse_ra
 
 export const CaptainViceCaptainView: React.FC = () => {
   const {
+    category,
     hasGrades,
+    logoutMensCvc,
     tournament,
     currentPlayer,
     currentBid,
@@ -297,6 +299,18 @@ export const CaptainViceCaptainView: React.FC = () => {
           </div>
 
           <ThemeToggle compact />
+
+          {category === 'MEN' && (
+            <button
+              type="button"
+              onClick={() => void logoutMensCvc()}
+              title="Lock & Logout from Men's C/VC Window"
+              className="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>Lock / Logout</span>
+            </button>
+          )}
 
           <button
             onClick={toggleFullscreen}

@@ -5,6 +5,7 @@ import { AuctionSelectionPage } from './pages/AuctionSelectionPage';
 import { ProjectorView } from './pages/ProjectorView';
 import { SpectatorView } from './pages/SpectatorView';
 import { CaptainViceCaptainView } from './pages/CaptainViceCaptainView';
+import { MensSpectatorAccessGate } from './components/MensSpectatorAccessGate';
 import { Dashboard } from './pages/Dashboard';
 import { LiveAuction } from './pages/LiveAuction';
 import { PlayersPage } from './pages/PlayersPage';
@@ -57,8 +58,9 @@ class AdminErrorBoundary extends React.Component<
 }
 
 const AppContent: React.FC<{ onBackToSelection?: () => void }> = ({ onBackToSelection }) => {
-  const { startAuctionForPlayer } = useAuction();
+  const { startAuctionForPlayer, category, isCvcAuthenticated, isCvcAuthLoading } = useAuction();
   const { isDark } = useTheme();
+  const [mensPublicSpectatorConfirmed, setMensPublicSpectatorConfirmed] = useState(false);
   const shellClass = isDark
     ? 'auction-dark min-h-screen bg-slate-950 text-slate-100'
     : 'auction-studio min-h-screen text-indigo-950';
@@ -143,6 +145,20 @@ const AppContent: React.FC<{ onBackToSelection?: () => void }> = ({ onBackToSele
   }
 
   if (viewMode === 'spectator') {
+    if (category === 'MEN' && !mensPublicSpectatorConfirmed) {
+      return (
+        <div className={shellClass}>
+          <MensSpectatorAccessGate
+            initialMode="choose"
+            onEnterPublicSpectator={() => setMensPublicSpectatorConfirmed(true)}
+            onUnlockCvc={() => {
+              window.location.hash = 'captain-view';
+              setViewMode('captain-view');
+            }}
+          />
+        </div>
+      );
+    }
     return (
       <div className={shellClass}>
         <SpectatorView />
@@ -151,6 +167,35 @@ const AppContent: React.FC<{ onBackToSelection?: () => void }> = ({ onBackToSele
   }
 
   if (viewMode === 'captain-view') {
+    if (category === 'MEN') {
+      if (isCvcAuthLoading) {
+        return (
+          <div className={`${shellClass} flex items-center justify-center`}>
+            <div className="text-sm font-mono text-amber-400 animate-pulse">
+              Verifying Men&apos;s C/VC authorization...
+            </div>
+          </div>
+        );
+      }
+      if (!isCvcAuthenticated) {
+        return (
+          <div className={shellClass}>
+            <MensSpectatorAccessGate
+              initialMode="password"
+              onEnterPublicSpectator={() => {
+                setMensPublicSpectatorConfirmed(true);
+                window.location.hash = 'spectator';
+                setViewMode('spectator');
+              }}
+              onUnlockCvc={() => {
+                window.location.hash = 'captain-view';
+                setViewMode('captain-view');
+              }}
+            />
+          </div>
+        );
+      }
+    }
     return (
       <div className={shellClass}>
         <CaptainViceCaptainView />

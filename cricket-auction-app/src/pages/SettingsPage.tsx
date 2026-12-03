@@ -22,10 +22,12 @@ import {
   History,
   RefreshCcw,
   X,
+  Lock,
 } from 'lucide-react';
 
 export const SettingsPage: React.FC = () => {
   const {
+    category,
     rules,
     updateRules,
     tournament,
@@ -85,6 +87,33 @@ export const SettingsPage: React.FC = () => {
   const [isRestartModalOpen, setIsRestartModalOpen] = useState(false);
   const [isClearHistoryModalOpen, setIsClearHistoryModalOpen] = useState(false);
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
+
+  // Men's C/VC Password Change state
+  const [cvcCurrentPwd, setCvcCurrentPwd] = useState('');
+  const [cvcNewPwd, setCvcNewPwd] = useState('');
+  const [cvcPwdMsg, setCvcPwdMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const handleChangeMensCvcPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCvcPwdMsg(null);
+    try {
+      const res = await fetch('/api/cvc-auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword: cvcCurrentPwd, newPassword: cvcNewPwd }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.success) {
+        setCvcCurrentPwd('');
+        setCvcNewPwd('');
+        setCvcPwdMsg({ type: 'success', text: 'Men\'s C/VC access password updated! Existing sessions invalidated.' });
+      } else {
+        setCvcPwdMsg({ type: 'error', text: data?.error || 'Failed to update password.' });
+      }
+    } catch {
+      setCvcPwdMsg({ type: 'error', text: 'Server error while updating password.' });
+    }
+  };
   const [isProcessingAction, setIsProcessingAction] = useState(false);
 
   const handleConfirmRestart = async () => {
@@ -738,6 +767,63 @@ export const SettingsPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Men's C/VC Access Password Management */}
+      {category === 'MEN' && (
+        <div className="p-6 rounded-2xl bg-slate-900/80 border border-amber-500/30 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-white uppercase font-mono tracking-wider flex items-center gap-2">
+              <Lock className="w-4 h-4 text-amber-400" />
+              <span>Men&apos;s C/VC Window Password</span>
+            </h2>
+            <span className="text-[11px] font-mono text-amber-300 bg-amber-500/10 px-2.5 py-1 rounded-md border border-amber-500/30">
+              Salted Hash Protected
+            </span>
+          </div>
+          <p className="text-xs text-slate-400">
+            Update the password required to unlock the Men&apos;s Captain &amp; Vice-Captain Auction View. Changing the password immediately invalidates active C/VC sessions.
+          </p>
+
+          {cvcPwdMsg && (
+            <div className={`p-3 rounded-xl text-xs font-semibold border ${
+              cvcPwdMsg.type === 'success'
+                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                : 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+            }`}>
+              {cvcPwdMsg.text}
+            </div>
+          )}
+
+          <form onSubmit={handleChangeMensCvcPassword} className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+            <div>
+              <label className="block text-[11px] text-slate-400 mb-1">Current Password</label>
+              <input
+                type="password"
+                value={cvcCurrentPwd}
+                onChange={e => setCvcCurrentPwd(e.target.value)}
+                placeholder="Current password"
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-amber-500 font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] text-slate-400 mb-1">New Password</label>
+              <input
+                type="password"
+                value={cvcNewPwd}
+                onChange={e => setCvcNewPwd(e.target.value)}
+                placeholder="New password (min 4 chars)"
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-amber-500 font-mono"
+              />
+            </div>
+            <button
+              type="submit"
+              className="py-2 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition-all cursor-pointer"
+            >
+              Update C/VC Password
+            </button>
+          </form>
+        </div>
+      )}
 
       {/* Section 5: Data Management, Backups & Factory Reset */}
       <div className="p-6 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">

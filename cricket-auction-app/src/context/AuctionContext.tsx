@@ -614,11 +614,14 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
         return score;
       };
 
+      const sanitizedServer = serverState ? sanitizeAuctionState(serverState, category) : null;
+      const sanitizedRemote = remote ? sanitizeAuctionState(remote, category) : null;
+
       // Prefer the richest source so stale localStorage / demo franchise names
       // cannot hide the live JCPL team names and C/VC allotments.
       const candidates: AppStoredState[] = [local];
-      if (serverState?.players?.length) candidates.push(serverState);
-      if (remote?.players?.length) candidates.push(remote);
+      if (sanitizedServer?.teams?.length) candidates.push(sanitizedServer);
+      if (sanitizedRemote?.players?.length) candidates.push(sanitizedRemote);
       let candidate: AppStoredState = local;
       let bestScore = Number.NEGATIVE_INFINITY;
       for (const option of candidates) {

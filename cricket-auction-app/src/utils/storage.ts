@@ -306,9 +306,10 @@ export function sanitizeAuctionState(state: AppStoredState, category: AuctionCat
   const hasLeakedMensTeams =
     category !== 'MEN' &&
     Array.isArray(state.teams) &&
-    state.teams.length === 12 &&
-    state.teams[0]?.id === 'team-1' &&
-    state.teams.every(t => !t.squad || t.squad.length === 0);
+    (
+      (state.teams.length === 12 && state.teams.some(t => /^team-\d+$/.test(t.id))) ||
+      state.teams.some(t => ['Team Amol', 'Team Rehet', 'Team Chetan', 'Team Paras'].includes(t.name))
+    );
 
   const fallbackTeams = category === 'MEN' ? initialTeams : createEmptyCategoryTeams(category);
   let rawTeams = hasLeakedMensTeams

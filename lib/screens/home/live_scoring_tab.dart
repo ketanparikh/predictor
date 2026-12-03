@@ -221,7 +221,7 @@ class _LiveScoringTabState extends State<LiveScoringTab> {
     );
     if (ok != true) return;
     try {
-      await _scoreService.deleteScore(score.matchId);
+      await _removeLiveEntry(score);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Reset $label')),
@@ -231,6 +231,63 @@ class _LiveScoringTabState extends State<LiveScoringTab> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Could not reset match. $e')),
       );
+    }
+  }
+
+  Future<void> _deleteMatch(LiveScore score) async {
+    final label = '${score.team1} vs ${score.team2}';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete live match?'),
+        content: Text(
+          'Remove $label from live matches? The score entry will be deleted.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await _removeLiveEntry(score);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Deleted $label')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not delete match. $e')),
+      );
+    }
+  }
+
+  Future<void> _removeLiveEntry(LiveScore score) async {
+    final feedId = _testFeed?.cricheroesMatchId;
+    final selected = score.cricheroesMatchId != null &&
+        score.cricheroesMatchId == feedId;
+    if (selected || score.isCricHeroes) {
+      _feedSub?.cancel();
+      _feedSub = null;
+      _pollingMatchId = null;
+      _localFeedScore = null;
+    }
+    if (selected) {
+      await _cricheroes.clearSelectedMatch(matchId: score.cricheroesMatchId);
+    }
+    await _scoreService.deleteScore(score.matchId);
+    if (mounted) {
+      setState(() {
+        if (selected) _liveConfig = _cricheroes.currentConfig;
+      });
     }
   }
 
@@ -387,6 +444,7 @@ class _LiveScoringTabState extends State<LiveScoringTab> {
           isAdmin: isAdmin,
           onOpen: () => _openMatch(item, score),
           onReset: isAdmin ? () => _resetMatch(score) : null,
+          onDelete: isAdmin ? () => _deleteMatch(score) : null,
         );
       },
     );
@@ -439,6 +497,7 @@ class _ScoreCard extends StatelessWidget {
   final bool isAdmin;
   final VoidCallback onOpen;
   final VoidCallback? onReset;
+  final VoidCallback? onDelete;
 
   const _ScoreCard({
     required this.dayName,
@@ -447,6 +506,7 @@ class _ScoreCard extends StatelessWidget {
     required this.isAdmin,
     required this.onOpen,
     this.onReset,
+    this.onDelete,
   });
 
   Color _statusColor() {
@@ -578,15 +638,30 @@ class _ScoreCard extends StatelessWidget {
           ),
         ),
           ),
-          if (isAdmin && onReset != null)
+          if (isAdmin && (onReset != null || onDelete != null))
             Align(
               alignment: Alignment.centerRight,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-                child: TextButton.icon(
-                  onPressed: onReset,
-                  icon: const Icon(Icons.restart_alt, size: 18),
-                  label: const Text('Reset'),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (onReset != null)
+                      TextButton.icon(
+                        onPressed: onReset,
+                        icon: const Icon(Icons.restart_alt, size: 18),
+                        label: const Text('Reset'),
+                      ),
+                    if (onDelete != null)
+                      TextButton.icon(
+                        onPressed: onDelete,
+                        icon: const Icon(Icons.delete_outline, size: 18),
+                        label: const Text('Delete'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.red.shade700,
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),

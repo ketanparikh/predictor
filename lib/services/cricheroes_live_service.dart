@@ -116,6 +116,8 @@ class CricHeroesLiveService {
     );
   }
 
+  static final Set<int> _suppressedMatchIds = {};
+
   CricHeroesLiveConfig get currentConfig => _config ?? CricHeroesLiveConfig.empty;
 
   Stream<CricHeroesLiveConfig> watchConfig() async* {
@@ -176,12 +178,18 @@ class CricHeroesLiveService {
     late StreamController<LiveScore> controller;
     Timer? timer;
     var inflight = false;
+    var cancelled = false;
 
     Future<void> tick() async {
-      if (inflight) return;
+      if (inflight || cancelled) return;
       inflight = true;
       try {
         final score = await fetchMatch(cricheroesMatchId);
+        if (cancelled ||
+            controller.isClosed ||
+            _suppressedMatchIds.contains(cricheroesMatchId)) {
+          return;
+        }
         try {
           await LiveScoreService().saveScore(score);
         } catch (_) {}
@@ -201,7 +209,10 @@ class CricHeroesLiveService {
           (_) => tick(),
         );
       },
-      onCancel: () => timer?.cancel(),
+      onCancel: () {
+        cancelled = true;
+        timer?.cancel();
+      },
     );
     return controller.stream;
   }
@@ -233,6 +244,7 @@ class CricHeroesLiveService {
   }
 
   Future<CricHeroesLiveConfig> saveSelectedMatch(CricHeroesFeedMatch match) async {
+    _suppressedMatchIds.remove(match.cricheroesMatchId);
     final previous = _config ?? CricHeroesLiveConfig.empty;
     final next = CricHeroesLiveConfig(
       enabled: true,
@@ -255,6 +267,25 @@ class CricHeroesLiveService {
     }, SetOptions(merge: true));
     _config = next;
     return next;
+  }
+
+  Future<void> clearSelectedMatch({int? matchId}) async {
+    if (matchId != null) _suppressedMatchIds.add(matchId);
+    final previous = _config ?? CricHeroesLiveConfig.empty;
+    for (final match in previous.matches) {
+      _suppressedMatchIds.add(match.cricheroesMatchId);
+    }
+    _config = CricHeroesLiveConfig(
+      enabled: false,
+      includeAppFixtures: previous.includeAppFixtures,
+      pollInterval: previous.pollInterval,
+      matches: const [],
+    );
+    await FirebaseFirestore.instance.collection('config').doc('liveScoreboard').set({
+      'enabled': false,
+      'matches': <Map<String, dynamic>>[],
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
   }
 
   List<CricHeroesSearchMatch> _matchesFrom(Object? raw) {

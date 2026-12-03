@@ -430,7 +430,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
         }
       } catch {}
 
-      const remote = category === 'MEN' ? await loadAuctionStateFromFirestore() : null;
+      const remote = await loadAuctionStateFromFirestore(category);
       if (cancelled) return;
 
       // Merge server overrides with local storage overrides
@@ -598,8 +598,8 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
         headers: { 'Content-Type': 'application/json' },
         body: json,
       }).catch(() => {});
+      void pushAuctionStateToFirestore(stateToPush, category);
       if (category === 'MEN') {
-        void pushAuctionStateToFirestore(stateToPush);
         void pushPlayerStatsCatalogToFirestore(stateToPush.players || []);
       }
     } catch {}
@@ -746,17 +746,15 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       fetchLatestServerState();
     }
 
-    const unsubFirestore = category === 'MEN'
-      ? subscribeAuctionStateFromFirestore((data) => {
-          if (!checkIsSpectatorOrProjector()) return;
-          try {
-            const incoming = fingerprintState(data);
-            if (incoming === lastPushedJsonRef.current) return;
-            lastPushedJsonRef.current = incoming;
-          } catch {}
-          applyIncomingState(data);
-        })
-      : () => {};
+    const unsubFirestore = subscribeAuctionStateFromFirestore((data) => {
+      if (!checkIsSpectatorOrProjector()) return;
+      try {
+        const incoming = fingerprintState(data);
+        if (incoming === lastPushedJsonRef.current) return;
+        lastPushedJsonRef.current = incoming;
+      } catch {}
+      applyIncomingState(data);
+    }, category);
 
     // 2. React immediately to hash changes (e.g. entering #spectator or #projector)
     const handleHashChange = () => {
@@ -3553,7 +3551,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       saveStoredState(nextState);
       lastPushedJsonRef.current = '';
       pushStateToServer(nextState);
-      await pushAuctionStateToFirestore(nextState);
+      await pushAuctionStateToFirestore(nextState, category);
       broadcastState(nextState);
 
       const now = new Date();
@@ -3605,7 +3603,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
         message: 'Failed to reset auction',
       };
     }
-  }, [teams, players, transactions, rules, tournament, auctionOrderMode, customAuctionOrderIds, broadcastState, pushStateToServer]);
+  }, [teams, players, transactions, rules, tournament, auctionOrderMode, customAuctionOrderIds, broadcastState, pushStateToServer, category]);
 
   // CLEAR AUCTION HISTORY (Clears transaction history and bid logs WITHOUT touching player ownership, squads or budgets)
   const clearAuctionHistory = useCallback(async (modifiedBy: string = 'Administrator'): Promise<{ success: boolean; message: string; deletedCount?: number }> => {

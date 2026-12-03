@@ -64,6 +64,10 @@ class AuctionProvider with ChangeNotifier {
     return _auctionService.getTeamsStream();
   }
 
+  Stream<List<Team>> watchTeams(String category) {
+    return _auctionService.watchCategory(category);
+  }
+
   Future<void> assignPlayerToTeam(String teamId, String playerName) async {
     try {
       await _auctionService.assignPlayerToTeam(teamId, playerName);

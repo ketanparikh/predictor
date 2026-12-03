@@ -117,6 +117,44 @@ class _MatchScoreboardScreenState extends State<MatchScoreboardScreen> {
     }
   }
 
+  Future<void> _deleteMatch() async {
+    final score = _lastShown ?? widget.initial;
+    final label = '${score.team1} vs ${score.team2}';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete live match?'),
+        content: Text(
+          'Remove $label from live matches? The score entry will be deleted.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      if (score.isCricHeroes) {
+        await _cricheroes.clearSelectedMatch(matchId: score.cricheroesMatchId);
+      }
+      await _service.deleteScore(score.matchId);
+      if (!mounted) return;
+      Navigator.of(context).maybePop();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not delete match. $e')),
+      );
+    }
+  }
+
   LiveScore _merged(LiveScore? remote) {
     final initial = widget.initial;
     final base = remote ?? initial;
@@ -226,7 +264,17 @@ class _MatchScoreboardScreenState extends State<MatchScoreboardScreen> {
                 onPressed: () => Navigator.of(context).maybePop(),
               ),
               actions: [
-                if (isAdmin)
+                if (isAdmin) ...[
+                  TextButton(
+                    onPressed: _deleteMatch,
+                    child: const Text(
+                      'Delete',
+                      style: TextStyle(
+                        color: Colors.redAccent,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                   TextButton(
                     onPressed: _resetMatch,
                     child: const Text(
@@ -237,6 +285,7 @@ class _MatchScoreboardScreenState extends State<MatchScoreboardScreen> {
                       ),
                     ),
                   ),
+                ],
               ],
               titleSpacing: 8,
               title: FittedBox(

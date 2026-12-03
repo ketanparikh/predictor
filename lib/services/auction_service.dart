@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/team.dart';
 import '../utils/auction_live_mapper.dart';
@@ -7,17 +9,16 @@ class AuctionService {
   final String _collection = 'auctions';
   final String _category = 'mens';
 
-  DocumentReference<Map<String, dynamic>> get _liveDoc =>
-      _firestore.collection('auctionLive').doc('current');
+  DocumentReference<Map<String, dynamic>> _liveDoc(String id) =>
+      _firestore.collection('auctionLive').doc(id);
 
   CollectionReference<Map<String, dynamic>> get _legacyTeams =>
       _firestore.collection(_collection).doc(_category).collection('teams');
 
-  // Get all teams
+  // Get all teams for the men's auction. Other screens still use this.
   Future<List<Team>> getTeams() async {
     try {
-      final live = await _liveDoc.get();
-      final mapped = AuctionLiveMapper.fromFirestoreData(live.data());
+      final mapped = await _readCategory('mens');
       if (mapped.isNotEmpty) return mapped;
 
       final snapshot = await _legacyTeams.get();
@@ -33,12 +34,96 @@ class AuctionService {
   }
 
   // Stream teams for real-time updates from the live auction
-  Stream<List<Team>> getTeamsStream() {
-    return _liveDoc.snapshots().map((snapshot) {
-      final mapped = AuctionLiveMapper.fromFirestoreData(snapshot.data());
-      if (mapped.isNotEmpty) return mapped;
-      return AuctionLiveMapper.placeholders();
+  Stream<List<Team>> getTeamsStream() => watchCategory('mens');
+
+  /// Live franchise roster for a Teams-tab category.
+  /// Boys and girls share the kids auction and are split by player gender.
+  Stream<List<Team>> watchCategory(String category) {
+    switch (category) {
+      case 'womens':
+        return _watchDoc('womens', requireAllotted: true);
+      case 'boys':
+        return _watchDoc(
+          'kids',
+          audience: AuctionRosterAudience.boys,
+          requireAllotted: true,
+        );
+      case 'girls':
+        return _watchDoc(
+          'kids',
+          audience: AuctionRosterAudience.girls,
+          requireAllotted: true,
+        );
+      default:
+        return _watchMens();
+    }
+  }
+
+  Stream<List<Team>> _watchDoc(
+    String id, {
+    AuctionRosterAudience? audience,
+    bool requireAllotted = false,
+  }) {
+    return _liveDoc(id).snapshots().map((snapshot) {
+      final data = snapshot.data();
+      if (requireAllotted &&
+          !AuctionLiveMapper.hasAllottedPlayers(data, audience: audience)) {
+        return const <Team>[];
+      }
+      return AuctionLiveMapper.fromFirestoreData(data, audience: audience);
     });
+  }
+
+  Stream<List<Team>> _watchMens() {
+    return Stream.multi((controller) {
+      Map<String, dynamic>? mens;
+      Map<String, dynamic>? current;
+      var mensReady = false;
+      var currentReady = false;
+
+      void emit() {
+        if (!mensReady || !currentReady) return;
+        final fromMens = AuctionLiveMapper.fromFirestoreData(mens);
+        if (fromMens.isNotEmpty) {
+          controller.add(fromMens);
+          return;
+        }
+        final fromCurrent = AuctionLiveMapper.fromFirestoreData(current);
+        controller.add(
+          fromCurrent.isNotEmpty ? fromCurrent : AuctionLiveMapper.placeholders(),
+        );
+      }
+
+      final mensSub = _liveDoc('mens').snapshots().listen((snapshot) {
+        mens = snapshot.data();
+        mensReady = true;
+        emit();
+      }, onError: controller.addError);
+      final currentSub = _liveDoc('current').snapshots().listen((snapshot) {
+        current = snapshot.data();
+        currentReady = true;
+        emit();
+      }, onError: controller.addError);
+      controller.onCancel = () {
+        mensSub.cancel();
+        currentSub.cancel();
+      };
+    });
+  }
+
+  Future<List<Team>> _readCategory(String category) async {
+    if (category == 'mens') {
+      final mens = AuctionLiveMapper.fromFirestoreData(
+        (await _liveDoc('mens').get()).data(),
+      );
+      if (mens.isNotEmpty) return mens;
+      return AuctionLiveMapper.fromFirestoreData(
+        (await _liveDoc('current').get()).data(),
+      );
+    }
+    return AuctionLiveMapper.fromFirestoreData(
+      (await _liveDoc(category).get()).data(),
+    );
   }
 
   List<Team> _teamsFromLegacy(QuerySnapshot<Map<String, dynamic>> snapshot) {

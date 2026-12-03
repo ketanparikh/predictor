@@ -4,6 +4,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/game_provider.dart';
 import '../auth/login_screen.dart';
 import 'jcpl_home_tab.dart';
+import 'teams_tab.dart';
 import 'stats_tab.dart';
 import 'auctions_tab.dart';
 import 'live_scoring_tab.dart';
@@ -537,11 +538,7 @@ class _HomeScreenState extends State<HomeScreen> {
       case 0:
         return JcplHomeTab(onNavigateToTab: _onItemTapped);
       case 1:
-        return const ComingSoonView(
-          title: 'Coming Soon',
-          message: 'JCPL-4 teams and player profiles will be announced shortly.',
-          icon: Icons.groups,
-        );
+        return const TeamsTab();
       case 2:
         return const AuctionsTab();
       case 3:

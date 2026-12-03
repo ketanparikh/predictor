@@ -60,4 +60,107 @@ void main() {
     final teams = AuctionLiveMapper.fromStateJson(json);
     expect(teams.single.players, ['Captain', 'New Buy']);
   });
+
+  test('splits a kids roster into boys and girls by gender', () {
+    const json = '''
+{
+  "teams": [
+    {
+      "id": "team-1",
+      "name": "Team Kids",
+      "captain": "Aryan",
+      "viceCaptain": "Anaya",
+      "squad": ["b1", "g1", "u1"]
+    }
+  ],
+  "players": [
+    {"id": "b1", "name": "Aryan", "status": "sold", "teamId": "team-1", "gender": "Male"},
+    {"id": "g1", "name": "Anaya", "status": "sold", "teamId": "team-1", "gender": "Female"},
+    {"id": "u1", "name": "Unlisted", "status": "sold", "teamId": "team-1"}
+  ]
+}
+''';
+
+    final boys = AuctionLiveMapper.fromStateJson(json, audience: AuctionRosterAudience.boys);
+    expect(boys.single.players, ['Aryan', 'Unlisted']);
+    expect(boys.single.captain, 'Aryan');
+    expect(boys.single.viceCaptain, isNull);
+
+    final girls = AuctionLiveMapper.fromStateJson(json, audience: AuctionRosterAudience.girls);
+    expect(girls.single.players, ['Anaya', 'Unlisted']);
+    expect(girls.single.captain, isNull);
+    expect(girls.single.viceCaptain, 'Anaya');
+  });
+
+  test('allotted players ignore copied franchise names with nobody sold', () {
+    const json = '''
+{
+  "teams": [
+    {"id": "team-1", "name": "Team Amol", "owner": "Reliance Sports Ltd", "captain": "Amol pawar", "squad": []}
+  ],
+  "players": [
+    {"id": "w1", "name": "Aarna Dubey", "status": "upcoming", "gender": "Female"}
+  ]
+}
+''';
+    final data = {'json': json};
+    expect(AuctionLiveMapper.hasAllottedPlayers(data), isFalse);
+    expect(
+      AuctionLiveMapper.hasAllottedPlayers(data, audience: AuctionRosterAudience.girls),
+      isFalse,
+    );
+  });
+
+  test('boys count only male players allotted to a team', () {
+    const json = '''
+{
+  "teams": [{"id": "team-9", "name": "Team Prasad", "squad": ["b1"]}],
+  "players": [
+    {"id": "b1", "name": "Hridhaan Parikh", "status": "sold", "teamId": "team-9", "gender": "Male"},
+    {"id": "g1", "name": "Anaya", "status": "upcoming", "gender": "Female"}
+  ]
+}
+''';
+    final data = {'json': json};
+    expect(
+      AuctionLiveMapper.hasAllottedPlayers(data, audience: AuctionRosterAudience.boys),
+      isTrue,
+    );
+    expect(
+      AuctionLiveMapper.hasAllottedPlayers(data, audience: AuctionRosterAudience.girls),
+      isFalse,
+    );
+  });
+
+  test('boys list drops mens franchises that have no boy players', () {
+    const json = '''
+{
+  "teams": [
+    {
+      "id": "team-1",
+      "name": "Team Amol",
+      "captain": "Amol pawar",
+      "viceCaptain": "Pankaj",
+      "squad": []
+    },
+    {
+      "id": "team-9",
+      "name": "Team Prasad",
+      "captain": "Prasad Wagh",
+      "squad": ["b1"]
+    }
+  ],
+  "players": [
+    {"id": "b1", "name": "Hridhaan Parikh", "status": "sold", "teamId": "team-9", "gender": "Male"}
+  ]
+}
+''';
+    final boys = AuctionLiveMapper.fromStateJson(
+      json,
+      audience: AuctionRosterAudience.boys,
+    );
+    expect(boys.map((t) => t.name), ['Team Prasad']);
+    expect(boys.single.players, ['Hridhaan Parikh']);
+    expect(boys.single.captain, isNull);
+  });
 }

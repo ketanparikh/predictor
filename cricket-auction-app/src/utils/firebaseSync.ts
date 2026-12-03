@@ -9,7 +9,7 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import type { AppStoredState } from './storage';
-import type { Player } from '../types/auction';
+import type { AuctionCategory, Player } from '../types/auction';
 import { careerToAuctionStats, findJcplPlayer, getJcplIndex } from './jcplStats';
 import bundledJcpl4 from '../data/jcpl4Registrations.json';
 
@@ -22,7 +22,13 @@ const firebaseConfig = {
   appId: '1:318152754285:web:c2cecf045210c3c8422b64',
 };
 
-const STATE_DOC = ['auctionLive', 'current'] as const;
+const STATE_COLLECTION = 'auctionLive';
+
+function stateDocId(category: AuctionCategory = 'MEN') {
+  if (category === 'WOMEN') return 'womens';
+  if (category === 'KIDS') return 'kids';
+  return 'mens';
+}
 const STATS_DOC = ['playerStats', 'catalog'] as const;
 const SCOREBOARD_DOC = ['config', 'liveScoreboard'] as const;
 
@@ -61,29 +67,42 @@ function parseAuctionState(raw: unknown): AppStoredState | null {
   return null;
 }
 
-export async function loadAuctionStateFromFirestore(): Promise<AppStoredState | null> {
+export async function loadAuctionStateFromFirestore(
+  category: AuctionCategory = 'MEN',
+): Promise<AppStoredState | null> {
   try {
     initFirebase();
     if (!db) return null;
     await authReady;
-    const snap = await getDoc(doc(db, STATE_DOC[0], STATE_DOC[1]));
-    return parseAuctionState(snap.data()?.json);
+    const snap = await getDoc(doc(db, STATE_COLLECTION, stateDocId(category)));
+    const parsed = parseAuctionState(snap.data()?.json);
+    if (parsed || category !== 'MEN') return parsed;
+    const legacy = await getDoc(doc(db, STATE_COLLECTION, 'current'));
+    return parseAuctionState(legacy.data()?.json);
   } catch {
     return null;
   }
 }
 
-export async function pushAuctionStateToFirestore(state: AppStoredState) {
+export async function pushAuctionStateToFirestore(
+  state: AppStoredState,
+  category: AuctionCategory = 'MEN',
+) {
   try {
     initFirebase();
     if (!db) return;
     await authReady;
-    await setDoc(doc(db, STATE_DOC[0], STATE_DOC[1]), {
+    const payload = {
       json: JSON.stringify(state),
       updatedAt: Date.now(),
       playerCount: state.players?.length || 0,
       teamCount: state.teams?.length || 0,
-    });
+      category,
+    };
+    await setDoc(doc(db, STATE_COLLECTION, stateDocId(category)), payload);
+    if (category === 'MEN') {
+      await setDoc(doc(db, STATE_COLLECTION, 'current'), payload);
+    }
   } catch {
     // Permission or offline errors are ignored; local/Vite sync still applies.
   }
@@ -91,11 +110,12 @@ export async function pushAuctionStateToFirestore(state: AppStoredState) {
 
 export function subscribeAuctionStateFromFirestore(
   onState: (state: AppStoredState) => void,
+  category: AuctionCategory = 'MEN',
 ): () => void {
   try {
     initFirebase();
     if (!db) return () => {};
-    return onSnapshot(doc(db, STATE_DOC[0], STATE_DOC[1]), (snap: any) => {
+    return onSnapshot(doc(db, STATE_COLLECTION, stateDocId(category)), (snap: any) => {
       const parsed = parseAuctionState(snap.data()?.json);
       if (parsed) onState(parsed);
     });

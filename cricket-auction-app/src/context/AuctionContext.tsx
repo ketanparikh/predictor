@@ -580,11 +580,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
         }
       } catch {}
 
-<<<<<<< Updated upstream
-      const remote = await loadAuctionStateFromFirestore(category);
-=======
-      const remote = category === 'MEN' && !isSpectatorHash && !isCvcHash ? await loadAuctionStateFromFirestore() : null;
->>>>>>> Stashed changes
+      const remote = !isSpectatorHash && !isCvcHash ? await loadAuctionStateFromFirestore(category) : null;
       if (cancelled) return;
 
       // Merge server overrides with local storage overrides
@@ -928,15 +924,9 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       void fetchLatestServerState();
     }
 
-<<<<<<< Updated upstream
-    const unsubFirestore = isMensCvcWindow
-      ? () => {}
-      : subscribeAuctionStateFromFirestore((data) => {
-=======
     const isSpectatorOnMount = window.location.hash.toLowerCase() === '#spectator';
-    const unsubFirestore = category === 'MEN' && !isMensCvcWindow && !isSpectatorOnMount
+    const unsubFirestore = !isMensCvcWindow && !isSpectatorOnMount
       ? subscribeAuctionStateFromFirestore((data) => {
->>>>>>> Stashed changes
           if (!checkIsSpectatorOrProjector()) return;
           try {
             const incoming = fingerprintState(data);
@@ -944,7 +934,8 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
             lastPushedJsonRef.current = incoming;
           } catch {}
           applyIncomingState(data);
-        }, category);
+        }, category)
+      : () => {};
 
     // 2. React immediately to hash changes (e.g. entering #spectator or #projector)
     const handleHashChange = () => {
@@ -3816,11 +3807,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
         message: 'Failed to reset auction',
       };
     }
-<<<<<<< Updated upstream
-  }, [teams, players, transactions, rules, tournament, auctionOrderMode, customAuctionOrderIds, broadcastState, pushStateToServer, category]);
-=======
   }, [teams, players, transactions, rules, tournament, auctionOrderMode, customAuctionOrderIds, broadcastState, pushStateToServer, saveStoredState, replaceSaveLogs, category]);
->>>>>>> Stashed changes
 
   // CLEAR AUCTION HISTORY (Clears transaction history and bid logs WITHOUT touching player ownership, squads or budgets)
   const clearAuctionHistory = useCallback(async (modifiedBy: string = 'Administrator'): Promise<{ success: boolean; message: string; deletedCount?: number }> => {

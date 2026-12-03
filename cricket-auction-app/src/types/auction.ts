@@ -115,6 +115,7 @@ export interface Team {
   totalSpent: number;
   squad: string[]; // Player IDs
   wishlist?: string[]; // Player IDs
+  purseRank?: number; // Server-computed rank for public spectator view
 }
 
 export interface BidRecord {

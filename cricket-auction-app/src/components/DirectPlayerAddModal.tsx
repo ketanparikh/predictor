@@ -19,7 +19,7 @@ export const DirectPlayerAddModal: React.FC<DirectPlayerAddModalProps> = ({
   preselectedTeamId,
   onSuccess,
 }) => {
-  const { teams, players, rules, directAddPlayerToTeam, calculateMaxAllowableBid } = useAuction();
+  const { hasGrades, teams, players, rules, directAddPlayerToTeam, calculateMaxAllowableBid } = useAuction();
 
   const [selectedTeamId, setSelectedTeamId] = useState<string>('');
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>('');
@@ -215,6 +215,7 @@ export const DirectPlayerAddModal: React.FC<DirectPlayerAddModalProps> = ({
                 2. Select Available Player ({filteredPlayers.length} available)
               </label>
               {/* Grade Filter Chips */}
+              {hasGrades && (
               <div className="flex items-center gap-1">
                 {['ALL', 'A+', 'A', 'B', 'C'].map(g => (
                   <button
@@ -231,6 +232,7 @@ export const DirectPlayerAddModal: React.FC<DirectPlayerAddModalProps> = ({
                   </button>
                 ))}
               </div>
+              )}
             </div>
 
             {/* Search Input */}

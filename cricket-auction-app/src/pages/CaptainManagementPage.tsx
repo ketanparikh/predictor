@@ -36,6 +36,7 @@ export const CaptainManagementPage: React.FC = () => {
     getTeamGradeMetrics,
   } = useAuction();
 
+  const capVcLimit = Math.min(rules.squadRules?.maxCaptainViceCaptainSpending ?? 50000, rules.startingBudget || 50000);
   const [selectedTeamForAssignment, setSelectedTeamForAssignment] = useState<Team | null>(null);
   const [playerSearchQuery, setPlayerSearchQuery] = useState('');
   const [gradeFilter, setGradeFilter] = useState<string>('all');
@@ -194,7 +195,7 @@ export const CaptainManagementPage: React.FC = () => {
               <div>
                 <h1 className="text-2xl font-black text-white tracking-wide">Captain Management</h1>
                 <p className="text-xs text-slate-400">
-                  Pre-assign official team captains across all 12 teams before or during the auction
+                  Pre-assign official team captains across all {teams.length} teams before or during the auction
                 </p>
               </div>
             </div>
@@ -481,14 +482,14 @@ export const CaptainManagementPage: React.FC = () => {
                       </div>
                       <div className="flex items-center justify-between border-t border-slate-800/50 pt-1">
                         <span className="text-slate-400">C+VC Budget:</span>
-                        <span className={(m?.combinedCapCost || 0) > 50000 ? "text-rose-400 font-black" : "text-amber-400 font-bold"}>
-                          ₹{(m?.combinedCapCost || 0).toLocaleString('en-IN')} / 50,000 pts
+                        <span className={(m?.combinedCapCost || 0) > capVcLimit ? "text-rose-400 font-black" : "text-amber-400 font-bold"}>
+                          ₹{(m?.combinedCapCost || 0).toLocaleString('en-IN')} / {capVcLimit.toLocaleString('en-IN')} pts
                         </span>
                       </div>
                       <div className="w-full bg-slate-800 h-1 rounded-full overflow-hidden">
                         <div
-                          style={{ width: `${Math.min(100, ((m?.combinedCapCost || 0) / 50000) * 100)}%` }}
-                          className={(m?.combinedCapCost || 0) > 50000 ? "bg-rose-500 h-full" : "bg-gradient-to-r from-amber-500 to-yellow-500 h-full"}
+                          style={{ width: `${Math.min(100, ((m?.combinedCapCost || 0) / Math.max(1, capVcLimit)) * 100)}%` }}
+                          className={(m?.combinedCapCost || 0) > capVcLimit ? "bg-rose-500 h-full" : "bg-gradient-to-r from-amber-500 to-yellow-500 h-full"}
                         />
                       </div>
                     </div>
@@ -550,13 +551,13 @@ export const CaptainManagementPage: React.FC = () => {
             {(() => {
               const tm = selectedTeamForAssignment && getTeamGradeMetrics ? getTeamGradeMetrics(selectedTeamForAssignment) : null;
               const vcCost = tm?.viceCaptainCost || 0;
-              const maxAllowed = Math.max(0, 50000 - vcCost);
+              const maxAllowed = Math.max(0, capVcLimit - vcCost);
               return (
                 <div className="my-3 p-3 bg-slate-950 border border-amber-500/30 rounded-xl space-y-2">
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-slate-300 font-semibold">Leadership Combined Budget:</span>
                     <span className="font-mono font-bold text-amber-400">
-                      Current VC: ₹{vcCost.toLocaleString('en-IN')} | Max Captain: ₹{maxAllowed.toLocaleString('en-IN')} (Combined Limit: ₹50,000)
+                      Current VC: ₹{vcCost.toLocaleString('en-IN')} | Max Captain: ₹{maxAllowed.toLocaleString('en-IN')} (Combined Limit: ₹{capVcLimit.toLocaleString('en-IN')})
                     </span>
                   </div>
                   {costMode === 'custom' && (

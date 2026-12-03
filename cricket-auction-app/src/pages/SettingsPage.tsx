@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuction } from '../context/AuctionContext';
 import { exportStateAsJSON, loadStoredState } from '../utils/storage';
 import { GradeBasePrices, PlayerGrade } from '../types/auction';
@@ -47,7 +47,12 @@ export const SettingsPage: React.FC = () => {
   const [venue, setVenue] = useState(tournament.venue || '');
 
   // Rules state
-  const [startingBudget, setStartingBudget] = useState(rules.startingBudget);
+  const hasGrades = category === 'MEN';
+  const defaultBudgetForCategory = category === 'MEN' ? 100000 : 40000;
+  const effectiveStartingBudget = rules.startingBudget || defaultBudgetForCategory;
+  const defaultCapVcCap = category === 'MEN' ? 50000 : effectiveStartingBudget;
+
+  const [startingBudget, setStartingBudget] = useState(effectiveStartingBudget);
   const [minBidIncrement, setMinBidIncrement] = useState(rules.minBidIncrement);
   const [timerDuration, setTimerDuration] = useState(rules.timerDuration);
   const [autoSellOnTimer, setAutoSellOnTimer] = useState(rules.autoSellOnTimer);
@@ -63,7 +68,23 @@ export const SettingsPage: React.FC = () => {
   const [maxGradeC, setMaxGradeC] = useState(rules.squadRules.maxGradeC ?? 2);
   const [maxGradeASpending, setMaxGradeASpending] = useState(rules.squadRules.maxGradeASpending ?? 30000);
   const [maxGradeBSpending, setMaxGradeBSpending] = useState(rules.squadRules.maxGradeBSpending ?? 18000);
-  const [maxCapVcSpending, setMaxCapVcSpending] = useState(rules.squadRules.maxCaptainViceCaptainSpending ?? 50000);
+  const [maxCapVcSpending, setMaxCapVcSpending] = useState(
+    Math.min(rules.squadRules.maxCaptainViceCaptainSpending ?? defaultCapVcCap, effectiveStartingBudget)
+  );
+
+  useEffect(() => {
+    const budget = rules.startingBudget || (category === 'MEN' ? 100000 : 40000);
+    const capVc = category === 'MEN' ? 50000 : budget;
+    setStartingBudget(budget);
+    setMinBidIncrement(rules.minBidIncrement);
+    setTimerDuration(rules.timerDuration);
+    setAutoSellOnTimer(rules.autoSellOnTimer);
+    setSoundEnabled(rules.soundEnabled);
+    setAnimationsEnabled(rules.animationsEnabled);
+    setMinSquadSize(rules.squadRules.minSquadSize || 9);
+    setMaxSquadSize(rules.squadRules.maxSquadSize || 9);
+    setMaxCapVcSpending(Math.min(rules.squadRules.maxCaptainViceCaptainSpending ?? capVc, budget));
+  }, [category, rules]);
 
   // Dedicated Grade Base Prices state
   const [gradeAPlusBasePrice, setGradeAPlusBasePrice] = useState(
@@ -378,7 +399,8 @@ export const SettingsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Section 3: Dedicated Grade Base Prices */}
+        {/* Section 3: Dedicated Grade Base Prices (Men's / Graded Auctions only) */}
+        {hasGrades && (
         <div className="p-6 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-white uppercase font-mono tracking-wider flex items-center gap-2">
@@ -525,15 +547,18 @@ export const SettingsPage: React.FC = () => {
             </div>
           )}
         </div>
+        )}
 
         {/* Section 4: Squad Quotas & Grade Restrictions */}
         <div className="p-6 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-5">
           <div>
             <h2 className="text-sm font-bold text-white uppercase font-mono tracking-wider">
-              Squad Rules & Grade Restrictions
+              {hasGrades ? 'Squad Rules & Grade Restrictions' : 'Squad Rules & Purse Bounds'}
             </h2>
             <p className="text-xs text-slate-400 mt-1">
-              Teams have a squad of 9 players. Grade limits apply strictly to auction-purchased players (Captains and Vice-Captains are excluded from these counts).
+              {hasGrades
+                ? 'Teams have a squad of 9 players. Grade limits apply strictly to auction-purchased players (Captains and Vice-Captains are excluded from these counts).'
+                : `Teams have a squad of ${maxSquadSize} players with a ${startingBudget.toLocaleString('en-IN')}-point initial purse. No player grading applies to this category.`}
             </p>
           </div>
 
@@ -575,11 +600,12 @@ export const SettingsPage: React.FC = () => {
                 onChange={e => setMaxCapVcSpending(Number(e.target.value))}
                 className="w-full mt-1 px-3 py-2 bg-slate-950 border border-indigo-500/30 rounded-lg text-indigo-300 font-bold"
               />
-              <span className="text-[10px] text-slate-500 font-sans">Combined expenditure cap (50,000 pts)</span>
+              <span className="text-[10px] text-slate-500 font-sans">Combined expenditure cap ({maxCapVcSpending.toLocaleString('en-IN')} pts)</span>
             </div>
           </div>
 
           {/* Grade-Wise Restrictions (Grade A, Grade B, Grade C) */}
+          {hasGrades && (
           <div className="pt-3 border-t border-slate-800/80">
             <h3 className="text-xs font-bold text-slate-300 font-sans mb-3">Grade-Wise Player & Spending Restrictions:</h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs font-mono">
@@ -675,6 +701,7 @@ export const SettingsPage: React.FC = () => {
               </div>
             </div>
           </div>
+          )}
         </div>
 
         {/* Save Changes Button */}

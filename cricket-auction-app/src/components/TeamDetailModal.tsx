@@ -25,7 +25,7 @@ export const TeamDetailModal: React.FC<TeamDetailModalProps> = ({
   onResetBudget,
   onRemovePlayerFromSquad,
 }) => {
-  const { rules } = useAuction();
+  const { hasGrades, rules } = useAuction();
   const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState('');
   const [shortName, setShortName] = useState('');
@@ -359,7 +359,7 @@ export const TeamDetailModal: React.FC<TeamDetailModalProps> = ({
                     <tr>
                       <th className="p-3">Player</th>
                       <th className="p-3">Role</th>
-                      <th className="p-3">Grade</th>
+                      {hasGrades && <th className="p-3">Grade</th>}
                       <th className="p-3">Sold Price</th>
                       <th className="p-3">Runs / Wkts</th>
                       <th className="p-3 text-right">Action</th>
@@ -394,7 +394,7 @@ export const TeamDetailModal: React.FC<TeamDetailModalProps> = ({
                           </div>
                         </td>
                         <td className="p-3"><RoleBadge role={p.role} size="sm" /></td>
-                        <td className="p-3"><GradeBadge grade={p.grade} size="sm" /></td>
+                        {hasGrades && <td className="p-3"><GradeBadge grade={p.grade} size="sm" /></td>}
                         <td className="p-3 font-mono font-bold text-amber-400">
                           {p.soldPrice?.toLocaleString()} pts
                         </td>

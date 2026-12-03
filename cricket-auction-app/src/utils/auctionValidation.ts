@@ -390,6 +390,11 @@ export function validatePurchase(
     }
   }
 
+  const capVcLimit = Math.min(
+    rules?.squadRules?.maxCaptainViceCaptainSpending ?? AUCTION_PROCESS.CAPTAIN_VC_BUDGET,
+    team.startingBudget || rules?.startingBudget || AUCTION_PROCESS.CAPTAIN_VC_BUDGET
+  );
+
   if (isCap) {
     if (metrics.captainPlayer && metrics.captainPlayer.id !== player.id) {
       return {
@@ -397,10 +402,10 @@ export function validatePurchase(
         error: `${team.name} already has a Captain (${metrics.captainPlayer.name}).`,
       };
     }
-    if (metrics.viceCaptainCost + amount > AUCTION_PROCESS.CAPTAIN_VC_BUDGET) {
+    if (metrics.viceCaptainCost + amount > capVcLimit) {
       return {
         isValid: false,
-        error: `Captain and Vice-Captain combined budget cannot exceed 50,000 points. (Current VC: ₹${metrics.viceCaptainCost.toLocaleString('en-IN')}, Attempted Captain: ₹${amount.toLocaleString('en-IN')})`
+        error: `Captain and Vice-Captain combined budget cannot exceed ${capVcLimit.toLocaleString('en-IN')} points. (Current VC: ₹${metrics.viceCaptainCost.toLocaleString('en-IN')}, Attempted Captain: ₹${amount.toLocaleString('en-IN')})`
       };
     }
     return { isValid: true };
@@ -423,13 +428,15 @@ export function validatePurchase(
     if (amount < vcBase) {
       return {
         isValid: false,
-        error: `VC bid cannot be below the Grade ${player.grade} base price of ₹${vcBase.toLocaleString('en-IN')}.`,
+        error: player.grade && String(player.grade) !== 'None'
+          ? `VC bid cannot be below the Grade ${player.grade} base price of ₹${vcBase.toLocaleString('en-IN')}.`
+          : `VC bid cannot be below the base price of ₹${vcBase.toLocaleString('en-IN')}.`,
       };
     }
-    if (metrics.captainCost + amount > AUCTION_PROCESS.CAPTAIN_VC_BUDGET) {
+    if (metrics.captainCost + amount > capVcLimit) {
       return {
         isValid: false,
-        error: `Captain and Vice-Captain combined budget cannot exceed 50,000 points. (Current Captain: ₹${metrics.captainCost.toLocaleString('en-IN')}, Attempted VC: ₹${amount.toLocaleString('en-IN')})`
+        error: `Captain and Vice-Captain combined budget cannot exceed ${capVcLimit.toLocaleString('en-IN')} points. (Current Captain: ₹${metrics.captainCost.toLocaleString('en-IN')}, Attempted VC: ₹${amount.toLocaleString('en-IN')})`
       };
     }
     return { isValid: true };
@@ -519,14 +526,19 @@ export function calculateMaxAllowableBidForPlayer(
     };
   }
 
+  const capVcLimit = Math.min(
+    rules?.squadRules?.maxCaptainViceCaptainSpending ?? AUCTION_PROCESS.CAPTAIN_VC_BUDGET,
+    team.startingBudget || rules?.startingBudget || AUCTION_PROCESS.CAPTAIN_VC_BUDGET
+  );
+
   if (isCap) {
-    const capLeft = Math.max(0, AUCTION_PROCESS.CAPTAIN_VC_BUDGET - metrics.viceCaptainCost);
+    const capLeft = Math.max(0, capVcLimit - metrics.viceCaptainCost);
     const maxBid = Math.min(Math.max(0, team.remainingBudget), capLeft);
     return {
       maxBid,
       minReserveRequired: 0,
       remainingSlotsNeeded: 0,
-      reason: `Captain pre-allocated cost (per team) up to ₹${maxBid.toLocaleString('en-IN')} so Captain + VC stay within ₹50,000.`,
+      reason: `Captain pre-allocated cost (per team) up to ₹${maxBid.toLocaleString('en-IN')} so Captain + VC stay within ₹${capVcLimit.toLocaleString('en-IN')}.`,
     };
   }
 
@@ -539,13 +551,13 @@ export function calculateMaxAllowableBidForPlayer(
         reason: `Captain must be allocated at a fixed base before ${team.name} can auction a Vice-Captain.`,
       };
     }
-    const capLeft = Math.max(0, AUCTION_PROCESS.CAPTAIN_VC_BUDGET - metrics.captainCost);
+    const capLeft = Math.max(0, capVcLimit - metrics.captainCost);
     const maxBid = Math.min(Math.max(0, team.remainingBudget), capLeft);
     return {
       maxBid,
       minReserveRequired: 0,
       remainingSlotsNeeded: 0,
-      reason: `VC auction: up to ₹${maxBid.toLocaleString('en-IN')} so Captain + VC stay within ₹50,000.`,
+      reason: `VC auction: up to ₹${maxBid.toLocaleString('en-IN')} so Captain + VC stay within ₹${capVcLimit.toLocaleString('en-IN')}.`,
     };
   }
 

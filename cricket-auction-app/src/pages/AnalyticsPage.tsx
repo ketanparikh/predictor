@@ -16,7 +16,7 @@ import {
 import { BarChart3, TrendingUp, Shield, Users, PieChart as PieIcon, Award } from 'lucide-react';
 
 export const AnalyticsPage: React.FC = () => {
-  const { teams, players, transactions } = useAuction();
+  const { hasGrades, teams, players, transactions } = useAuction();
 
   // 1. Team Budget Spent vs Remaining Bar Chart Data
   const teamBudgetData = teams.map(t => ({
@@ -66,11 +66,13 @@ export const AnalyticsPage: React.FC = () => {
   }));
 
   // Summary figures
-  const totalSold = players.filter(p => p.status === 'sold').length;
+  const soldPlayerIds = new Set(players.filter(p => p.status === 'sold').map(p => p.id));
+  const activeTransactions = transactions.filter(tx => !tx.undone && soldPlayerIds.has(tx.playerId));
+  const totalSold = soldPlayerIds.size;
   const totalSpent = teams.reduce((acc, t) => acc + t.totalSpent, 0);
   const avgPlayerPrice = totalSold > 0 ? Math.round(totalSpent / totalSold) : 0;
-  const topPurchase = transactions.length > 0
-    ? [...transactions].sort((a, b) => b.soldPrice - a.soldPrice)[0]
+  const topPurchase = activeTransactions.length > 0
+    ? [...activeTransactions].sort((a, b) => b.soldPrice - a.soldPrice)[0]
     : null;
 
   return (
@@ -91,7 +93,7 @@ export const AnalyticsPage: React.FC = () => {
         <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800">
           <div className="text-xs text-slate-400 font-mono">TOTAL TRANSACTIONS</div>
           <div className="text-2xl font-black font-mono text-white mt-1">{totalSold}</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">Players acquired across 10 teams</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Players acquired across {teams.length} teams</div>
         </div>
 
         <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800">
@@ -128,7 +130,7 @@ export const AnalyticsPage: React.FC = () => {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Shield className="w-5 h-5 text-amber-400" />
-              <h2 className="font-bold text-white text-sm">Franchise Purse Allocation (10 Teams)</h2>
+              <h2 className="font-bold text-white text-sm">Franchise Purse Allocation ({teams.length} Teams)</h2>
             </div>
             <span className="text-[10px] font-mono text-slate-400">Spent vs Remaining</span>
           </div>
@@ -193,31 +195,33 @@ export const AnalyticsPage: React.FC = () => {
       </div>
 
       {/* Grade Spending & Inflation Breakdown */}
-      <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
-        <div className="flex items-center gap-2">
-          <Award className="w-5 h-5 text-amber-400" />
-          <h2 className="font-bold text-white text-sm">Player Grade Valuation & Spend Analysis</h2>
-        </div>
+      {hasGrades && (
+        <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
+          <div className="flex items-center gap-2">
+            <Award className="w-5 h-5 text-amber-400" />
+            <h2 className="font-bold text-white text-sm">Player Grade Valuation & Spend Analysis</h2>
+          </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {gradeChartData.map((item, idx) => (
-            <div key={idx} className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-white text-sm">{item.grade}</span>
-                <span className="px-2 py-0.5 rounded bg-slate-800 text-[10px] font-mono text-slate-400">
-                  {item.count} Sold
-                </span>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {gradeChartData.map((item, idx) => (
+              <div key={idx} className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-white text-sm">{item.grade}</span>
+                  <span className="px-2 py-0.5 rounded bg-slate-800 text-[10px] font-mono text-slate-400">
+                    {item.count} Sold
+                  </span>
+                </div>
+                <div className="text-xl font-bold font-mono text-amber-400">
+                  {item.totalSpent.toLocaleString()} <span className="text-xs text-slate-400 font-normal">pts total</span>
+                </div>
+                <div className="text-xs text-slate-400 font-mono">
+                  Avg Price: <span className="text-emerald-400 font-semibold">{item.avgPrice.toLocaleString()} pts</span>
+                </div>
               </div>
-              <div className="text-xl font-bold font-mono text-amber-400">
-                {item.totalSpent.toLocaleString()} <span className="text-xs text-slate-400 font-normal">pts total</span>
-              </div>
-              <div className="text-xs text-slate-400 font-mono">
-                Avg Price: <span className="text-emerald-400 font-semibold">{item.avgPrice.toLocaleString()} pts</span>
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };

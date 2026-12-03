@@ -407,7 +407,9 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
           <Search className="w-4 h-4 text-orange-400 ml-1.5 flex-shrink-0" />
           <input
             type="text"
-            placeholder="Search any player by name, role, grade, or sponsor to immediately put on the block..."
+            placeholder={hasGrades
+              ? "Search any player by name, role, grade, or sponsor to immediately put on the block..."
+              : "Search any player by name, role, or sponsor to immediately put on the block..."}
             value={searchQuery}
             onChange={e => {
               setSearchQuery(e.target.value);

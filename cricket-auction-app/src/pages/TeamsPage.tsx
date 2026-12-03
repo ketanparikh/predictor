@@ -92,7 +92,7 @@ export const TeamsPage: React.FC = () => {
             <span>Tournament Franchise Hub ({teams.length} Teams)</span>
           </h1>
           <p className="text-xs text-slate-400">
-            Add or remove franchise teams (minimum 12 for tournament), customize codes and colors, monitor purses, and inspect squad rosters.
+            Add or remove franchise teams (minimum {category === 'MEN' ? 12 : 4} for tournament), customize codes and colors, monitor purses, and inspect squad rosters.
           </p>
         </div>
 
@@ -234,9 +234,11 @@ export const TeamsPage: React.FC = () => {
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <span className="font-bold text-white text-xs truncate">{captainPlayer.name}</span>
-                          <span className="text-[9px] font-black px-1.5 py-0.2 bg-amber-400/20 text-amber-300 rounded border border-amber-400/30">
-                            Grade {captainPlayer.grade || 'A'}
-                          </span>
+                          {category === 'MEN' && (
+                            <span className="text-[9px] font-black px-1.5 py-0.2 bg-amber-400/20 text-amber-300 rounded border border-amber-400/30">
+                              Grade {captainPlayer.grade || 'A'}
+                            </span>
+                          )}
                         </div>
                         <p className="text-[11px] text-slate-400 truncate">
                           Team Captain • {captainPlayer.role}
@@ -317,11 +319,17 @@ export const TeamsPage: React.FC = () => {
                   const maxSlots = rules.squadRules?.maxSquadSize || 9;
                   const openSlots = Math.max(0, maxSlots - squadPlayers.length);
                   const mandatoryReserve = Math.max(0, openSlots - 1) * 1000;
+                  const capVcLimitK = Math.round(
+                    Math.min(
+                      rules.squadRules?.maxCaptainViceCaptainSpending ?? (category === 'MEN' ? 50000 : (team.startingBudget || rules.startingBudget || 40000)),
+                      team.startingBudget || rules.startingBudget || 40000
+                    ) / 1000
+                  );
                   return (
                     <div className="mt-3 p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-[11px] font-mono space-y-1.5">
                       <div className="flex items-center justify-between text-slate-300">
                         <span className="font-bold text-slate-400">SQUAD & PURSE:</span>
-                        <span className="text-[10px] text-indigo-300">C+VC: ₹{m.combinedCapCost.toLocaleString('en-IN')}/50k</span>
+                        <span className="text-[10px] text-indigo-300">C+VC: ₹{m.combinedCapCost.toLocaleString('en-IN')}/{capVcLimitK}k</span>
                       </div>
                       <div className="grid grid-cols-2 gap-2 text-center text-[10px]">
                         <div className="p-1.5 rounded bg-slate-900 text-slate-300 border border-slate-800">

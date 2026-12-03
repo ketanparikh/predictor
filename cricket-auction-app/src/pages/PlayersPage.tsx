@@ -77,11 +77,6 @@ export const PlayersPage: React.FC<PlayersPageProps> = ({
   };
 
   const handleStartAuction = (player: Player) => {
-    const result = startAuctionForPlayer(player.id);
-    if (!result.success) {
-      showNotification(`⚠️ ${result.message}`);
-      return;
-    }
     onStartAuction(player);
   };
 

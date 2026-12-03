@@ -25,6 +25,7 @@ import {
 
 export const SaveLogsPage: React.FC = () => {
   const {
+    hasGrades,
     saveLogs,
     saveSnapshots,
     lastSavedTimestamp,
@@ -184,7 +185,7 @@ export const SaveLogsPage: React.FC = () => {
       )}
 
       {/* Header Banner */}
-      <div className="bg-white border border-violet-100 rounded-2xl p-6 shadow-sm relative overflow-hidden">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-sm relative overflow-hidden">
         <div className="absolute -top-12 -right-12 w-48 h-48 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 relative z-10">
           <div>
@@ -383,8 +384,8 @@ export const SaveLogsPage: React.FC = () => {
                 className="w-full pl-8 pr-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-emerald-500 font-semibold"
               >
                 <option value="all">All Action Types</option>
-                <option value="player_edit">Player & Grade Edits</option>
-                <option value="bulk_edit">Bulk Grade Edits</option>
+                <option value="player_edit">{hasGrades ? 'Player & Grade Edits' : 'Player Edits'}</option>
+                {hasGrades && <option value="bulk_edit">Bulk Grade Edits</option>}
                 <option value="bid">Bids Placed</option>
                 <option value="sale">Auction Sales</option>
                 <option value="direct_sell">Direct Sells</option>

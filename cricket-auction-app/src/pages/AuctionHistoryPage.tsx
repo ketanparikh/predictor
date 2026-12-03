@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 
 export const AuctionHistoryPage: React.FC = () => {
-  const { transactions, undoTransaction, teams } = useAuction();
+  const { hasGrades, transactions, undoTransaction, teams } = useAuction();
 
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedTeamFilter, setSelectedTeamFilter] = useState('all');
@@ -91,6 +91,7 @@ export const AuctionHistoryPage: React.FC = () => {
         </div>
 
         {/* Grade Filter */}
+        {hasGrades && (
         <div>
           <select
             value={selectedGradeFilter}
@@ -98,11 +99,13 @@ export const AuctionHistoryPage: React.FC = () => {
             className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-300 focus:outline-none focus:border-amber-500"
           >
             <option value="all">All Grades</option>
+            <option value="A+">Grade A+</option>
             <option value="A">Grade A</option>
             <option value="B">Grade B</option>
             <option value="C">Grade C</option>
           </select>
         </div>
+        )}
       </div>
 
       {/* Transactions Table */}
@@ -120,7 +123,7 @@ export const AuctionHistoryPage: React.FC = () => {
                 <th className="p-3.5">#</th>
                 <th className="p-3.5">Player Name</th>
                 <th className="p-3.5">Role</th>
-                <th className="p-3.5">Grade</th>
+                {hasGrades && <th className="p-3.5">Grade</th>}
                 <th className="p-3.5">Winning Franchise</th>
                 <th className="p-3.5">Base Price</th>
                 <th className="p-3.5">Final Sold Price</th>
@@ -135,7 +138,7 @@ export const AuctionHistoryPage: React.FC = () => {
                   <td className="p-3.5 text-slate-500 font-bold">#{idx + 1}</td>
                   <td className="p-3.5 font-bold text-white text-sm font-sans">{tx.playerName}</td>
                   <td className="p-3.5"><RoleBadge role={tx.playerRole} size="sm" /></td>
-                  <td className="p-3.5"><GradeBadge grade={tx.playerGrade} size="sm" /></td>
+                  {hasGrades && <td className="p-3.5"><GradeBadge grade={tx.playerGrade} size="sm" /></td>}
                   <td className="p-3.5 text-emerald-300 font-semibold font-sans">{tx.teamName}</td>
                   <td className="p-3.5 text-slate-400">{tx.basePrice.toLocaleString()} pts</td>
                   <td className="p-3.5 font-black text-amber-400 text-sm">

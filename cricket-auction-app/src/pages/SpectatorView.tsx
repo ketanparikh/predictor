@@ -50,6 +50,9 @@ export const SpectatorView: React.FC = () => {
   // Dynamic Purse Ranking: sorted from highest remaining purse to lowest (no financial figures exposed)
   const purseRankedTeams = useMemo(() => {
     return [...teams].sort((a, b) => {
+      if (typeof a.purseRank === 'number' && typeof b.purseRank === 'number' && a.purseRank !== b.purseRank) {
+        return a.purseRank - b.purseRank;
+      }
       if (b.remainingBudget !== a.remainingBudget) {
         return b.remainingBudget - a.remainingBudget;
       }
@@ -99,7 +102,7 @@ export const SpectatorView: React.FC = () => {
     }`;
 
   return (
-    <div className={`min-h-screen flex flex-col font-sans ${isDark ? 'text-slate-100 selection:bg-amber-500/30' : 'text-indigo-950 selection:bg-fuchsia-200 selection:text-indigo-950'}`}>
+    <div className={`min-h-screen flex flex-col font-sans overflow-x-hidden ${isDark ? 'text-slate-100 selection:bg-amber-500/30' : 'text-indigo-950 selection:bg-fuchsia-200 selection:text-indigo-950'}`}>
       {/* Top Live Broadcast Bar & Live Status Ticker (Points-Free) */}
       <div className={isDark
         ? 'bg-amber-500 text-slate-950 text-xs font-black px-4 py-1.5 flex items-center justify-between shadow-md overflow-hidden'
@@ -131,8 +134,8 @@ export const SpectatorView: React.FC = () => {
 
       {/* Main Broadcast Header */}
       <header className={isDark
-        ? 'sticky top-0 z-40 bg-slate-950/90 backdrop-blur-xl border-b border-slate-800 px-4 sm:px-6 py-3 flex items-center justify-between'
-        : 'auction-chrome sticky top-0 z-40 bg-gradient-to-r from-blue-600 via-indigo-600 to-fuchsia-600 px-4 sm:px-6 py-3 flex items-center justify-between shadow-lg shadow-fuchsia-500/20'
+        ? 'sticky top-0 z-40 bg-slate-950/90 backdrop-blur-xl border-b border-slate-800 px-3 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2'
+        : 'auction-chrome sticky top-0 z-40 bg-gradient-to-r from-blue-600 via-indigo-600 to-fuchsia-600 px-3 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2 shadow-lg shadow-fuchsia-500/20'
       }>
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-br from-violet-300 to-pink-400 flex items-center justify-center text-white font-black shadow-lg shadow-pink-500/30 flex-shrink-0">
@@ -162,9 +165,10 @@ export const SpectatorView: React.FC = () => {
             <span>REAL-TIME SYNC</span>
           </div>
 
-          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white font-mono text-xs">
-            <Eye className="w-3.5 h-3.5 text-pink-200" />
-            <span className="font-bold">{categoryTitle}</span>
+          <div className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white font-mono text-xs">
+            <Eye className="w-3.5 h-3.5 text-pink-200 flex-shrink-0" />
+            <span className="font-bold hidden sm:inline">{categoryTitle}</span>
+            <span className="font-bold sm:hidden">{category}</span>
           </div>
 
           <ThemeToggle compact />

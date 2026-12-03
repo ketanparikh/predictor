@@ -74,6 +74,39 @@ interface CategoryStore {
   overrides: Record<string, any>;
   saveLogs: any[];
   sseClients: Set<any>;
+  spectatorSseClients: Set<any>;
+  cvcSseClients: Set<any>;
+}
+
+function sanitizeStateForSpectator(state: any) {
+  if (!state || typeof state !== 'object') return null;
+  const teamsRaw = Array.isArray(state.teams) ? state.teams : [];
+  const sortedByRemaining = [...teamsRaw].sort((a: any, b: any) => {
+    const diff = (Number(b.remainingBudget) || 0) - (Number(a.remainingBudget) || 0);
+    return diff !== 0 ? diff : String(a.name || '').localeCompare(String(b.name || ''));
+  });
+  const rankById = new Map<string, number>();
+  sortedByRemaining.forEach((t: any, idx: number) => rankById.set(t.id, idx + 1));
+
+  return {
+    ...state,
+    currentBid: 0,
+    bidHistory: [],
+    transactions: [],
+    teams: teamsRaw.map((t: any) => ({
+      ...t,
+      startingBudget: 0,
+      totalSpent: 0,
+      remainingBudget: 0,
+      purseRank: rankById.get(t.id) ?? 999,
+    })),
+    players: (Array.isArray(state.players) ? state.players : []).map((p: any) => ({
+      ...p,
+      basePrice: 0,
+      soldPrice: null,
+      grade: 'None',
+    })),
+  };
 }
 
 function getCategoryFromUrl(rawUrl?: string): CategoryKey {
@@ -163,6 +196,8 @@ function auctionSyncPlugin(): Plugin {
       overrides,
       saveLogs,
       sseClients: new Set<any>(),
+      spectatorSseClients: new Set<any>(),
+      cvcSseClients: new Set<any>(),
     };
   };
 
@@ -170,6 +205,77 @@ function auctionSyncPlugin(): Plugin {
     MEN: initStore('MEN'),
     WOMEN: initStore('WOMEN'),
     KIDS: initStore('KIDS'),
+  };
+
+  // ================= ADMIN SESSION AUTHENTICATION (LOCALHOST ONLY) =================
+  const activeAdminSessions = new Map<string, { expiresAt: number }>();
+  const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+
+  const isLoopbackAdminRequest = (req: any): boolean => {
+    if (req.headers?.['x-forwarded-for'] || req.headers?.['cf-connecting-ip']) return false;
+    const addr = String(req.socket?.remoteAddress || '');
+    return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
+  };
+
+  const extractAdminToken = (req: any): string => {
+    const xAdmin = String(req.headers?.['x-admin-token'] || '').trim();
+    if (xAdmin) return xAdmin;
+    const authHeader = String(req.headers?.authorization || '');
+    if (authHeader.startsWith('Bearer ')) {
+      return authHeader.slice(7).trim();
+    }
+    try {
+      const rawUrl = req.url || '';
+      const qIdx = rawUrl.indexOf('?');
+      if (qIdx !== -1) {
+        const params = new URLSearchParams(rawUrl.slice(qIdx + 1));
+        return String(params.get('adminToken') || '').trim();
+      }
+    } catch {}
+    return '';
+  };
+
+  const isValidAdminSession = (req: any): boolean => {
+    const token = extractAdminToken(req);
+    if (!token) return false;
+    const session = activeAdminSessions.get(token);
+    if (!session) return false;
+    if (Date.now() > session.expiresAt) {
+      activeAdminSessions.delete(token);
+      return false;
+    }
+    return true;
+  };
+
+  const requireAdmin = (req: any, res: any): boolean => {
+    if (isValidAdminSession(req)) return true;
+    res.statusCode = 401;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ error: 'Unauthorized: Valid Administrator session required.' }));
+    return false;
+  };
+
+  const broadcastStoreUpdate = (category: CategoryKey, store: CategoryStore) => {
+    if (!store.state) return;
+    const fullMsg = `data: ${JSON.stringify(store.state)}\n\n`;
+    for (const client of store.sseClients) {
+      try { client.write(fullMsg); } catch { store.sseClients.delete(client); }
+    }
+    for (const client of store.cvcSseClients) {
+      try { client.write(fullMsg); } catch { store.cvcSseClients.delete(client); }
+    }
+    if (category === 'MEN') {
+      for (const client of mensCvcSseClients) {
+        try { client.write(fullMsg); } catch { mensCvcSseClients.delete(client); }
+      }
+    }
+    const specPayload = sanitizeStateForSpectator(store.state);
+    if (specPayload) {
+      const specMsg = `data: ${JSON.stringify(specPayload)}\n\n`;
+      for (const client of store.spectatorSseClients) {
+        try { client.write(specMsg); } catch { store.spectatorSseClients.delete(client); }
+      }
+    }
   };
 
   // ================= MEN'S C/VC SERVER-SIDE AUTHENTICATION =================
@@ -253,12 +359,13 @@ function auctionSyncPlugin(): Plugin {
       // Periodic heartbeat every 15s to keep Cloudflare tunnel streams alive
       setInterval(() => {
         for (const cat of ['MEN', 'WOMEN', 'KIDS'] as CategoryKey[]) {
-          const clients = stores[cat].sseClients;
-          for (const client of clients) {
-            try {
-              client.write(': ping\n\n');
-            } catch {
-              clients.delete(client);
+          for (const clientSet of [stores[cat].sseClients, stores[cat].spectatorSseClients, stores[cat].cvcSseClients]) {
+            for (const client of clientSet) {
+              try {
+                client.write(': ping\n\n');
+              } catch {
+                clientSet.delete(client);
+              }
             }
           }
         }
@@ -273,11 +380,27 @@ function auctionSyncPlugin(): Plugin {
         // CORS Headers for Wi-Fi devices & remote spectators
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-CVC-Token');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-CVC-Token, X-Admin-Token');
 
         if (req.method === 'OPTIONS') {
           res.statusCode = 204;
           res.end();
+          return;
+        }
+
+        // 0-admin. Localhost-only Admin Session Bootstrap
+        if (url === '/api/admin-auth/session' && req.method === 'GET') {
+          if (!isLoopbackAdminRequest(req)) {
+            res.statusCode = 403;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ success: false, error: 'Forbidden: Admin session can only be initialized from the host machine.' }));
+            return;
+          }
+          const token = crypto.randomBytes(32).toString('hex');
+          const expiresAt = Date.now() + ADMIN_SESSION_TTL_MS;
+          activeAdminSessions.set(token, { expiresAt });
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ success: true, token, expiresAt }));
           return;
         }
 
@@ -393,7 +516,11 @@ function auctionSyncPlugin(): Plugin {
             'Connection': 'keep-alive',
             'X-Accel-Buffering': 'no',
           });
-          mensCvcSseClients.add(res);
+          if (category === 'MEN') {
+            mensCvcSseClients.add(res);
+          } else {
+            store.cvcSseClients.add(res);
+          }
           if (store.state) {
             res.write(`data: ${JSON.stringify(store.state)}\n\n`);
           } else {
@@ -401,6 +528,7 @@ function auctionSyncPlugin(): Plugin {
           }
           req.on('close', () => {
             mensCvcSseClients.delete(res);
+            store.cvcSseClients.delete(res);
           });
           return;
         }
@@ -427,8 +555,37 @@ function auctionSyncPlugin(): Plugin {
           return;
         }
 
-        // 1. SSE Real-Time Stream Endpoint for instant spectator & projector push
+        // 1a. Public Sanitized Spectator SSE Stream (Zero financial points or grades exposed)
+        if (url === '/api/spectator-stream') {
+          res.writeHead(200, {
+            'Content-Type': 'text/event-stream',
+            'Cache-Control': 'no-cache, no-transform',
+            'Connection': 'keep-alive',
+            'X-Accel-Buffering': 'no',
+          });
+          store.spectatorSseClients.add(res);
+          const specPayload = sanitizeStateForSpectator(store.state);
+          if (specPayload) {
+            res.write(`data: ${JSON.stringify(specPayload)}\n\n`);
+          } else {
+            res.write(': connected\n\n');
+          }
+          req.on('close', () => {
+            store.spectatorSseClients.delete(res);
+          });
+          return;
+        }
+
+        // 1b. Public Sanitized Spectator State (Zero financial points or grades exposed)
+        if (url === '/api/spectator-state' && req.method === 'GET') {
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(sanitizeStateForSpectator(store.state)));
+          return;
+        }
+
+        // 1. SSE Real-Time Stream Endpoint for Admin & Projector (Requires Admin Session)
         if (url === '/api/auction-stream') {
+          if (!requireAdmin(req, res)) return;
           res.writeHead(200, {
             'Content-Type': 'text/event-stream',
             'Cache-Control': 'no-cache, no-transform',
@@ -450,8 +607,9 @@ function auctionSyncPlugin(): Plugin {
           return;
         }
 
-        // 2. GET current state (for polling & initial load)
+        // 2. GET current state (Requires Admin Session)
         if (url === '/api/auction-state' && req.method === 'GET') {
+          if (!requireAdmin(req, res)) return;
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify(store.state || null));
           return;
@@ -459,6 +617,7 @@ function auctionSyncPlugin(): Plugin {
 
         // 3. POST state (admin pushes latest state)
         if (url === '/api/auction-state' && req.method === 'POST') {
+          if (!requireAdmin(req, res)) return;
           let body = '';
           req.on('data', chunk => {
             body += chunk;
@@ -471,23 +630,7 @@ function auctionSyncPlugin(): Plugin {
                   fs.writeFileSync(store.stateFilePath, body, 'utf8');
                 } catch {}
 
-                const sseMessage = `data: ${body}\n\n`;
-                for (const client of store.sseClients) {
-                  try {
-                    client.write(sseMessage);
-                  } catch {
-                    store.sseClients.delete(client);
-                  }
-                }
-                if (category === 'MEN') {
-                  for (const client of mensCvcSseClients) {
-                    try {
-                      client.write(sseMessage);
-                    } catch {
-                      mensCvcSseClients.delete(client);
-                    }
-                  }
-                }
+                broadcastStoreUpdate(category, store);
               }
               res.setHeader('Content-Type', 'application/json');
               res.end(JSON.stringify({ success: true }));
@@ -499,15 +642,17 @@ function auctionSyncPlugin(): Plugin {
           return;
         }
 
-        // 3a. GET player overrides (persisted administrator edits)
+        // 3a. GET player overrides (Requires Admin Session)
         if (url === '/api/player-overrides' && req.method === 'GET') {
+          if (!requireAdmin(req, res)) return;
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify(store.overrides || {}));
           return;
         }
 
-        // 3b. POST player overrides (save and merge permanent administrator player edits)
+        // 3b. POST player overrides (Requires Admin Session)
         if (url === '/api/player-overrides' && req.method === 'POST') {
+          if (!requireAdmin(req, res)) return;
           let body = '';
           req.on('data', chunk => { body += chunk; });
           req.on('end', () => {
@@ -536,10 +681,7 @@ function auctionSyncPlugin(): Plugin {
                   fs.writeFileSync(store.stateFilePath, JSON.stringify(store.state), 'utf8');
                 } catch {}
 
-                const sseMessage = `data: ${JSON.stringify(store.state)}\n\n`;
-                for (const client of store.sseClients) {
-                  try { client.write(sseMessage); } catch { store.sseClients.delete(client); }
-                }
+                broadcastStoreUpdate(category, store);
               }
 
               res.setHeader('Content-Type', 'application/json');
@@ -552,14 +694,16 @@ function auctionSyncPlugin(): Plugin {
           return;
         }
 
-        // 3c. GET save logs
+        // 3c. GET save logs (Requires Admin Session)
         if (url === '/api/save-logs' && req.method === 'GET') {
+          if (!requireAdmin(req, res)) return;
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify(store.saveLogs || []));
           return;
         }
 
         if ((url === '/api/save-logs-reset' || url === '/auction/api/save-logs-reset') && req.method === 'POST') {
+          if (!requireAdmin(req, res)) return;
           let body = '';
           req.on('data', chunk => { body += chunk; });
           req.on('end', () => {
@@ -581,6 +725,7 @@ function auctionSyncPlugin(): Plugin {
 
         // 3d. POST save logs (record an administrative edit or action permanently)
         if (url === '/api/save-logs' && req.method === 'POST') {
+          if (!requireAdmin(req, res)) return;
           let body = '';
           req.on('data', chunk => { body += chunk; });
           req.on('end', () => {
@@ -604,6 +749,7 @@ function auctionSyncPlugin(): Plugin {
 
         // 3e. POST /api/auction-restart (Atomic restart preserving captains, vice-captains & player edits)
         if ((url === '/api/auction-restart' || url === '/auction/api/auction-restart') && req.method === 'POST') {
+          if (!requireAdmin(req, res)) return;
           let body = '';
           req.on('data', chunk => { body += chunk; });
           req.on('end', () => {
@@ -719,10 +865,7 @@ function auctionSyncPlugin(): Plugin {
                   fs.writeFileSync(store.saveLogsFilePath, JSON.stringify(store.saveLogs, null, 2), 'utf8');
                 } catch {}
 
-                const sseMsg = `data: ${JSON.stringify(store.state)}\n\n`;
-                for (const client of store.sseClients) {
-                  try { client.write(sseMsg); } catch { store.sseClients.delete(client); }
-                }
+                broadcastStoreUpdate(category, store);
 
                 res.setHeader('Content-Type', 'application/json');
                 res.end(JSON.stringify({ success: true, reversedCount, returnedCount, state: store.state, log: logEntry }));
@@ -741,6 +884,7 @@ function auctionSyncPlugin(): Plugin {
 
         // 3f. POST /api/auction-clear-history (Clear transaction & bid records without touching player ownership)
         if (url === '/api/auction-clear-history' && req.method === 'POST') {
+          if (!requireAdmin(req, res)) return;
           let body = '';
           req.on('data', chunk => { body += chunk; });
           req.on('end', () => {
@@ -778,10 +922,7 @@ function auctionSyncPlugin(): Plugin {
                   fs.writeFileSync(store.saveLogsFilePath, JSON.stringify(store.saveLogs, null, 2), 'utf8');
                 } catch {}
 
-                const sseMsg = `data: ${JSON.stringify(store.state)}\n\n`;
-                for (const client of store.sseClients) {
-                  try { client.write(sseMsg); } catch { store.sseClients.delete(client); }
-                }
+                broadcastStoreUpdate(category, store);
 
                 res.setHeader('Content-Type', 'application/json');
                 res.end(JSON.stringify({ success: true, deletedCount, log: logEntry }));

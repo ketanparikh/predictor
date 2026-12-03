@@ -27,6 +27,7 @@ interface AuctionOrderPageProps {
 
 export const AuctionOrderPage: React.FC<AuctionOrderPageProps> = ({ onStartAuction }) => {
   const {
+    hasGrades,
     players,
     currentPlayer,
     auctionOrderMode,
@@ -58,7 +59,7 @@ export const AuctionOrderPage: React.FC<AuctionOrderPageProps> = ({ onStartAucti
 
     let baseList = deduplicatePlayers(players);
 
-    if (auctionOrderMode === 'grade') {
+    if (hasGrades && auctionOrderMode === 'grade') {
       baseList.sort((a, b) => {
         const wA = gradeWeight[normalizeGrade(a.grade)] ?? 99;
         const wB = gradeWeight[normalizeGrade(b.grade)] ?? 99;
@@ -83,7 +84,7 @@ export const AuctionOrderPage: React.FC<AuctionOrderPageProps> = ({ onStartAucti
     }
 
     return baseList;
-  }, [players, auctionOrderMode, customAuctionOrderIds]);
+  }, [players, auctionOrderMode, customAuctionOrderIds, hasGrades]);
 
   // Filtered display list
   const filteredList = useMemo(() => {
@@ -104,11 +105,11 @@ export const AuctionOrderPage: React.FC<AuctionOrderPageProps> = ({ onStartAucti
           ? p.status === 'sold'
           : p.status === 'unsold';
 
-      const matchesGrade = isGradeMatch(p.grade, gradeFilter);
+      const matchesGrade = !hasGrades || isGradeMatch(p.grade, gradeFilter);
 
       return matchesSearch && matchesStatus && matchesGrade;
     });
-  }, [orderedPlayers, searchQuery, statusFilter, gradeFilter]);
+  }, [orderedPlayers, searchQuery, statusFilter, gradeFilter, hasGrades]);
 
   // Upcoming count
   const upcomingCount = useMemo(() => players.filter((p) => p.status === 'upcoming').length, [players]);
@@ -216,6 +217,7 @@ export const AuctionOrderPage: React.FC<AuctionOrderPageProps> = ({ onStartAucti
               Default (Lot #)
             </button>
 
+            {hasGrades && (
             <button
               onClick={handleSortByGradeNow}
               className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${
@@ -227,6 +229,7 @@ export const AuctionOrderPage: React.FC<AuctionOrderPageProps> = ({ onStartAucti
               <Sparkles className="w-3.5 h-3.5" />
               Grade-Based (A+ ➔ A ➔ B ➔ C)
             </button>
+            )}
 
             <button
               onClick={() => {
@@ -329,6 +332,7 @@ export const AuctionOrderPage: React.FC<AuctionOrderPageProps> = ({ onStartAucti
           </div>
 
           {/* Grade Filter */}
+          {hasGrades && (
           <select
             value={gradeFilter}
             onChange={(e) => setGradeFilter(e.target.value)}
@@ -340,6 +344,7 @@ export const AuctionOrderPage: React.FC<AuctionOrderPageProps> = ({ onStartAucti
             <option value="B">Grade B</option>
             <option value="C">Grade C</option>
           </select>
+          )}
         </div>
       </div>
 
@@ -352,7 +357,7 @@ export const AuctionOrderPage: React.FC<AuctionOrderPageProps> = ({ onStartAucti
                 <th className="py-3 px-4 font-bold text-center w-16">Seq #</th>
                 <th className="py-3 px-4 font-bold w-16 text-center">Lot #</th>
                 <th className="py-3 px-4 font-bold">Player</th>
-                <th className="py-3 px-4 font-bold text-center">Grade</th>
+                {hasGrades && <th className="py-3 px-4 font-bold text-center">Grade</th>}
                 <th className="py-3 px-4 font-bold">Category</th>
                 <th className="py-3 px-4 font-bold text-right">Base Price</th>
                 <th className="py-3 px-4 font-bold text-center">Status</th>
@@ -436,6 +441,7 @@ export const AuctionOrderPage: React.FC<AuctionOrderPageProps> = ({ onStartAucti
                       </td>
 
                       {/* Grade */}
+                      {hasGrades && (
                       <td className="py-3 px-4 text-center">
                         <span
                           className={`inline-block px-2.5 py-0.5 rounded text-xs font-black border ${gradeBadgeColor}`}
@@ -443,6 +449,7 @@ export const AuctionOrderPage: React.FC<AuctionOrderPageProps> = ({ onStartAucti
                           {player.grade || 'A'}
                         </span>
                       </td>
+                      )}
 
                       {/* Category */}
                       <td className="py-3 px-4 text-slate-300 text-xs">

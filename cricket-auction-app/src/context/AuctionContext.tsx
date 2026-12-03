@@ -36,6 +36,7 @@ import {
   sanitizeSingleActiveAuctionPlayer,
   isReadOnlyClientWindow,
   createEmptyCategoryTeams,
+  ensureAdminSession,
 } from '../utils/storage';
 import {
   loadAuctionStateFromFirestore,
@@ -545,27 +546,45 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
         }
       };
 
+      const hashNow = typeof window !== 'undefined' ? window.location.hash.toLowerCase() : '';
+      const isSpectatorHash = hashNow === '#spectator';
+      const isCvcHash = hashNow === '#captain-view';
+
       try {
-        const [stateRes, overridesRes, logsRes] = await Promise.all([
-          fetch(`/api/auction-state?category=${category}`).catch(() => null),
-          fetch(`/api/player-overrides?category=${category}`).catch(() => null),
-          fetch(`/api/save-logs?category=${category}`).catch(() => null),
-        ]);
-        const parsedState = await parseAuctionJson(stateRes);
-        if (parsedState?.players && parsedState?.teams) {
-          serverState = parsedState as AppStoredState;
-        }
-        const parsedOverrides = await parseAuctionJson(overridesRes);
-        if (parsedOverrides && typeof parsedOverrides === 'object') {
-          serverOverrides = parsedOverrides as Record<string, Partial<Player>>;
-        }
-        const parsedLogs = await parseAuctionJson(logsRes);
-        if (Array.isArray(parsedLogs)) {
-          serverLogs = parsedLogs as SaveLogEntry[];
+        if (isSpectatorHash) {
+          const specRes = await fetch(`/api/spectator-state?category=${category}`).catch(() => null);
+          const parsedSpec = await parseAuctionJson(specRes);
+          if (parsedSpec?.players && parsedSpec?.teams) {
+            serverState = parsedSpec as AppStoredState;
+          }
+        } else if (!isCvcHash) {
+          const adminToken = await ensureAdminSession();
+          const adminHeaders: Record<string, string> = adminToken ? { 'X-Admin-Token': adminToken } : {};
+          const [stateRes, overridesRes, logsRes] = await Promise.all([
+            fetch(`/api/auction-state?category=${category}`, { headers: adminHeaders }).catch(() => null),
+            fetch(`/api/player-overrides?category=${category}`, { headers: adminHeaders }).catch(() => null),
+            fetch(`/api/save-logs?category=${category}`, { headers: adminHeaders }).catch(() => null),
+          ]);
+          const parsedState = await parseAuctionJson(stateRes);
+          if (parsedState?.players && parsedState?.teams) {
+            serverState = parsedState as AppStoredState;
+          }
+          const parsedOverrides = await parseAuctionJson(overridesRes);
+          if (parsedOverrides && typeof parsedOverrides === 'object') {
+            serverOverrides = parsedOverrides as Record<string, Partial<Player>>;
+          }
+          const parsedLogs = await parseAuctionJson(logsRes);
+          if (Array.isArray(parsedLogs)) {
+            serverLogs = parsedLogs as SaveLogEntry[];
+          }
         }
       } catch {}
 
+<<<<<<< Updated upstream
       const remote = await loadAuctionStateFromFirestore(category);
+=======
+      const remote = category === 'MEN' && !isSpectatorHash && !isCvcHash ? await loadAuctionStateFromFirestore() : null;
+>>>>>>> Stashed changes
       if (cancelled) return;
 
       // Merge server overrides with local storage overrides
@@ -728,10 +747,14 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       if (lastPushedJsonRef.current === json) return;
       lastPushedJsonRef.current = json;
 
-      fetch(`/api/auction-state?category=${category}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: json,
+      void ensureAdminSession().then(token => {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (token) headers['X-Admin-Token'] = token;
+        return fetch(`/api/auction-state?category=${category}`, {
+          method: 'POST',
+          headers,
+          body: json,
+        });
       }).catch(() => {});
       void pushAuctionStateToFirestore(stateToPush, category);
       if (category === 'MEN') {
@@ -862,16 +885,27 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       }
     };
 
-    const fetchLatestServerState = () => {
+    const fetchLatestServerState = async () => {
       // Only spectators and projectors sync from server; admin is the authoritative source
       if (!checkIsSpectatorOrProjector()) return;
+      const hashNow = window.location.hash.toLowerCase();
+      const isSpectatorHash = hashNow === '#spectator';
+      const isCvcHash = hashNow === '#captain-view';
       if (isMensCvcWindow && !cvcToken) return;
 
-      const endpoint = isMensCvcWindow
-        ? '/api/cvc-state?category=MEN'
-        : `/api/auction-state?category=${category}`;
-      const headers: Record<string, string> =
-        isMensCvcWindow && cvcToken ? { Authorization: `Bearer ${cvcToken}` } : {};
+      let endpoint = `/api/auction-state?category=${category}`;
+      const headers: Record<string, string> = {};
+      if (isSpectatorHash) {
+        endpoint = `/api/spectator-state?category=${category}`;
+      } else if (isCvcHash) {
+        endpoint = `/api/cvc-state?category=${category}`;
+        if (isMensCvcWindow && cvcToken) {
+          headers.Authorization = `Bearer ${cvcToken}`;
+        }
+      } else {
+        const adminToken = await ensureAdminSession();
+        if (adminToken) headers['X-Admin-Token'] = adminToken;
+      }
 
       fetch(endpoint, { headers })
         .then(res => {
@@ -891,12 +925,18 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
 
     // 1. Initial fetch from server (only for spectator, projector, or C/VC view)
     if (checkIsSpectatorOrProjector()) {
-      fetchLatestServerState();
+      void fetchLatestServerState();
     }
 
+<<<<<<< Updated upstream
     const unsubFirestore = isMensCvcWindow
       ? () => {}
       : subscribeAuctionStateFromFirestore((data) => {
+=======
+    const isSpectatorOnMount = window.location.hash.toLowerCase() === '#spectator';
+    const unsubFirestore = category === 'MEN' && !isMensCvcWindow && !isSpectatorOnMount
+      ? subscribeAuctionStateFromFirestore((data) => {
+>>>>>>> Stashed changes
           if (!checkIsSpectatorOrProjector()) return;
           try {
             const incoming = fingerprintState(data);
@@ -927,12 +967,26 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
 
     // 4. Server-Sent Events (SSE) for instant cross-device broadcast (< 15ms latency)
     let es: EventSource | null = null;
-    const connectSSE = () => {
+    const connectSSE = async () => {
       try {
         if (isMensCvcWindow && !cvcToken) return;
-        const streamUrl = isMensCvcWindow
-          ? `/api/cvc-stream?category=MEN&token=${encodeURIComponent(cvcToken || '')}`
-          : `/api/auction-stream?category=${category}`;
+        const hashNow = window.location.hash.toLowerCase();
+        const isSpectatorHash = hashNow === '#spectator';
+        const isCvcHash = hashNow === '#captain-view';
+
+        let streamUrl = `/api/auction-stream?category=${category}`;
+        if (isSpectatorHash) {
+          streamUrl = `/api/spectator-stream?category=${category}`;
+        } else if (isCvcHash) {
+          streamUrl = isMensCvcWindow
+            ? `/api/cvc-stream?category=MEN&token=${encodeURIComponent(cvcToken || '')}`
+            : `/api/cvc-stream?category=${category}`;
+        } else {
+          const adminToken = await ensureAdminSession();
+          if (adminToken) {
+            streamUrl = `/api/auction-stream?category=${category}&adminToken=${encodeURIComponent(adminToken)}`;
+          }
+        }
         es = new EventSource(streamUrl);
         es.onmessage = (evt) => {
           try {
@@ -3733,9 +3787,12 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       setSaveLogs([logEntry]);
 
       try {
+        const adminToken = await ensureAdminSession();
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (adminToken) headers['X-Admin-Token'] = adminToken;
         await fetch(`/api/auction-restart?category=${category}`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({
             modifiedBy,
             clearLogs: true,
@@ -3759,7 +3816,11 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
         message: 'Failed to reset auction',
       };
     }
+<<<<<<< Updated upstream
   }, [teams, players, transactions, rules, tournament, auctionOrderMode, customAuctionOrderIds, broadcastState, pushStateToServer, category]);
+=======
+  }, [teams, players, transactions, rules, tournament, auctionOrderMode, customAuctionOrderIds, broadcastState, pushStateToServer, saveStoredState, replaceSaveLogs, category]);
+>>>>>>> Stashed changes
 
   // CLEAR AUCTION HISTORY (Clears transaction history and bid logs WITHOUT touching player ownership, squads or budgets)
   const clearAuctionHistory = useCallback(async (modifiedBy: string = 'Administrator'): Promise<{ success: boolean; message: string; deletedCount?: number }> => {
@@ -3796,9 +3857,12 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       setSaveLogs(prev => [logEntry, ...prev].slice(0, 500));
 
       try {
+        const adminToken = await ensureAdminSession();
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (adminToken) headers['X-Admin-Token'] = adminToken;
         await fetch(`/api/auction-clear-history?category=${category}`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({ modifiedBy }),
         });
       } catch {}
@@ -3815,7 +3879,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
         message: 'Failed to clear auction history',
       };
     }
-  }, []);
+  }, [saveStoredState, appendSaveLog, category]);
 
   return (
     <AuctionContext.Provider

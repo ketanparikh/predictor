@@ -2,6 +2,60 @@ import { Team, Player, AuctionTransaction, AuctionRules, TournamentInfo, Auction
 import { initialTeams, initialAuctionRules, initialTournamentInfo } from '../data/demoData';
 import { normalizeGrade, deduplicatePlayers } from './gradeUtils';
 
+const ADMIN_TOKEN_STORAGE_KEY = 'jcpl_admin_session_token';
+let inMemoryAdminToken = '';
+let pendingAdminSessionPromise: Promise<string> | null = null;
+
+export const getAdminToken = (): string => {
+  if (inMemoryAdminToken) return inMemoryAdminToken;
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      const saved = sessionStorage.getItem(ADMIN_TOKEN_STORAGE_KEY) || '';
+      if (saved) {
+        inMemoryAdminToken = saved;
+        return saved;
+      }
+    }
+  } catch {}
+  return '';
+};
+
+export const getAdminAuthHeaders = (): Record<string, string> => {
+  const token = getAdminToken();
+  return token ? { 'X-Admin-Token': token } : {};
+};
+
+export const ensureAdminSession = async (): Promise<string> => {
+  if (typeof window === 'undefined') return '';
+  const hash = window.location.hash.toLowerCase();
+  if (hash === '#spectator' || hash === '#captain-view') return '';
+  const existing = getAdminToken();
+  if (existing) return existing;
+  if (pendingAdminSessionPromise) return pendingAdminSessionPromise;
+
+  pendingAdminSessionPromise = (async () => {
+    try {
+      const res = await fetch('/api/admin-auth/session');
+      if (!res.ok) return '';
+      const data = await res.json();
+      if (data?.success && data?.token) {
+        inMemoryAdminToken = String(data.token);
+        try {
+          sessionStorage.setItem(ADMIN_TOKEN_STORAGE_KEY, inMemoryAdminToken);
+        } catch {}
+        return inMemoryAdminToken;
+      }
+    } catch {}
+    return '';
+  })();
+
+  try {
+    return await pendingAdminSessionPromise;
+  } finally {
+    pendingAdminSessionPromise = null;
+  }
+};
+
 export const getStorageKeys = (category: AuctionCategory = 'MEN') => {
   const prefix = category === 'MEN' ? 'cricket_auction' : `cricket_auction_${category.toLowerCase()}`;
   return {
@@ -475,10 +529,14 @@ export const savePlayerOverride = (playerId: string, override: Partial<Player>, 
 
     // Also persist to server disk storage in background
     if (typeof fetch !== 'undefined') {
-      fetch(`/api/player-overrides?category=${category}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ [playerId]: current[playerId] }),
+      void ensureAdminSession().then(token => {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (token) headers['X-Admin-Token'] = token;
+        return fetch(`/api/player-overrides?category=${category}`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ [playerId]: current[playerId] }),
+        });
       }).catch(() => {});
     }
   } catch (err) {
@@ -495,10 +553,14 @@ export const saveAllPlayerOverrides = (overrides: Record<string, Partial<Player>
     localStorage.setItem(keys.PLAYER_OVERRIDES, JSON.stringify(merged));
 
     if (typeof fetch !== 'undefined') {
-      fetch(`/api/player-overrides?category=${category}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(merged),
+      void ensureAdminSession().then(token => {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (token) headers['X-Admin-Token'] = token;
+        return fetch(`/api/player-overrides?category=${category}`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(merged),
+        });
       }).catch(() => {});
     }
   } catch (err) {
@@ -551,10 +613,14 @@ export const replaceSaveLogs = (logs: SaveLogEntry[], category: AuctionCategory 
   try {
     localStorage.setItem(keys.SAVE_LOGS, JSON.stringify(logs));
     if (typeof fetch !== 'undefined') {
-      fetch(`/api/save-logs-reset?category=${category}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ logs }),
+      void ensureAdminSession().then(token => {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (token) headers['X-Admin-Token'] = token;
+        return fetch(`/api/save-logs-reset?category=${category}`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ logs }),
+        });
       }).catch(() => {});
     }
   } catch {}
@@ -570,10 +636,14 @@ export const appendSaveLog = (entry: SaveLogEntry, category: AuctionCategory = '
 
     // Also sync to server disk log storage
     if (typeof fetch !== 'undefined') {
-      fetch(`/api/save-logs?category=${category}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(entry),
+      void ensureAdminSession().then(token => {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (token) headers['X-Admin-Token'] = token;
+        return fetch(`/api/save-logs?category=${category}`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(entry),
+        });
       }).catch(() => {});
     }
   } catch {}

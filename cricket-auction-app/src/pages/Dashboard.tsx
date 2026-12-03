@@ -38,12 +38,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onOpenProjector,
   onOpenQRCode,
 }) => {
-  const { tournament, teams, players, transactions, currentPlayer, currentBid, currentBidder, removeTeam, getTeamGradeMetrics } = useAuction();
+  const { category, hasGrades, rules, tournament, teams, players, transactions, currentPlayer, currentBid, currentBidder, removeTeam, getTeamGradeMetrics } = useAuction();
+  const minTeams = category === 'MEN' ? 12 : 4;
   const [isAddTeamModalOpen, setIsAddTeamModalOpen] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
   const totalPlayers = players.length;
   const soldPlayers = players.filter(p => p.status === 'sold');
+  const soldPlayerIds = new Set(soldPlayers.map(p => p.id));
   const unsoldPlayers = players.filter(p => p.status === 'unsold');
   const upcomingPlayers = players.filter(p => p.status === 'upcoming');
 
@@ -51,12 +53,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const totalSpent = teams.reduce((acc, t) => acc + t.totalSpent, 0);
   const totalRemainingBudget = teams.reduce((acc, t) => acc + t.remainingBudget, 0);
 
-  const topPurchases = [...transactions].sort((a, b) => b.soldPrice - a.soldPrice).slice(0, 5);
+  const topPurchases = [...transactions]
+    .filter(tx => !tx.undone && soldPlayerIds.has(tx.playerId))
+    .sort((a, b) => b.soldPrice - a.soldPrice)
+    .slice(0, 5);
   const nextInLinePlayers = upcomingPlayers.slice(0, 4);
 
   const handleRemoveTeam = (teamId: string, teamName: string) => {
-    if (teams.length <= 12) {
-      alert('Tournament Rule: A minimum of 12 teams is required for the tournament.');
+    if (teams.length <= minTeams) {
+      alert(`Tournament Rule: A minimum of ${minTeams} teams is required for this tournament.`);
       return;
     }
     if (window.confirm(`Are you sure you want to remove franchise "${teamName}"? Any players in their squad will return to the upcoming auction pool.`)) {
@@ -200,7 +205,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <span className="px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-black text-[10px] animate-pulse">
                   CURRENTLY ON AUCTION BLOCK
                 </span>
-                <GradeBadge grade={currentPlayer.grade} size="sm" />
+                {hasGrades && <GradeBadge grade={currentPlayer.grade} size="sm" />}
                 <RoleBadge role={currentPlayer.role} size="sm" />
               </div>
               <h3 className="text-xl font-extrabold text-white mt-1">{currentPlayer.name}</h3>
@@ -321,9 +326,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       </div>
                       <button
                         onClick={() => handleRemoveTeam(team.id, team.name)}
-                        title={teams.length <= 12 ? 'Minimum 12 teams required for tournament' : `Remove ${team.name}`}
+                        title={teams.length <= minTeams ? `Minimum ${minTeams} teams required for tournament` : `Remove ${team.name}`}
                         className={`p-1.5 rounded-lg transition-colors ${
-                          teams.length <= 12
+                          teams.length <= minTeams
                             ? 'text-slate-700 cursor-not-allowed'
                             : 'text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer'
                         }`}
@@ -352,12 +357,20 @@ export const Dashboard: React.FC<DashboardProps> = ({
                             <span className="text-slate-400">Purse Left:</span>
                             <span className="text-emerald-400 font-bold">₹{team.remainingBudget.toLocaleString('en-IN')}</span>
                           </div>
-                          <div className="flex items-center justify-between p-1.5 rounded bg-slate-900/60 border border-slate-800/80">
-                            <span className="text-slate-400">C+VC Budget:</span>
-                            <span className={m.combinedCapCost > 50000 ? "text-rose-400 font-black" : "text-indigo-300 font-bold"}>
-                              ₹{m.combinedCapCost.toLocaleString('en-IN')} / 50k
-                            </span>
-                          </div>
+                          {(() => {
+                            const capVcLimit = Math.min(
+                              rules?.squadRules?.maxCaptainViceCaptainSpending ?? (category === 'MEN' ? 50000 : (team.startingBudget || 40000)),
+                              team.startingBudget || rules?.startingBudget || 40000
+                            );
+                            return (
+                              <div className="flex items-center justify-between p-1.5 rounded bg-slate-900/60 border border-slate-800/80">
+                                <span className="text-slate-400">C+VC Budget:</span>
+                                <span className={m.combinedCapCost > capVcLimit ? "text-rose-400 font-black" : "text-indigo-300 font-bold"}>
+                                  ₹{m.combinedCapCost.toLocaleString('en-IN')} / {Math.round(capVcLimit / 1000)}k
+                                </span>
+                              </div>
+                            );
+                          })()}
                         </div>
                       );
                     })()}

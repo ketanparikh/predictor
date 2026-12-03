@@ -13,6 +13,7 @@ interface ProjectorViewProps {
 
 export const ProjectorView: React.FC<ProjectorViewProps> = ({ onClose }) => {
   const {
+    hasGrades,
     tournament,
     currentPlayer,
     currentBid,
@@ -98,7 +99,7 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({ onClose }) => {
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
-                    <GradeBadge grade={currentPlayer.grade} size="lg" />
+                    {hasGrades && <GradeBadge grade={currentPlayer.grade} size="lg" />}
                     <RoleBadge role={currentPlayer.role} size="lg" />
                     {currentPlayer.isCaptain && (
                       <span className="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 font-bold text-sm border border-amber-500/40 flex items-center gap-1.5 shadow-sm">

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useAuction } from '../context/AuctionContext';
 import { AuctionTransaction } from '../types/auction';
 import { GradeBadge } from './GradeBadge';
 import { RoleBadge } from './RoleBadge';
@@ -15,6 +16,7 @@ export const BidHistoryModal: React.FC<BidHistoryModalProps> = ({
   onClose,
   transaction,
 }) => {
+  const { hasGrades } = useAuction();
   if (!isOpen || !transaction) return null;
 
   const bids = [...transaction.bidHistory].reverse(); // Earliest to latest or chronological
@@ -42,7 +44,7 @@ export const BidHistoryModal: React.FC<BidHistoryModalProps> = ({
         {/* Player Summary Pill */}
         <div className="p-4 bg-slate-950/40 border-b border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <GradeBadge grade={transaction.playerGrade} size="sm" />
+            {hasGrades && <GradeBadge grade={transaction.playerGrade} size="sm" />}
             <RoleBadge role={transaction.playerRole} size="sm" />
           </div>
           <div className="text-right">

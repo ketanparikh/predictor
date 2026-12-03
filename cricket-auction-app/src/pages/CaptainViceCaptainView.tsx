@@ -323,10 +323,10 @@ export const CaptainViceCaptainView: React.FC = () => {
       </header>
 
       {/* 4 Main Sections Navigation Sub-bar */}
-      <div className={`backdrop-blur-md px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 overflow-x-auto no-scrollbar ${
+      <div className={`backdrop-blur-md px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 ${
         isDark ? 'bg-slate-950/80 border-b border-slate-800' : 'bg-white/80 border-b border-violet-200'
       }`}>
-        <div className="flex items-center gap-2 flex-shrink-0">
+        <div className="flex items-center gap-2 flex-wrap">
           <button
             onClick={() => setActiveTab('purse_overview')}
             className={tabBtn(activeTab === 'purse_overview')}

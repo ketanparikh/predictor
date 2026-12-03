@@ -19,7 +19,7 @@ export const DirectSellModal: React.FC<DirectSellModalProps> = ({
   player,
   onSuccess,
 }) => {
-  const { teams, directSellPlayer, calculateMaxAllowableBid, getTeamGradeMetrics } = useAuction();
+  const { hasGrades, teams, directSellPlayer, calculateMaxAllowableBid, getTeamGradeMetrics } = useAuction();
   const [selectedTeamId, setSelectedTeamId] = useState<string>('');
   const [salePrice, setSalePrice] = useState<number>(1000);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -111,7 +111,7 @@ export const DirectSellModal: React.FC<DirectSellModalProps> = ({
               <div>
                 <h4 className="font-bold text-white text-sm">{player.name}</h4>
                 <div className="flex items-center gap-1.5 mt-1">
-                  <GradeBadge grade={player.grade} size="sm" />
+                  {hasGrades && <GradeBadge grade={player.grade} size="sm" />}
                   <RoleBadge role={player.role} size="sm" />
                 </div>
               </div>

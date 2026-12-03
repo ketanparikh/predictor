@@ -17,13 +17,15 @@ import {
 } from 'lucide-react';
 
 export const AuctionCompletePage: React.FC = () => {
-  const { tournament, teams, players, transactions } = useAuction();
+  const { hasGrades, tournament, teams, players, transactions } = useAuction();
 
   const totalPointsSpent = teams.reduce((acc, t) => acc + t.totalSpent, 0);
-  const totalPlayersSold = players.filter(p => p.status === 'sold').length;
+  const soldPlayerIds = new Set(players.filter(p => p.status === 'sold').map(p => p.id));
+  const totalPlayersSold = soldPlayerIds.size;
   const totalPlayersUnsold = players.filter(p => p.status === 'unsold').length;
 
-  const topPurchases = [...transactions].sort((a, b) => b.soldPrice - a.soldPrice);
+  const activeTransactions = transactions.filter(tx => !tx.undone && soldPlayerIds.has(tx.playerId));
+  const topPurchases = [...activeTransactions].sort((a, b) => b.soldPrice - a.soldPrice);
   const mostExpensivePlayer = topPurchases[0] || null;
 
   const handlePrint = () => {
@@ -132,7 +134,7 @@ export const AuctionCompletePage: React.FC = () => {
       <div className="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-4 shadow-xl">
         <h2 className="text-base font-bold text-white uppercase font-mono tracking-wider flex items-center gap-2">
           <Shield className="w-5 h-5 text-amber-400" />
-          <span>Official 10-Franchise Squad Standings</span>
+          <span>Official {teams.length}-Franchise Squad Standings</span>
         </h2>
 
         <div className="overflow-x-auto rounded-xl border border-slate-800">
@@ -186,7 +188,7 @@ export const AuctionCompletePage: React.FC = () => {
                 }`}>
                   #{idx + 1}
                 </span>
-                <GradeBadge grade={tx.playerGrade} size="sm" />
+                {hasGrades && <GradeBadge grade={tx.playerGrade} size="sm" />}
               </div>
 
               <div>

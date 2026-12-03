@@ -264,7 +264,12 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
   const [transactions, setTransactions] = useState<AuctionTransaction[]>([]);
   const [rules, setRules] = useState<AuctionRules>({
     ...initialAuctionRules,
-    startingBudget: category === 'MEN' ? 100000 : 40000,
+    startingBudget: category === 'MEN' ? 100000 : 50000,
+    squadRules: {
+      ...initialAuctionRules.squadRules,
+      minSquadSize: category === 'MEN' ? 9 : 8,
+      maxSquadSize: category === 'MEN' ? 9 : 8,
+    },
   });
   const [tournament, setTournament] = useState<TournamentInfo>(
     category === 'MEN'
@@ -3579,7 +3584,15 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
         ...initialTournamentInfo,
         name: category === 'WOMEN' ? "JCPL 4 — Women's Auction" : "JCPL 4 — Kids' Auction",
       });
-      setRules({ ...initialAuctionRules, startingBudget: 40000 });
+      setRules({
+        ...initialAuctionRules,
+        startingBudget: 50000,
+        squadRules: {
+          ...initialAuctionRules.squadRules,
+          minSquadSize: 8,
+          maxSquadSize: 8,
+        },
+      });
     }
     setTransactions([]);
     setCurrentPlayerId(null);
@@ -3605,7 +3618,15 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       setRules(initialAuctionRules);
     } else {
       setTeams(createEmptyCategoryTeams(category));
-      setRules({ ...initialAuctionRules, startingBudget: 40000 });
+      setRules({
+        ...initialAuctionRules,
+        startingBudget: 50000,
+        squadRules: {
+          ...initialAuctionRules.squadRules,
+          minSquadSize: 8,
+          maxSquadSize: 8,
+        },
+      });
     }
     setPlayers([]);
     setTransactions([]);

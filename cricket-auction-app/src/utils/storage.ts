@@ -110,9 +110,10 @@ export interface AppStoredState {
 }
 
 const TARGET_PURSE = 100000;
-const WOMEN_KIDS_TARGET_PURSE = 40000;
+const WOMEN_KIDS_TARGET_PURSE = 50000;
 const WOMEN_KIDS_TEAM_COUNT = 4;
 const TARGET_SQUAD_SIZE = 9;
+const WOMEN_KIDS_SQUAD_SIZE = 8;
 
 export function createEmptyCategoryTeams(category: 'WOMEN' | 'KIDS'): Team[] {
   const palette =
@@ -148,9 +149,10 @@ export function createEmptyCategoryTeams(category: 'WOMEN' | 'KIDS'): Team[] {
   }));
 }
 
-/** Restore safe auction rules: 100000 purse for Men's, 40000 purse for Women's & Kids'. */
+/** Restore safe auction rules: 100000 purse & 9-player squad for Men's; 50000 purse & 8-player squad for Women's & Kids'. */
 export function sanitizeAuctionRules(rules?: AuctionRules | null, category: AuctionCategory = 'MEN'): AuctionRules {
   const defaultPurse = category === 'MEN' ? TARGET_PURSE : WOMEN_KIDS_TARGET_PURSE;
+  const targetSquadSize = category === 'MEN' ? TARGET_SQUAD_SIZE : WOMEN_KIDS_SQUAD_SIZE;
   const source = rules || { ...initialAuctionRules, startingBudget: defaultPurse };
   let loadedRules: AuctionRules = {
     ...source,
@@ -182,26 +184,38 @@ export function sanitizeAuctionRules(rules?: AuctionRules | null, category: Auct
     },
   };
 
-  if (!loadedRules.startingBudget || loadedRules.startingBudget === 50000) {
-    loadedRules = {
-      ...loadedRules,
-      startingBudget: defaultPurse,
-    };
-  }
-  if (category !== 'MEN' && !rules?.startingBudget) {
-    loadedRules = {
-      ...loadedRules,
-      startingBudget: WOMEN_KIDS_TARGET_PURSE,
-    };
+  if (category === 'MEN') {
+    if (!loadedRules.startingBudget || loadedRules.startingBudget === 50000) {
+      loadedRules = {
+        ...loadedRules,
+        startingBudget: defaultPurse,
+      };
+    }
+  } else {
+    if (!rules?.startingBudget || rules.startingBudget === 40000 || rules.startingBudget === 100000) {
+      loadedRules = {
+        ...loadedRules,
+        startingBudget: WOMEN_KIDS_TARGET_PURSE,
+      };
+    }
   }
 
   if (loadedRules.squadRules) {
     const squadRules = { ...loadedRules.squadRules };
-    if (!squadRules.maxSquadSize || squadRules.maxSquadSize > TARGET_SQUAD_SIZE) {
-      squadRules.maxSquadSize = TARGET_SQUAD_SIZE;
-    }
-    if (!squadRules.minSquadSize || squadRules.minSquadSize > TARGET_SQUAD_SIZE) {
-      squadRules.minSquadSize = TARGET_SQUAD_SIZE;
+    if (category === 'MEN') {
+      if (!squadRules.maxSquadSize || squadRules.maxSquadSize > targetSquadSize) {
+        squadRules.maxSquadSize = targetSquadSize;
+      }
+      if (!squadRules.minSquadSize || squadRules.minSquadSize > targetSquadSize) {
+        squadRules.minSquadSize = targetSquadSize;
+      }
+    } else {
+      if (!squadRules.maxSquadSize || squadRules.maxSquadSize === 9 || squadRules.maxSquadSize > targetSquadSize) {
+        squadRules.maxSquadSize = targetSquadSize;
+      }
+      if (!squadRules.minSquadSize || squadRules.minSquadSize === 9 || squadRules.minSquadSize > targetSquadSize) {
+        squadRules.minSquadSize = targetSquadSize;
+      }
     }
     if (!squadRules.maxGradeA || squadRules.maxGradeA > 2) {
       squadRules.maxGradeA = 2;
@@ -227,9 +241,12 @@ export function sanitizeAuctionRules(rules?: AuctionRules | null, category: Auct
   return loadedRules;
 }
 
-export function sanitizeTeamPurses(teams: Team[], purse = TARGET_PURSE): Team[] {
+export function sanitizeTeamPurses(teams: Team[], purse = TARGET_PURSE, category: AuctionCategory = 'MEN'): Team[] {
   return (teams || []).map((team) => {
-    if (!team.startingBudget || team.startingBudget === 50000) {
+    const needsReset = category === 'MEN'
+      ? (!team.startingBudget || team.startingBudget === 50000)
+      : (!team.startingBudget || team.startingBudget === 40000 || team.startingBudget === 100000);
+    if (needsReset) {
       const spent = team.totalSpent || 0;
       return {
         ...team,
@@ -288,7 +305,7 @@ export function sanitizeAuctionState(state: AppStoredState, category: AuctionCat
     Array.isArray(state.teams) &&
     state.teams.length === 12 &&
     state.teams[0]?.id === 'team-1' &&
-    (!state.players || state.players.length === 0);
+    state.teams.every(t => !t.squad || t.squad.length === 0);
 
   const fallbackTeams = category === 'MEN' ? initialTeams : createEmptyCategoryTeams(category);
   const rawTeams = hasLeakedMensTeams
@@ -300,6 +317,7 @@ export function sanitizeAuctionState(state: AppStoredState, category: AuctionCat
   const teams = sanitizeTeamPurses(
     rawTeams,
     rules.startingBudget || (category === 'MEN' ? TARGET_PURSE : WOMEN_KIDS_TARGET_PURSE),
+    category
   );
   const { sanitizedPlayers, sanitizedCurrentPlayerId } = sanitizeSingleActiveAuctionPlayer(
     state.players || [],

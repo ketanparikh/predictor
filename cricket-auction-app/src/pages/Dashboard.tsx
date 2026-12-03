@@ -340,7 +340,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
                     {/* Squad Capacity & Smart Purse Overview Strip */}
                     {m && (() => {
-                      const maxSquad = 9;
+                      const maxSquad = rules?.squadRules?.maxSquadSize || (category === 'MEN' ? 9 : 8);
                       const openSlots = Math.max(0, maxSquad - team.squad.length);
                       const mandatoryReserve = Math.max(0, openSlots - 1) * 1000;
                       return (
@@ -359,8 +359,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
                           </div>
                           {(() => {
                             const capVcLimit = Math.min(
-                              rules?.squadRules?.maxCaptainViceCaptainSpending ?? (category === 'MEN' ? 50000 : (team.startingBudget || 40000)),
-                              team.startingBudget || rules?.startingBudget || 40000
+                              rules?.squadRules?.maxCaptainViceCaptainSpending ?? (category === 'MEN' ? 50000 : (team.startingBudget || 50000)),
+                              team.startingBudget || rules?.startingBudget || 50000
                             );
                             return (
                               <div className="flex items-center justify-between p-1.5 rounded bg-slate-900/60 border border-slate-800/80">

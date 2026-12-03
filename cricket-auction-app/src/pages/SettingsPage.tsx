@@ -48,7 +48,8 @@ export const SettingsPage: React.FC = () => {
 
   // Rules state
   const hasGrades = category === 'MEN';
-  const defaultBudgetForCategory = category === 'MEN' ? 100000 : 40000;
+  const defaultBudgetForCategory = category === 'MEN' ? 100000 : 50000;
+  const defaultSquadForCategory = category === 'MEN' ? 9 : 8;
   const effectiveStartingBudget = rules.startingBudget || defaultBudgetForCategory;
   const defaultCapVcCap = category === 'MEN' ? 50000 : effectiveStartingBudget;
 
@@ -60,8 +61,8 @@ export const SettingsPage: React.FC = () => {
   const [animationsEnabled, setAnimationsEnabled] = useState(rules.animationsEnabled);
 
   // Squad Rules state
-  const [minSquadSize, setMinSquadSize] = useState(rules.squadRules.minSquadSize || 9);
-  const [maxSquadSize, setMaxSquadSize] = useState(rules.squadRules.maxSquadSize || 9);
+  const [minSquadSize, setMinSquadSize] = useState(rules.squadRules.minSquadSize || defaultSquadForCategory);
+  const [maxSquadSize, setMaxSquadSize] = useState(rules.squadRules.maxSquadSize || defaultSquadForCategory);
   const [maxGradeAPlus, setMaxGradeAPlus] = useState(rules.squadRules.maxGradeAPlus || 1);
   const [maxGradeA, setMaxGradeA] = useState(rules.squadRules.maxGradeA ?? 2);
   const [maxGradeB, setMaxGradeB] = useState(rules.squadRules.maxGradeB ?? 3);
@@ -73,7 +74,8 @@ export const SettingsPage: React.FC = () => {
   );
 
   useEffect(() => {
-    const budget = rules.startingBudget || (category === 'MEN' ? 100000 : 40000);
+    const budget = rules.startingBudget || (category === 'MEN' ? 100000 : 50000);
+    const squadTarget = category === 'MEN' ? 9 : 8;
     const capVc = category === 'MEN' ? 50000 : budget;
     setStartingBudget(budget);
     setMinBidIncrement(rules.minBidIncrement);
@@ -81,8 +83,8 @@ export const SettingsPage: React.FC = () => {
     setAutoSellOnTimer(rules.autoSellOnTimer);
     setSoundEnabled(rules.soundEnabled);
     setAnimationsEnabled(rules.animationsEnabled);
-    setMinSquadSize(rules.squadRules.minSquadSize || 9);
-    setMaxSquadSize(rules.squadRules.maxSquadSize || 9);
+    setMinSquadSize(rules.squadRules.minSquadSize || squadTarget);
+    setMaxSquadSize(rules.squadRules.maxSquadSize || squadTarget);
     setMaxCapVcSpending(Math.min(rules.squadRules.maxCaptainViceCaptainSpending ?? capVc, budget));
   }, [category, rules]);
 

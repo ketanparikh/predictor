@@ -702,8 +702,8 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
                                 <div className="grid grid-cols-2 gap-2 text-center text-[10px]">
                                   <div className="p-1.5 rounded bg-slate-900 text-slate-300 border border-slate-800">
                                     <span className="text-slate-400 font-semibold">Squad Capacity:</span>{' '}
-                                    <span className="font-bold text-white">{activeSelectedTeam.squad.length} / {rules.squadRules?.maxSquadSize || 9}</span>
-                                    <div className="text-slate-400">{Math.max(0, (rules.squadRules?.maxSquadSize || 9) - activeSelectedTeam.squad.length)} slots left</div>
+                                    <span className="font-bold text-white">{activeSelectedTeam.squad.length} / {rules.squadRules?.maxSquadSize || 8}</span>
+                                    <div className="text-slate-400">{Math.max(0, (rules.squadRules?.maxSquadSize || 8) - activeSelectedTeam.squad.length)} slots left</div>
                                   </div>
                                   <div className="p-1.5 rounded bg-slate-900 text-slate-300 border border-slate-800">
                                     <span className="text-slate-400 font-semibold">Squad Reserve:</span>{' '}
@@ -912,7 +912,7 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
                     const isFirst = idx === 0;
                     const isLast = idx === sortedPurseTeams.length - 1;
                     const isLeadingBidder = currentBidder?.id === team.id;
-                    const maxSquad = rules.squadRules?.maxSquadSize || 9;
+                    const maxSquad = rules.squadRules?.maxSquadSize || 8;
                     const openSlots = Math.max(0, maxSquad - team.squad.length);
 
                     return (

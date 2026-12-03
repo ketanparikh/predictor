@@ -321,8 +321,8 @@ export const TeamsPage: React.FC = () => {
                   const mandatoryReserve = Math.max(0, openSlots - 1) * 1000;
                   const capVcLimitK = Math.round(
                     Math.min(
-                      rules.squadRules?.maxCaptainViceCaptainSpending ?? (category === 'MEN' ? 50000 : (team.startingBudget || rules.startingBudget || 40000)),
-                      team.startingBudget || rules.startingBudget || 40000
+                      rules.squadRules?.maxCaptainViceCaptainSpending ?? (category === 'MEN' ? 50000 : (team.startingBudget || rules.startingBudget || 50000)),
+                      team.startingBudget || rules.startingBudget || 50000
                     ) / 1000
                   );
                   return (

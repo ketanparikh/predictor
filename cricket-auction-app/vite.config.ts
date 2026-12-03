@@ -128,7 +128,7 @@ function computeCategorySummary(store: CategoryStore, category: CategoryKey) {
   const currentPlayerId = store.state?.currentPlayerId || null;
 
   const playersCount = players.length;
-  const teamsCount = teams.length || (category === 'MEN' ? 12 : 4);
+  const teamsCount = teams.length || (category === 'MEN' ? 12 : category === 'WOMEN' ? 5 : 4);
   const soldCount = players.filter((p: any) => p.status === 'sold').length;
   const upcomingCount = players.filter((p: any) => p.status === 'upcoming').length;
 

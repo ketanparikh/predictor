@@ -39,7 +39,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onOpenQRCode,
 }) => {
   const { category, hasGrades, rules, tournament, teams, players, transactions, currentPlayer, currentBid, currentBidder, removeTeam, getTeamGradeMetrics } = useAuction();
-  const minTeams = category === 'MEN' ? 12 : 4;
+  const minTeams = category === 'MEN' ? 12 : category === 'WOMEN' ? 5 : 4;
   const [isAddTeamModalOpen, setIsAddTeamModalOpen] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 

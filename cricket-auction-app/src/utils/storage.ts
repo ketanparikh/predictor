@@ -111,11 +111,13 @@ export interface AppStoredState {
 
 const TARGET_PURSE = 100000;
 const WOMEN_KIDS_TARGET_PURSE = 50000;
-const WOMEN_KIDS_TEAM_COUNT = 4;
+const WOMEN_TEAM_COUNT = 5;
+const KIDS_TEAM_COUNT = 4;
 const TARGET_SQUAD_SIZE = 9;
 const WOMEN_KIDS_SQUAD_SIZE = 8;
 
 export function createEmptyCategoryTeams(category: 'WOMEN' | 'KIDS'): Team[] {
+  const teamCount = category === 'WOMEN' ? WOMEN_TEAM_COUNT : KIDS_TEAM_COUNT;
   const palette =
     category === 'WOMEN'
       ? [
@@ -123,6 +125,7 @@ export function createEmptyCategoryTeams(category: 'WOMEN' | 'KIDS'): Team[] {
           { color: '#a855f7', secondary: '#7e22ce', logo: '🔥' },
           { color: '#f43f5e', secondary: '#be123c', logo: '👑' },
           { color: '#06b6d4', secondary: '#0e7490', logo: '🌟' },
+          { color: '#14b8a6', secondary: '#0f766e', logo: '🏆' },
         ]
       : [
           { color: '#0ea5e9', secondary: '#0369a1', logo: '⚡' },
@@ -131,7 +134,7 @@ export function createEmptyCategoryTeams(category: 'WOMEN' | 'KIDS'): Team[] {
           { color: '#8b5cf6', secondary: '#6d28d9', logo: '🌟' },
         ];
 
-  return Array.from({ length: WOMEN_KIDS_TEAM_COUNT }, (_, idx) => ({
+  return Array.from({ length: teamCount }, (_, idx) => ({
     id: `${category.toLowerCase()}-team-${idx + 1}`,
     name: '',
     shortName: `T${idx + 1}`,
@@ -308,11 +311,16 @@ export function sanitizeAuctionState(state: AppStoredState, category: AuctionCat
     state.teams.every(t => !t.squad || t.squad.length === 0);
 
   const fallbackTeams = category === 'MEN' ? initialTeams : createEmptyCategoryTeams(category);
-  const rawTeams = hasLeakedMensTeams
+  let rawTeams = hasLeakedMensTeams
     ? fallbackTeams
     : state.teams?.length
     ? state.teams
     : fallbackTeams;
+
+  if (category === 'WOMEN' && rawTeams.length < WOMEN_TEAM_COUNT && rawTeams[0]?.id === 'women-team-1') {
+    const extraTeams = createEmptyCategoryTeams('WOMEN').slice(rawTeams.length);
+    rawTeams = [...rawTeams, ...extraTeams];
+  }
 
   const teams = sanitizeTeamPurses(
     rawTeams,

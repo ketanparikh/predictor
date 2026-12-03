@@ -92,7 +92,7 @@ export const TeamsPage: React.FC = () => {
             <span>Tournament Franchise Hub ({teams.length} Teams)</span>
           </h1>
           <p className="text-xs text-slate-400">
-            Add or remove franchise teams (minimum {category === 'MEN' ? 12 : 4} for tournament), customize codes and colors, monitor purses, and inspect squad rosters.
+            Add or remove franchise teams (minimum {category === 'MEN' ? 12 : category === 'WOMEN' ? 5 : 4} for tournament), customize codes and colors, monitor purses, and inspect squad rosters.
           </p>
         </div>
 

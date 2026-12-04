@@ -548,6 +548,17 @@ class _HomeScreenState extends State<HomeScreen> {
           icon: Icons.calendar_month,
         );
       case 4:
+        final adminProvider = Provider.of<AdminProvider>(context);
+        if (adminProvider.loading) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (!adminProvider.isAdmin) {
+          return const ComingSoonView(
+            title: 'Coming Soon',
+            message: 'Live scores will be published once matches begin.',
+            icon: Icons.scoreboard,
+          );
+        }
         return const LiveScoringTab();
       case 5:
         return const StatsTab();

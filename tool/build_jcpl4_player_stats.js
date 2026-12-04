@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Build JCPL 4 stats from the Excel registrations, keeping Excel names
+ * Build JCPL 4 stats from the latest registration workbook or CSV, keeping those names
  * and attaching JCPL Season 1–3 tournament stats only (no outside career).
  *
  * Usage: node tool/build_jcpl4_player_stats.js
@@ -11,11 +11,11 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const XLSX = require(path.join(ROOT, 'cricket-auction-app/node_modules/xlsx'));
 
-function latestJcpl4Excel() {
+function latestJcpl4Registration() {
   const dir = path.join(ROOT, 'assets');
   if (!fs.existsSync(dir)) return null;
   const files = fs.readdirSync(dir)
-    .filter((name) => /^jcpl\s*4\s*regist/i.test(name) && /\.xlsx$/i.test(name))
+    .filter((name) => /^jcpl\s*4\s*regist/i.test(name) && /\.(xlsx|csv)$/i.test(name))
     .map((name) => {
       const filePath = path.join(dir, name);
       return { filePath, mtime: fs.statSync(filePath).mtimeMs };
@@ -24,7 +24,7 @@ function latestJcpl4Excel() {
   return files[0]?.filePath || null;
 }
 
-const FILE_S4 = latestJcpl4Excel();
+const FILE_S4 = latestJcpl4Registration();
 const FILE_S3_STATS = path.join(ROOT, 'assets/config/jcpl3_player_stats.json');
 const FILE_INDEX = path.join(ROOT, 'cricket-auction-app/src/data/jcplPlayerIndex.json');
 const OUT_STATS = path.join(ROOT, 'assets/config/jcpl4_player_stats.json');
@@ -55,6 +55,10 @@ const NAME_ALIASES = {
   'pradnya mahesh kulkarni': 'pradnya kulkarni',
   'ganesh raghuram': 'ganesh',
   'avi': 'avinash gupta',
+  'kanika mutreja singh': 'kanika mutreja',
+  'yoshita bhatti': 'yoshita',
+  'saket newaskar': 'saket',
+  'satish desai': 'satish',
 };
 
 function normalizeName(name) {
@@ -442,7 +446,7 @@ function writeJson(filePath, data) {
 
 function main() {
   if (!FILE_S4 || !fs.existsSync(FILE_S4)) {
-    throw new Error('Missing Excel: JCPL 4 registration workbook in assets/');
+    throw new Error('Missing JCPL 4 registration workbook or CSV in assets/');
   }
   const wb = XLSX.readFile(FILE_S4);
   const rawRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {

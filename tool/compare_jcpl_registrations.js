@@ -17,11 +17,11 @@ const ROOT = path.resolve(__dirname, '..');
 const XLSX = require(path.join(ROOT, 'cricket-auction-app/node_modules/xlsx'));
 
 const FILE_S3 = path.join(ROOT, 'assets/JCPL 3 Registration Form (Responses) (4).xlsx');
-function latestJcpl4Excel() {
+function latestJcpl4Registration() {
   const dir = path.join(ROOT, 'assets');
   if (!fs.existsSync(dir)) return null;
   const files = fs.readdirSync(dir)
-    .filter((name) => /^jcpl\s*4\s*regist/i.test(name) && /\.xlsx$/i.test(name))
+    .filter((name) => /^jcpl\s*4\s*regist/i.test(name) && /\.(xlsx|csv)$/i.test(name))
     .map((name) => {
       const filePath = path.join(dir, name);
       return { filePath, mtime: fs.statSync(filePath).mtimeMs };
@@ -30,7 +30,34 @@ function latestJcpl4Excel() {
   return files[0]?.filePath || null;
 }
 
-const FILE_S4 = latestJcpl4Excel();
+const FILE_S4 = latestJcpl4Registration();
+
+const NAME_ALIASES = {
+  'akshay': 'akshay pore',
+  'aaryan mandar joshi': 'aaryan joshi',
+  'hrishikesh baradkar': 'hrishi jade jcpl',
+  'medha vivek pawar': 'adv medha pawar jade',
+  'pankaj': 'pankaj guglani',
+  'pushkar ballal': 'pushkar b',
+  'krushhna deokar': 'krushhna jade',
+  'pallavi jadhao': 'dr pallavi jadhao',
+  'tejwardhan rathod': 'tejwardhan',
+  'prasad wagh': 'prasad sir',
+  'paras bheda': 'paras',
+  'swarnim chavan': 'swarnim s chavan',
+  'mukund dongre': 'd mukund',
+  'swapnil pusalkar': 'swapnil',
+  'swara wagh': 'swara',
+  'sharvin batwal': 'sharvin',
+  'vicky sharma': 'vicky jade',
+  'ajit bhalwankar': 'ajit',
+  'tanmay shahane': 'tanmay',
+  'pradnya mahesh kulkarni': 'pradnya kulkarni',
+  'ganesh raghuram': 'ganesh',
+  'avi': 'avinash gupta',
+  'kanika mutreja singh': 'kanika mutreja',
+  'yoshita bhatti': 'yoshita',
+};
 
 function normalizeName(name) {
   return String(name || '')
@@ -40,10 +67,6 @@ function normalizeName(name) {
     .replace(/[^a-z0-9 ]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-function tokens(name) {
-  return normalizeName(name).split(' ').filter(Boolean);
 }
 
 function col(row, test) {
@@ -110,14 +133,19 @@ function parseS4(rows) {
   return [...latest.values()];
 }
 
+function canonicalName(name) {
+  const normalized = normalizeName(name);
+  return NAME_ALIASES[normalized] || normalized;
+}
+
 function namesMatch(a, b) {
-  const na = normalizeName(a);
-  const nb = normalizeName(b);
+  const na = canonicalName(a);
+  const nb = canonicalName(b);
   if (!na || !nb) return false;
   if (na === nb) return true;
 
-  const ta = tokens(a);
-  const tb = tokens(b);
+  const ta = na.split(' ').filter(Boolean);
+  const tb = nb.split(' ').filter(Boolean);
   if (!ta.length || !tb.length) return false;
   const lastA = ta[ta.length - 1];
   const lastB = tb[tb.length - 1];
@@ -130,6 +158,11 @@ function namesMatch(a, b) {
   }
   if (ta.length === 1 && tb.includes(ta[0])) return true;
   if (tb.length === 1 && ta.includes(tb[0])) return true;
+  const shorter = ta.length <= tb.length ? ta : tb;
+  const longer = ta.length <= tb.length ? tb : ta;
+  if (shorter.length >= 2 && shorter[0] === longer[0] && shorter.every((token) => longer.includes(token))) {
+    return true;
+  }
   return false;
 }
 
@@ -144,7 +177,11 @@ function csvEscape(value) {
 }
 
 function main() {
+  if (!FILE_S4) {
+    throw new Error('Missing JCPL 4 registration workbook or CSV in assets/');
+  }
   const writeCsv = process.argv.includes('--csv');
+  console.log('JCPL 4 source:', path.basename(FILE_S4));
   const s3 = parseS3(readSheet(FILE_S3));
   const s4 = parseS4(readSheet(FILE_S4));
 

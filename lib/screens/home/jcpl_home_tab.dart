@@ -35,6 +35,7 @@ class _JcplHomeTabState extends State<JcplHomeTab> {
   void initState() {
     super.initState();
     _loadScheduleData();
+    _loadSeasonImages();
     _startAdAutoScroll();
     _startSponsorAutoScroll();
     _startCountdown();
@@ -618,10 +619,40 @@ class _JcplHomeTabState extends State<JcplHomeTab> {
     );
   }
 
+  List<String> _season1Images = const [];
+  List<String> _season2Images = const [];
+  List<String> _season3Images = const [];
+
+  Future<void> _loadSeasonImages() async {
+    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+    List<String> fromFolder(String folder) {
+      return manifest
+          .listAssets()
+          .where((path) => path.startsWith(folder) && _isSeasonImage(path))
+          .toList()
+        ..sort();
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _season1Images = fromFolder('assets/images/JCPL1/');
+      _season2Images = fromFolder('assets/images/JCPL2/');
+      _season3Images = fromFolder('assets/images/JCPL3/');
+    });
+  }
+
+  bool _isSeasonImage(String path) {
+    final lower = path.toLowerCase();
+    return lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.png') ||
+        lower.endsWith('.webp');
+  }
+
   List<_GlimpseSeason> get _glimpseSeasons => [
-        const _GlimpseSeason(title: 'Season 1', images: []),
+        _GlimpseSeason(title: 'Season 1', images: _season1Images),
         _GlimpseSeason(title: 'Season 2', images: _season2Images),
-        const _GlimpseSeason(title: 'Season 3', images: []),
+        _GlimpseSeason(title: 'Season 3', images: _season3Images),
       ];
 
   void _showGlimpsesDialog(BuildContext context) {
@@ -802,60 +833,44 @@ class _JcplHomeTabState extends State<JcplHomeTab> {
                 ),
               ),
               Expanded(
-                child: GridView.builder(
-                  padding: const EdgeInsets.all(12),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
-                    childAspectRatio: 1.3,
-                  ),
-                  itemCount: season.images.isEmpty ? 4 : season.images.length,
-                  itemBuilder: (context, index) {
-                    if (season.images.isEmpty) {
-                      return _buildPhotoPlaceholder();
-                    }
-                    return GestureDetector(
-                      onTap: () => _showFullImage(context, season.images, index),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Image.asset(
-                          season.images[index],
-                          fit: BoxFit.cover,
+                child: season.images.isEmpty
+                    ? Center(
+                        child: Text(
+                          'Photos coming soon',
+                          style: TextStyle(
+                            color: Colors.grey.shade600,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
+                      )
+                    : GridView.builder(
+                        padding: const EdgeInsets.all(12),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          crossAxisSpacing: 10,
+                          mainAxisSpacing: 10,
+                          childAspectRatio: 1.3,
+                        ),
+                        itemCount: season.images.length,
+                        itemBuilder: (context, index) {
+                          return GestureDetector(
+                            onTap: () =>
+                                _showFullImage(context, season.images, index),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Image.asset(
+                                season.images[index],
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          );
+                        },
                       ),
-                    );
-                  },
-                ),
               ),
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildPhotoPlaceholder() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.grey.shade100,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade300, style: BorderStyle.solid),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.image_outlined, size: 36, color: Colors.grey.shade400),
-          const SizedBox(height: 8),
-          Text(
-            'Coming soon',
-            style: TextStyle(
-              color: Colors.grey.shade500,
-              fontWeight: FontWeight.w600,
-              fontSize: 13,
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -895,15 +910,6 @@ class _JcplHomeTabState extends State<JcplHomeTab> {
       ),
     );
   }
-
-  static const List<String> _season2Images = [
-    'assets/images/DSC_0063.jpg',
-    'assets/images/DSC_9814.jpg',
-    'assets/images/DSC_9835.jpg',
-    'assets/images/DSC_9847.jpg',
-    'assets/images/DSC_9950.jpg',
-    'assets/images/DSC_9984.jpg',
-  ];
 
   // Keep for future use - commented out
   Widget _buildUpcomingMatchesPreview(BuildContext context) {

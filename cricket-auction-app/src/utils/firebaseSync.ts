@@ -67,6 +67,56 @@ function parseAuctionState(raw: unknown): AppStoredState | null {
   return null;
 }
 
+const DEFAULT_MENS_CVC_SHA256 = '4e16764361f0f3a5b6d9908c640fce1bb6ed4fc0112961afadecdb669e06fcb7'; // JCPL-MENS
+
+async function sha256Hex(text: string): Promise<string> {
+  if (typeof window === 'undefined' || !window.crypto?.subtle) return '';
+  const data = new TextEncoder().encode(text);
+  const hashBuffer = await window.crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(hashBuffer))
+    .map(b => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+export async function verifyMensCvcPasswordInFirestore(password: string): Promise<boolean> {
+  const trimmed = String(password || '').trim();
+  if (!trimmed) return false;
+  const candidateHash = await sha256Hex(trimmed);
+  if (!candidateHash) return trimmed === 'JCPL-MENS';
+  try {
+    initFirebase();
+    if (db) {
+      await authReady;
+      const snap = await getDoc(doc(db, STATE_COLLECTION, 'mensCvcAuth'));
+      const storedHash = snap.exists() ? String(snap.data()?.sha256 || '') : '';
+      if (storedHash) {
+        return candidateHash === storedHash;
+      }
+    }
+  } catch {}
+  return candidateHash === DEFAULT_MENS_CVC_SHA256;
+}
+
+export async function updateMensCvcPasswordInFirestore(newPassword: string): Promise<boolean> {
+  const trimmed = String(newPassword || '').trim();
+  if (!trimmed || trimmed.length < 4) return false;
+  try {
+    initFirebase();
+    if (!db) return false;
+    await authReady;
+    const sha256 = await sha256Hex(trimmed);
+    if (!sha256) return false;
+    await setDoc(doc(db, STATE_COLLECTION, 'mensCvcAuth'), {
+      sha256,
+      updatedAt: Date.now(),
+    });
+    return true;
+  } catch (err) {
+    console.warn('Failed to update Men\'s C/VC password in Firestore:', err);
+    return false;
+  }
+}
+
 export async function loadAuctionStateFromFirestore(
   category: AuctionCategory = 'MEN',
 ): Promise<AppStoredState | null> {
@@ -103,8 +153,8 @@ export async function pushAuctionStateToFirestore(
     if (category === 'MEN') {
       await setDoc(doc(db, STATE_COLLECTION, 'current'), payload);
     }
-  } catch {
-    // Permission or offline errors are ignored; local/Vite sync still applies.
+  } catch (err) {
+    console.warn('Firestore state sync failed (falling back to local/server cache):', err);
   }
 }
 

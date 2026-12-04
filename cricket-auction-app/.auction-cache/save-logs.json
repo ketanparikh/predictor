@@ -15,5 +15,22 @@
       "captainVcPreserved": true,
       "clearedDatabase": true
     }
+  },
+  {
+    "id": "restart-1796218337226",
+    "timestamp": "2026-12-02T13:32:17.226Z",
+    "type": "restart",
+    "status": "success",
+    "action": "Auction Restarted",
+    "modifiedBy": "Administrator",
+    "date": "2 December 2026",
+    "time": "07:02:17 pm",
+    "description": "Auction reset: 3 sales cleared from local storage, server, and Firestore. 0 players returned to pool. Captain & Vice-Captain allotments preserved.",
+    "metadata": {
+      "reversedCount": 3,
+      "returnedCount": 0,
+      "captainVcPreserved": true,
+      "clearedDatabase": true
+    }
   }
 ]

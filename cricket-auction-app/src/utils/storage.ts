@@ -469,7 +469,7 @@ export const loadStoredState = (category: AuctionCategory = 'MEN'): AppStoredSta
       auctionOrderMode: (rawOrderMode as AuctionOrderingMode) || 'default',
       customAuctionOrderIds: rawCustomOrderIds ? JSON.parse(rawCustomOrderIds) : undefined,
       activeAuctionSession: rawActiveSession ? JSON.parse(rawActiveSession) : null,
-      lastSaved: rawLastSaved || new Date().toISOString(),
+      lastSaved: rawLastSaved || undefined,
     };
   } catch (err) {
     console.error('Error loading stored auction state, resetting:', err);
@@ -612,12 +612,12 @@ export const applyPlayerOverrides = (
 
   return players.map((p) => {
     const patch = ovr[p.id] || (p.name ? nameMap.get(p.name.trim().toLowerCase()) : undefined);
-    if (!patch) return { ...p, grade: normalizeGrade(p.grade), basePrice: 1000 };
+    if (!patch) return { ...p, grade: normalizeGrade(p.grade), basePrice: p.basePrice ?? 1000 };
     return {
       ...p,
       ...patch,
       grade: patch.grade ? normalizeGrade(patch.grade) : normalizeGrade(p.grade),
-      basePrice: 1000,
+      basePrice: patch.basePrice ?? p.basePrice ?? 1000,
       stats: patch.stats ? { ...p.stats, ...patch.stats } : p.stats,
     };
   });

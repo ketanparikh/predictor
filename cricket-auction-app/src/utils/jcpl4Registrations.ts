@@ -566,35 +566,28 @@ export function mergeBundledCareerStats(
   for (const player of players) {
     const key = playerNameKey(player.name);
     const fresh = freshByName.get(key);
-    const keepWithoutExcel =
-      !fresh &&
-      (player.status === 'sold' ||
-        player.status === 'in_auction' ||
-        player.status === 'unsold' ||
-        Boolean(player.isCaptain) ||
-        Boolean(player.isViceCaptain));
-    if (!fresh && keepWithoutExcel) {
+    if (!fresh) {
       merged.push(player);
       continue;
     }
-    if (!fresh) continue;
     seen.add(key);
-    const nextPhoto = isDisplayablePhotoUrl(fresh.photo)
-      ? fresh.photo
-      : isDisplayablePhotoUrl(player.photo)
-        ? player.photo
+    const nextPhoto = isDisplayablePhotoUrl(player.photo)
+      ? player.photo
+      : isDisplayablePhotoUrl(fresh.photo)
+        ? fresh.photo
         : undefined;
+    const hasPlayerStats = careerStatTotal(player) > 0;
     const hasFreshStats = careerStatTotal(fresh) > 0;
     merged.push({
       ...player,
       photo: nextPhoto,
-      role: fresh.role || player.role,
-      category: fresh.category || player.category,
-      notes: fresh.notes || player.notes,
-      stats: hasFreshStats ? fresh.stats : player.stats,
-      jcplPlayerId: fresh.jcplPlayerId || player.jcplPlayerId,
-      cricheroesProfileUrl: fresh.cricheroesProfileUrl || player.cricheroesProfileUrl,
-      jcplSeasons: fresh.jcplSeasons || player.jcplSeasons,
+      role: player.role || fresh.role,
+      category: player.category || fresh.category,
+      notes: player.notes || fresh.notes,
+      stats: hasPlayerStats ? player.stats : (hasFreshStats ? fresh.stats : player.stats),
+      jcplPlayerId: player.jcplPlayerId || fresh.jcplPlayerId,
+      cricheroesProfileUrl: player.cricheroesProfileUrl || fresh.cricheroesProfileUrl,
+      jcplSeasons: player.jcplSeasons?.length ? player.jcplSeasons : fresh.jcplSeasons,
     });
   }
 

@@ -4,14 +4,14 @@
       "id": "team_1",
       "name": "Team Amol",
       "sponsor": "Reliance Sports Ltd",
-      "captain": "Amol pawar",
+      "captain": "Amol Pawar",
       "viceCaptain": "Pankaj"
     },
     {
       "id": "team_2",
       "name": "Team Rehet",
       "sponsor": "India Cements Guild",
-      "captain": "Rehet kalsi",
+      "captain": "Rehet Kalsi",
       "viceCaptain": "Vedant Rathi"
     },
     {
@@ -19,7 +19,7 @@
       "name": "Team Chetan",
       "sponsor": "United Spirits Club",
       "captain": "Chetan Sharma",
-      "viceCaptain": "Vicky sharma"
+      "viceCaptain": "Vicky Sharma"
     },
     {
       "id": "team_4",
@@ -67,7 +67,7 @@
       "id": "team_10",
       "name": "Team Gurmeet",
       "sponsor": "KPH Dream Cricket",
-      "captain": "Gurmeet Singh kalsi",
+      "captain": "Gurmeet Singh Kalsi",
       "viceCaptain": "Ashish Singh"
     },
     {
@@ -82,7 +82,7 @@
       "name": "Team Tanmay",
       "sponsor": "Torrent Sports Group",
       "captain": "Tanmay Shahane",
-      "viceCaptain": "Divit khanna"
+      "viceCaptain": "Divit Khanna"
     }
   ],
   "womensTeams": [

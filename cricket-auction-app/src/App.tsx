@@ -57,10 +57,12 @@ class AdminErrorBoundary extends React.Component<
   }
 }
 
-const AppContent: React.FC<{ onBackToSelection?: () => void }> = ({ onBackToSelection }) => {
+const AppContent: React.FC<{
+  onBackToSelection?: () => void;
+  onSelectCategory?: (category: AuctionCategory) => void;
+}> = ({ onBackToSelection, onSelectCategory }) => {
   const { startAuctionForPlayer, category, isCvcAuthenticated, isCvcAuthLoading } = useAuction();
   const { isDark } = useTheme();
-  const [mensPublicSpectatorConfirmed, setMensPublicSpectatorConfirmed] = useState(false);
   const shellClass = isDark
     ? 'auction-dark min-h-screen bg-slate-950 text-slate-100'
     : 'auction-studio min-h-screen text-indigo-950';
@@ -145,23 +147,9 @@ const AppContent: React.FC<{ onBackToSelection?: () => void }> = ({ onBackToSele
   }
 
   if (viewMode === 'spectator') {
-    if (category === 'MEN' && !mensPublicSpectatorConfirmed) {
-      return (
-        <div className={shellClass}>
-          <MensSpectatorAccessGate
-            initialMode="choose"
-            onEnterPublicSpectator={() => setMensPublicSpectatorConfirmed(true)}
-            onUnlockCvc={() => {
-              window.location.hash = 'captain-view';
-              setViewMode('captain-view');
-            }}
-          />
-        </div>
-      );
-    }
     return (
       <div className={shellClass}>
-        <SpectatorView />
+        <SpectatorView onSelectCategory={onSelectCategory} />
       </div>
     );
   }
@@ -183,7 +171,6 @@ const AppContent: React.FC<{ onBackToSelection?: () => void }> = ({ onBackToSele
             <MensSpectatorAccessGate
               initialMode="password"
               onEnterPublicSpectator={() => {
-                setMensPublicSpectatorConfirmed(true);
                 window.location.hash = 'spectator';
                 setViewMode('spectator');
               }}
@@ -337,7 +324,10 @@ export const App: React.FC = () => {
         <AuctionSelectionPage onSelectCategory={handleSelectCategory} />
       ) : (
         <AuctionProvider key={selectedCategory} category={selectedCategory}>
-          <AppContent onBackToSelection={handleBackToSelection} />
+          <AppContent
+            onBackToSelection={handleBackToSelection}
+            onSelectCategory={handleSelectCategory}
+          />
         </AuctionProvider>
       )}
     </AdminErrorBoundary>

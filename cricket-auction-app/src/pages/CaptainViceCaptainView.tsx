@@ -860,21 +860,21 @@ export const CaptainViceCaptainView: React.FC = () => {
                   <div
                     key={t.id}
                     style={{ borderLeftColor: t.color || '#eab308' }}
-                    className="p-4 rounded-2xl bg-slate-950 border border-slate-800 border-l-4 flex items-center justify-between gap-3 text-xs hover:border-slate-700 transition-all"
+                    className="p-4 rounded-2xl bg-slate-950 border border-slate-800 border-l-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between text-xs hover:border-slate-700 transition-all"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-start gap-3 min-w-0">
                       <span className={`w-9 h-9 rounded-xl border font-mono font-black text-sm flex items-center justify-center flex-shrink-0 ${rankBadgeStyle}`}>
                         #{rank}
                       </span>
-                      <span className="text-3xl flex-shrink-0">{t.logo}</span>
+                      <span className="text-2xl sm:text-3xl flex-shrink-0 leading-none">{t.logo}</span>
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-black text-white text-sm truncate">{t.name}</span>
-                          <span className="text-[10px] font-mono font-bold text-amber-400 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20">
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                          <span className="font-black text-white text-sm break-words">{t.name}</span>
+                          <span className="text-[10px] font-mono font-bold text-amber-400 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 flex-shrink-0">
                             {t.shortName}
                           </span>
                         </div>
-                        <div className="text-[11px] text-slate-400 font-mono mt-0.5">
+                        <div className="text-[11px] text-slate-400 font-mono mt-0.5 break-words">
                           Squad: <span className="text-white font-semibold">{squadCount} players</span> • Captain: {t.captain || 'TBD'}
                         </div>
                       </div>

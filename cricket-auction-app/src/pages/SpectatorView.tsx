@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuction } from '../context/AuctionContext';
+import { AuctionCategory } from '../types/auction';
 import { useTheme } from '../context/ThemeContext';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { RoleBadge } from '../components/RoleBadge';
@@ -21,7 +22,15 @@ import {
 
 type SpectatorSection = 'teams' | 'players_sold' | 'purse_ranking';
 
-export const SpectatorView: React.FC = () => {
+const SPECTATOR_AUCTIONS: { id: AuctionCategory; label: string }[] = [
+  { id: 'MEN', label: "Men's" },
+  { id: 'WOMEN', label: "Women's" },
+  { id: 'KIDS', label: 'Boys' },
+];
+
+export const SpectatorView: React.FC<{
+  onSelectCategory?: (category: AuctionCategory) => void;
+}> = ({ onSelectCategory }) => {
   const {
     category,
     tournament,
@@ -32,10 +41,10 @@ export const SpectatorView: React.FC = () => {
   } = useAuction();
   const categoryTitle =
     category === 'MEN'
-      ? "MEN'S SPECTATOR WINDOW"
+      ? "MEN'S"
       : category === 'WOMEN'
-      ? "WOMEN'S SPECTATOR WINDOW"
-      : "KIDS' SPECTATOR WINDOW";
+      ? "WOMEN'S"
+      : 'BOYS';
   const { isDark } = useTheme();
 
   const [activeTab, setActiveTab] = useState<SpectatorSection>('teams');
@@ -143,7 +152,7 @@ export const SpectatorView: React.FC = () => {
           </div>
           <div className="min-w-0">
             <h1 className="font-black text-white text-base sm:text-lg leading-tight truncate tracking-tight">
-              {tournament.name}
+              {category === 'KIDS' ? "JCPL 4 — Boys' Auction" : tournament.name}
             </h1>
             <div className={`text-[11px] font-mono flex items-center gap-2 mt-0.5 ${isDark ? 'text-slate-400' : 'text-indigo-100'}`}>
               <span className="flex items-center gap-1 text-emerald-200 font-bold">
@@ -182,6 +191,37 @@ export const SpectatorView: React.FC = () => {
           </button>
         </div>
       </header>
+
+      <div className={`px-4 sm:px-6 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar ${
+        isDark ? 'bg-slate-950 border-b border-slate-800' : 'bg-indigo-50 border-b border-violet-200'
+      }`}>
+        <span className={`text-[11px] font-black uppercase tracking-wider flex-shrink-0 ${isDark ? 'text-slate-400' : 'text-indigo-700'}`}>
+          Auction
+        </span>
+        {SPECTATOR_AUCTIONS.map((item) => {
+          const selected = category === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                if (!selected) onSelectCategory?.(item.id);
+              }}
+              className={`px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer flex-shrink-0 ${
+                selected
+                  ? isDark
+                    ? 'bg-amber-500 text-slate-950 shadow'
+                    : 'bg-indigo-600 text-white shadow'
+                  : isDark
+                    ? 'bg-slate-900 text-slate-300 border border-slate-700 hover:text-white'
+                    : 'bg-white text-indigo-700 border border-violet-200 hover:border-indigo-400'
+              }`}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
 
       {/* Broadcast Navigation Sub-bar: 3 Main Sections */}
       <div className={`backdrop-blur-md px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 overflow-x-auto no-scrollbar ${
@@ -503,27 +543,27 @@ export const SpectatorView: React.FC = () => {
                   <div
                     key={t.id}
                     style={{ borderLeftColor: t.color || '#eab308' }}
-                    className="p-4 rounded-2xl bg-slate-950 border border-slate-800 border-l-4 flex items-center justify-between gap-3 transition-all hover:border-slate-700"
+                    className="p-4 rounded-2xl bg-slate-950 border border-slate-800 border-l-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between transition-all hover:border-slate-700"
                   >
-                    <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="flex items-start gap-3 min-w-0">
                       <span className={`w-9 h-9 rounded-xl border font-mono font-black text-sm flex items-center justify-center flex-shrink-0 ${rankBadgeStyle}`}>
                         #{rank}
                       </span>
-                      <span className="text-3xl flex-shrink-0">{t.logo}</span>
+                      <span className="text-2xl sm:text-3xl flex-shrink-0 leading-none">{t.logo}</span>
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-black text-white text-sm sm:text-base truncate">{t.name}</span>
-                          <span className="text-[10px] font-mono font-bold text-amber-400 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="font-black text-white text-sm sm:text-base break-words">{t.name}</span>
+                          <span className="text-[10px] font-mono font-bold text-amber-400 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 flex-shrink-0">
                             {t.shortName}
                           </span>
                         </div>
-                        <div className="text-[11px] text-slate-400 font-mono mt-0.5">
+                        <div className="text-[11px] text-slate-400 font-mono mt-0.5 break-words">
                           Captain: {t.captain || 'TBD'}
                         </div>
                       </div>
                     </div>
 
-                    <div className="text-right font-mono flex-shrink-0">
+                    <div className="text-right font-mono flex-shrink-0 sm:pt-1">
                       <span className="px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-800 text-xs font-bold text-slate-300">
                         {squadCount} Players
                       </span>

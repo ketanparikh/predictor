@@ -163,4 +163,28 @@ void main() {
     expect(boys.single.players, ['Hridhaan Parikh']);
     expect(boys.single.captain, isNull);
   });
+
+  test('capitalizes team, captain, and player initials', () {
+    const json = '''
+{
+  "teams": [
+    {
+      "id": "women-team-3",
+      "name": "Team kanika",
+      "captain": "kanika",
+      "viceCaptain": "Pallavi Vichare",
+      "squad": ["p1"]
+    }
+  ],
+  "players": [
+    {"id": "p1", "name": "kanika", "status": "sold", "teamId": "women-team-3"}
+  ]
+}
+''';
+    final team = AuctionLiveMapper.fromStateJson(json).single;
+    expect(team.name, 'Team Kanika');
+    expect(team.captain, 'Kanika');
+    expect(team.viceCaptain, 'Pallavi Vichare');
+    expect(team.players, ['Kanika', 'Pallavi Vichare']);
+  });
 }

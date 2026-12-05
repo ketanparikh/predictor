@@ -948,7 +948,7 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
                               className="w-2.5 h-2.5 rounded-full flex-shrink-0"
                               style={{ backgroundColor: team.color || '#f97316' }}
                             />
-                            <span className="font-sans font-bold text-white text-xs truncate max-w-[130px]">
+                            <span className="font-sans font-bold text-white text-xs break-words">
                               {team.name}
                             </span>
                             {isLeadingBidder && (

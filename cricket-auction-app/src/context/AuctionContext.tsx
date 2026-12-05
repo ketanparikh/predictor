@@ -50,7 +50,7 @@ import {
 import { soundFx } from '../utils/audio';
 import { triggerSoldConfetti } from '../utils/confetti';
 import { ParsedPlayerRow } from '../utils/excelParser';
-import { bundledJcpl4AsPlayers, parsedRowToPlayer, reattachAllottedSquads, regradeAuctionPlayers, syncPlayersWithRegistration } from '../utils/jcpl4Registrations';
+import { alignPursesFromPlayers, bundledJcpl4AsPlayers, parsedRowToPlayer, reattachAllottedSquads, regradeAuctionPlayers, syncPlayersWithRegistration } from '../utils/jcpl4Registrations';
 import { validatePurchase, calculateMaxAllowableBidForPlayer, getTeamGradeMetrics, TeamGradeMetrics, captainFixedCost } from '../utils/auctionValidation';
 import { normalizeGrade, isGradeMatch, canonicalPlayerNameKey, deduplicatePlayers } from '../utils/gradeUtils';
 
@@ -499,8 +499,8 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       const prices = sanitized.rules?.gradeBasePrices || initialAuctionRules.gradeBasePrices!;
       const registered = syncPlayersWithRegistration(sanitized.players || [], prices, rosterCategory, sanitized.teams || []);
       const linked = reattachAllottedSquads(sanitized.teams || [], registered, rosterCategory);
-      sanitized.teams = linked.teams;
       const deduplicated = deduplicatePlayers(linked.players);
+      sanitized.teams = alignPursesFromPlayers(linked.teams, deduplicated, sanitized.transactions || []);
       const players = category === 'MEN'
         ? regradeAuctionPlayers(deduplicated, prices, false)
         : deduplicated;
@@ -711,7 +711,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
           .filter(tx => !tx.undone && tx.teamId === t.id)
           .reduce((sum, tx) => sum + (tx.soldPrice || 0), 0);
 
-        const expectedSpent = leadershipCost + txSpent;
+        const expectedSpent = Math.max(leadershipCost + txSpent, t.totalSpent || 0);
         const startBudget = t.startingBudget || 100000;
         const expectedRemaining = Math.max(0, startBudget - expectedSpent);
 
@@ -862,14 +862,15 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       const rosterCategory = category === 'WOMEN' ? 'womens' : category === 'KIDS' ? 'kids' : 'mens';
       const registered = syncPlayersWithRegistration(payload.players || [], prices, rosterCategory, payload.teams || []);
       const linked = reattachAllottedSquads(payload.teams || [], registered, rosterCategory);
+      const linkedPlayers = deduplicatePlayers(
+        category === 'MEN'
+          ? regradeAuctionPlayers(linked.players, prices, false)
+          : linked.players,
+      );
       payload = {
         ...payload,
-        teams: linked.teams,
-        players: deduplicatePlayers(
-          category === 'MEN'
-            ? regradeAuctionPlayers(linked.players, prices, false)
-            : linked.players,
-        ),
+        teams: alignPursesFromPlayers(linked.teams, linkedPlayers, payload.transactions || []),
+        players: linkedPlayers,
       };
       try {
         if (typeof window !== 'undefined' && checkIsSpectatorOrProjector()) {

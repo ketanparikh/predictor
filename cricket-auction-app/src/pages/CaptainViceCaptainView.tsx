@@ -9,6 +9,7 @@ import { Player } from '../types/auction';
 import { deduplicatePlayers, isGradeMatch, normalizeGrade } from '../utils/gradeUtils';
 import {
   Trophy,
+  Eye,
   Shield,
   Users,
   Radio,
@@ -30,7 +31,9 @@ import {
 
 type CVCViewTab = 'purse_overview' | 'live_bidding' | 'players_sold' | 'purse_rankings' | 'player_database';
 
-export const CaptainViceCaptainView: React.FC = () => {
+export const CaptainViceCaptainView: React.FC<{
+  onOpenSpectator?: () => void;
+}> = ({ onOpenSpectator }) => {
   const {
     category,
     hasGrades,
@@ -327,6 +330,21 @@ export const CaptainViceCaptainView: React.FC = () => {
         isDark ? 'bg-slate-950/80 border-b border-slate-800' : 'bg-white/80 border-b border-violet-200'
       }`}>
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={onOpenSpectator}
+            className={tabBtn(false)}
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>Spectator</span>
+          </button>
+          <button
+            type="button"
+            className={tabBtn(true)}
+          >
+            <Crown className="w-3.5 h-3.5" />
+            <span>Captains</span>
+          </button>
           <button
             onClick={() => setActiveTab('purse_overview')}
             className={tabBtn(activeTab === 'purse_overview')}

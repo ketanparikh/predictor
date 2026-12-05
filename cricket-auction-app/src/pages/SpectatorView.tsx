@@ -30,7 +30,8 @@ const SPECTATOR_AUCTIONS: { id: AuctionCategory; label: string }[] = [
 
 export const SpectatorView: React.FC<{
   onSelectCategory?: (category: AuctionCategory) => void;
-}> = ({ onSelectCategory }) => {
+  onOpenCaptains?: () => void;
+}> = ({ onSelectCategory, onOpenCaptains }) => {
   const {
     category,
     tournament,
@@ -59,7 +60,7 @@ export const SpectatorView: React.FC<{
   // Dynamic Purse Ranking: sorted from highest remaining purse to lowest (no financial figures exposed)
   const purseRankedTeams = useMemo(() => {
     return [...teams].sort((a, b) => {
-      if (typeof a.purseRank === 'number' && typeof b.purseRank === 'number' && a.purseRank !== b.purseRank) {
+      if (category === 'MEN' && typeof a.purseRank === 'number' && typeof b.purseRank === 'number' && a.purseRank !== b.purseRank) {
         return a.purseRank - b.purseRank;
       }
       if (b.remainingBudget !== a.remainingBudget) {
@@ -67,7 +68,7 @@ export const SpectatorView: React.FC<{
       }
       return a.name.localeCompare(b.name);
     });
-  }, [teams]);
+  }, [teams, category]);
 
   // Helper to get all players belonging to a team (covers bidding, Direct Sell, Direct Add, Captain/VC)
   const getTeamPlayers = (teamId: string, squadIds: string[]) => {
@@ -196,6 +197,28 @@ export const SpectatorView: React.FC<{
         isDark ? 'bg-slate-950 border-b border-slate-800' : 'bg-indigo-50 border-b border-violet-200'
       }`}>
         <span className={`text-[11px] font-black uppercase tracking-wider flex-shrink-0 ${isDark ? 'text-slate-400' : 'text-indigo-700'}`}>
+          View
+        </span>
+        <button
+          type="button"
+          className={`px-4 py-2 rounded-xl text-xs font-black cursor-pointer flex-shrink-0 ${
+            isDark ? 'bg-amber-500 text-slate-950 shadow' : 'bg-indigo-600 text-white shadow'
+          }`}
+        >
+          Spectator
+        </button>
+        <button
+          type="button"
+          onClick={onOpenCaptains}
+          className={`px-4 py-2 rounded-xl text-xs font-black cursor-pointer flex-shrink-0 ${
+            isDark
+              ? 'bg-slate-900 text-slate-300 border border-slate-700 hover:text-white'
+              : 'bg-white text-indigo-700 border border-violet-200 hover:border-indigo-400'
+          }`}
+        >
+          Captains
+        </button>
+        <span className={`ml-2 text-[11px] font-black uppercase tracking-wider flex-shrink-0 ${isDark ? 'text-slate-400' : 'text-indigo-700'}`}>
           Auction
         </span>
         {SPECTATOR_AUCTIONS.map((item) => {
@@ -345,26 +368,26 @@ export const SpectatorView: React.FC<{
                   >
                     <div className="space-y-4">
                       {/* Franchise Card Header */}
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+                        <div className="flex items-start gap-3 min-w-0">
                           <span className="text-3xl p-2.5 rounded-2xl bg-slate-950 border border-slate-800 shadow-inner flex-shrink-0">
                             {team.logo}
                           </span>
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <h3 className="font-black text-white text-base leading-tight truncate">{team.name}</h3>
-                              <span className="text-amber-400 font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20">
+                              <h3 className="font-black text-white text-base leading-tight break-words">{team.name}</h3>
+                              <span className="text-amber-400 font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 flex-shrink-0">
                                 {team.shortName}
                               </span>
                             </div>
-                            <div className="text-xs text-amber-300 font-medium flex items-center gap-1 mt-1">
-                              <Crown className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
-                              <span className="truncate">Captain: {team.captain || 'TBD'}</span>
+                            <div className="text-xs text-amber-300 font-medium flex items-start gap-1 mt-1">
+                              <Crown className="w-3.5 h-3.5 text-amber-400 flex-shrink-0 mt-0.5" />
+                              <span className="break-words">Captain: {team.captain || 'TBD'}</span>
                             </div>
                           </div>
                         </div>
 
-                        <span className="px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono font-bold text-slate-300 flex-shrink-0">
+                        <span className="self-start px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono font-bold text-slate-300 flex-shrink-0">
                           {squadPlayers.length} Players
                         </span>
                       </div>
@@ -493,8 +516,8 @@ export const SpectatorView: React.FC<{
                                 key={p.id}
                                 className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between text-xs gap-2"
                               >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <span className="font-semibold text-white truncate">{p.name}</span>
+                                <div className="flex items-start gap-2 min-w-0">
+                                  <span className="font-semibold text-white break-words">{p.name}</span>
                                   {p.isCaptain && <span title="Captain" className="text-[11px] flex-shrink-0">👑</span>}
                                   {p.isViceCaptain && <span title="Vice-Captain" className="text-[11px] flex-shrink-0">⭐</span>}
                                 </div>
@@ -563,7 +586,12 @@ export const SpectatorView: React.FC<{
                       </div>
                     </div>
 
-                    <div className="text-right font-mono flex-shrink-0 sm:pt-1">
+                    <div className="text-right font-mono flex-shrink-0 sm:pt-1 flex flex-col items-end gap-1">
+                      {category !== 'MEN' && (
+                        <span className="px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-xs font-bold text-emerald-300">
+                          {(t.remainingBudget ?? 0).toLocaleString('en-IN')} left
+                        </span>
+                      )}
                       <span className="px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-800 text-xs font-bold text-slate-300">
                         {squadCount} Players
                       </span>

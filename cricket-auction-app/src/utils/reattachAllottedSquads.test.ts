@@ -101,6 +101,8 @@ describe('reattachAllottedSquads', () => {
     expect(akshita?.name).toBe('Akshita');
     expect(akshita?.teamId).toBe('women-team-2');
     expect(akshita?.isViceCaptain).toBe(true);
+    expect(akshita?.soldPrice).toBe(11000);
+    expect(linked.players.find((item) => item.id === 'new-pallavi')?.soldPrice).toBe(20000);
   });
 
   it('leaves a squad alone when its player ids still exist', () => {

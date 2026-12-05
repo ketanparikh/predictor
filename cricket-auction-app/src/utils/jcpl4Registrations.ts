@@ -496,6 +496,48 @@ export function syncPlayersWithRegistration(
   return mergeBundledCareerStats(kept, prices, category);
 }
 
+/** Sale prices that were stored on the old women's player records before the roster was replaced. */
+const RECOVERED_WOMENS_SOLD_PRICES: Record<string, number> = {
+  'khushboo behede': 5000,
+  'khushboo': 5000,
+  'akshita': 11000,
+  'pallavi vichare': 20000,
+  'priya narayanan': 20000,
+  'pradnya mahesh kulkarni': 12500,
+};
+
+function recoverSoldPrice(player: Player) {
+  if (player.soldPrice != null && player.soldPrice > 0) return;
+  const price = RECOVERED_WOMENS_SOLD_PRICES[playerNameKey(player.name)];
+  if (price != null) player.soldPrice = price;
+}
+
+export function alignPursesFromPlayers(
+  teams: Team[],
+  players: Player[],
+  transactions: Array<{ undone?: boolean; teamId: string; soldPrice?: number | null }> = [],
+): Team[] {
+  return teams.map((team) => {
+    const squadIds = new Set(team.squad || []);
+    const spentFromPlayers = players.reduce((sum, player) => {
+      const onTeam = player.teamId === team.id || squadIds.has(player.id);
+      if (!onTeam || player.status === 'upcoming' || player.status === 'unsold') return sum;
+      return sum + (Number(player.soldPrice) || 0);
+    }, 0);
+    const txSpent = transactions
+      .filter((tx) => !tx.undone && tx.teamId === team.id)
+      .reduce((sum, tx) => sum + (Number(tx.soldPrice) || 0), 0);
+    const spent = Math.max(spentFromPlayers, txSpent, team.totalSpent || 0);
+    const start = team.startingBudget || 0;
+    if (!start) return { ...team, totalSpent: spent };
+    return {
+      ...team,
+      totalSpent: spent,
+      remainingBudget: Math.max(0, start - spent),
+    };
+  });
+}
+
 function findAllottedPlayer(players: Player[], label: string): Player | undefined {
   const key = playerNameKey(label);
   if (!key) return undefined;
@@ -567,6 +609,7 @@ export function reattachAllottedSquads(
   const mark = (player: Player, teamId: string, role: 'captain' | 'vice' | 'squad') => {
     player.teamId = teamId;
     if (player.status !== 'in_auction') player.status = 'sold';
+    recoverSoldPrice(player);
     if (role === 'captain') {
       player.isCaptain = true;
       player.captainOfTeamId = teamId;

@@ -63,6 +63,28 @@ const AppContent: React.FC<{
 }> = ({ onBackToSelection, onSelectCategory }) => {
   const { startAuctionForPlayer, category, isCvcAuthenticated, isCvcAuthLoading } = useAuction();
   const { isDark } = useTheme();
+  const [publicSpectatorChosen, setPublicSpectatorChosen] = useState(() => {
+    try {
+      return sessionStorage.getItem('jcpl_public_spectator') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const choosePublicSpectator = () => {
+    try {
+      sessionStorage.setItem('jcpl_public_spectator', '1');
+    } catch {}
+    setPublicSpectatorChosen(true);
+  };
+  const openCaptainsView = () => {
+    window.location.hash = 'captain-view';
+    setViewMode('captain-view');
+  };
+  const openSpectatorView = () => {
+    choosePublicSpectator();
+    window.location.hash = 'spectator';
+    setViewMode('spectator');
+  };
   const shellClass = isDark
     ? 'auction-dark min-h-screen bg-slate-950 text-slate-100'
     : 'auction-studio min-h-screen text-indigo-950';
@@ -147,9 +169,20 @@ const AppContent: React.FC<{
   }
 
   if (viewMode === 'spectator') {
+    if (!publicSpectatorChosen) {
+      return (
+        <div className={shellClass}>
+          <MensSpectatorAccessGate
+            initialMode="choose"
+            onEnterPublicSpectator={choosePublicSpectator}
+            onUnlockCvc={openCaptainsView}
+          />
+        </div>
+      );
+    }
     return (
       <div className={shellClass}>
-        <SpectatorView onSelectCategory={onSelectCategory} />
+        <SpectatorView onSelectCategory={onSelectCategory} onOpenCaptains={openCaptainsView} />
       </div>
     );
   }
@@ -170,10 +203,7 @@ const AppContent: React.FC<{
           <div className={shellClass}>
             <MensSpectatorAccessGate
               initialMode="password"
-              onEnterPublicSpectator={() => {
-                window.location.hash = 'spectator';
-                setViewMode('spectator');
-              }}
+              onEnterPublicSpectator={openSpectatorView}
               onUnlockCvc={() => {
                 window.location.hash = 'captain-view';
                 setViewMode('captain-view');
@@ -185,7 +215,7 @@ const AppContent: React.FC<{
     }
     return (
       <div className={shellClass}>
-        <CaptainViceCaptainView />
+        <CaptainViceCaptainView onOpenSpectator={openSpectatorView} />
       </div>
     );
   }

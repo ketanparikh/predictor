@@ -410,7 +410,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
         setIsCvcAuthenticated(true);
         return { success: true };
       }
-      return { success: false, error: 'Incorrect password. Access to Men\'s C/VC Window denied.' };
+      return { success: false, error: 'Incorrect password. Access to the captains view denied.' };
     } catch {
       return { success: false, error: 'Unable to verify password. Please try again.' };
     }

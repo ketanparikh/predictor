@@ -199,7 +199,7 @@ const AppContent: React.FC<{
         return (
           <div className={`${shellClass} flex items-center justify-center`}>
             <div className="text-sm font-mono text-amber-400 animate-pulse">
-              Verifying Men&apos;s C/VC authorization...
+              Verifying captain authorization...
             </div>
           </div>
         );

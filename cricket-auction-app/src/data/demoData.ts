@@ -4,7 +4,7 @@ export const initialTournamentInfo: TournamentInfo = {
   name: 'JCPL 4',
   season: 'Season 4',
   organizer: 'JCPL Tournament Committee',
-  venue: 'Grand Arena Club & Sports Complex',
+  venue: 'Jade Club House',
 };
 
 export const initialAuctionRules: AuctionRules = {

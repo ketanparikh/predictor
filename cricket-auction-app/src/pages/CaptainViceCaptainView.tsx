@@ -7,6 +7,7 @@ import { GradeBadge } from '../components/GradeBadge';
 import { PlayerPhoto } from '../components/PlayerPhoto';
 import { Player } from '../types/auction';
 import { deduplicatePlayers, isGradeMatch, normalizeGrade } from '../utils/gradeUtils';
+import { playerBelongsToAuctionCategory } from '../utils/jcpl4Registrations';
 import {
   Trophy,
   Shield,
@@ -106,9 +107,13 @@ export const CaptainViceCaptainView: React.FC = () => {
       });
   }, [canonicalPlayers, dbSearchTerm, dbGradeFilter, dbStatusFilter, dbSortBy, currentPlayer]);
 
+  const auctionPlayers = useMemo(
+    () => players.filter(p => playerBelongsToAuctionCategory(p, category)),
+    [players, category]
+  );
   const soldPlayers = useMemo(
-    () => players.filter(p => p.status === 'sold' || Boolean(p.teamId)),
-    [players]
+    () => auctionPlayers.filter(p => p.status === 'sold' || Boolean(p.teamId)),
+    [auctionPlayers]
   );
 
   const activeTransactions = useMemo(
@@ -250,7 +255,7 @@ export const CaptainViceCaptainView: React.FC = () => {
             </span>
           ) : (
             <span>
-              STANDBY FOR NEXT LOT • {soldPlayers.length}/{players.length} PLAYERS SOLD • {teams.length} FRANCHISES
+              STANDBY FOR NEXT LOT • {soldPlayers.length}/{auctionPlayers.length} PLAYERS SOLD • {teams.length} FRANCHISES
             </span>
           )}
         </div>
@@ -373,7 +378,7 @@ export const CaptainViceCaptainView: React.FC = () => {
 
         <div className="hidden lg:flex items-center gap-4 text-xs font-mono text-slate-400">
           <div>
-            Pool Sold: <span className="text-amber-400 font-bold">{soldPlayers.length}</span> / {players.length}
+            Pool Sold: <span className="text-amber-400 font-bold">{soldPlayers.length}</span> / {auctionPlayers.length}
           </div>
           <div>•</div>
           <div>

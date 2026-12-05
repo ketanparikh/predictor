@@ -444,6 +444,21 @@ export function isRegistrationForAuction(
   return text.includes('boy') || text.includes('girl');
 }
 
+/** Players who belong in this auction. The boys auction does not include girls. */
+export function playerBelongsToAuctionCategory(
+  player: { registrationCategory?: string; notes?: string; gender?: string; category?: string },
+  category: 'MEN' | 'WOMEN' | 'KIDS',
+): boolean {
+  const text = `${player.registrationCategory || ''} ${player.notes || ''} ${player.gender || ''} ${player.category || ''}`.toLowerCase();
+  const isGirl = /\bgirls?\b/.test(text);
+  const isBoy = /\bboys?\b/.test(text);
+  const isWoman = /\bwomen\b/.test(text) || (/\bfemale\b/.test(text) && !isGirl);
+  const isMan = /\bmen\b/.test(text) || (/\bmale\b/.test(text) && !/\bfemale\b/.test(text));
+  if (category === 'WOMEN') return isWoman;
+  if (category === 'KIDS') return isBoy;
+  return isMan && !isWoman && !isBoy && !isGirl;
+}
+
 export function bundledJcpl4AsPlayers(
   prices: GradeBasePrices,
   category: RegistrationAuctionCategory = 'mens',

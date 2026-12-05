@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuction } from '../context/AuctionContext';
+import { playerBelongsToAuctionCategory } from '../utils/jcpl4Registrations';
 import { AuctionCategory } from '../types/auction';
 import { useTheme } from '../context/ThemeContext';
 import { ThemeToggle } from '../components/ThemeToggle';
@@ -51,9 +52,13 @@ export const SpectatorView: React.FC<{
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [selectedTeamFilter, setSelectedTeamFilter] = useState<string>('all');
 
+  const auctionPlayers = useMemo(
+    () => players.filter(p => playerBelongsToAuctionCategory(p, category)),
+    [players, category]
+  );
   const soldPlayers = useMemo(
-    () => players.filter(p => Boolean(p.teamId) && (p.status === 'sold' || p.isCaptain || p.isViceCaptain)),
-    [players]
+    () => auctionPlayers.filter(p => Boolean(p.teamId) && (p.status === 'sold' || p.isCaptain || p.isViceCaptain)),
+    [auctionPlayers]
   );
 
   // Dynamic Purse Ranking: sorted from highest remaining purse to lowest (no financial figures exposed)
@@ -130,7 +135,7 @@ export const SpectatorView: React.FC<{
             </span>
           ) : (
             <span>
-              STANDBY FOR NEXT LOT • {soldPlayers.length}/{players.length} PLAYERS SOLD • {teams.length} FRANCHISE TEAMS COMPETING
+              STANDBY FOR NEXT LOT • {soldPlayers.length}/{auctionPlayers.length} PLAYERS SOLD • {teams.length} FRANCHISE TEAMS COMPETING
             </span>
           )}
         </div>
@@ -255,7 +260,7 @@ export const SpectatorView: React.FC<{
 
         <div className="hidden lg:flex items-center gap-4 text-xs font-mono text-slate-400">
           <div>
-            Pool Sold: <span className="text-amber-400 font-bold">{soldPlayers.length}</span> / {players.length}
+            Pool Sold: <span className="text-amber-400 font-bold">{soldPlayers.length}</span> / {auctionPlayers.length}
           </div>
           {currentPlayer && (
             <>

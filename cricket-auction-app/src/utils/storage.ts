@@ -345,8 +345,18 @@ export function sanitizeAuctionState(state: AppStoredState, category: AuctionCat
     state.players || [],
     state.currentPlayerId || null
   );
+  const tournament = state.tournament
+    ? {
+        ...state.tournament,
+        venue:
+          !state.tournament.venue || state.tournament.venue === 'Grand Arena Club & Sports Complex'
+            ? 'Jade Club House'
+            : state.tournament.venue,
+      }
+    : state.tournament;
   return {
     ...state,
+    tournament,
     rules,
     teams,
     players: sanitizedPlayers.map((player) => ({

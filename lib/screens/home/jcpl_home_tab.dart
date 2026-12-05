@@ -415,140 +415,46 @@ class _JcplHomeTabState extends State<JcplHomeTab> {
     );
   }
 
-  // Registration Bar - Dynamic with animation
   Widget _buildRegistrationBar(BuildContext context) {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppTheme.secondaryColor, AppTheme.accentColor],
-        ),
+        color: const Color(0xFFF4F6FB),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withOpacity(0.3), width: 1),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.accentColor.withOpacity(0.4),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-            spreadRadius: 1,
-          ),
-        ],
+        border: Border.all(color: AppTheme.primaryColor.withValues(alpha: 0.18)),
       ),
-      child: Stack(
-        children: [
-          // Decorative elements
-          Positioned(
-            left: -10,
-            top: -10,
-            child: Icon(
-              Icons.sports_cricket,
-              size: 50,
-              color: Colors.white.withOpacity(0.15),
-            ),
-          ),
-          Positioned(
-            right: 80,
-            bottom: -5,
-            child: Icon(
-              Icons.celebration,
-              size: 35,
-              color: Colors.white.withOpacity(0.15),
-            ),
-          ),
-          // Content
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: Row(
-              children: [
-                // Animated pulse dot
-                TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0.8, end: 1.2),
-                  duration: const Duration(milliseconds: 800),
-                  builder: (context, scale, child) {
-                    return Transform.scale(
-                      scale: scale,
-                      child: Container(
-                        width: 12,
-                        height: 12,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.white.withOpacity(0.8),
-                              blurRadius: 8,
-                              spreadRadius: 3,
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                  onEnd: () {},
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text(
-                        '🎉 REGISTRATIONS OPEN!',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Join the cricket action now!',
-                        style: TextStyle(
-                          color: Colors.white.withOpacity(0.9),
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                ElevatedButton(
-                  onPressed: () {
-                    html.window.open(
-                      'https://docs.google.com/forms/d/e/1FAIpQLSeBlMHdbsJVnpRTG3m48LT2IAyyRrJ9z0GriJSNbZFqfr6M2w/viewform',
-                      '_blank',
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: AppTheme.secondaryColor,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 18, vertical: 10),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(25),
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        child: Row(
+          children: [
+            Icon(Icons.lock_outline, color: AppTheme.secondaryColor, size: 28),
+            SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Registration Closed',
+                    style: TextStyle(
+                      color: AppTheme.secondaryColor,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
                     ),
-                    elevation: 4,
-                    shadowColor: Colors.black26,
                   ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.sports_cricket, size: 16),
-                      SizedBox(width: 6),
-                      Text(
-                        'JOIN',
-                        style: TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 14),
-                      ),
-                    ],
+                  SizedBox(height: 2),
+                  Text(
+                    'JCPL 4 player registration is now closed.',
+                    style: TextStyle(
+                      color: Color(0xFF5C6578),
+                      fontSize: 12,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

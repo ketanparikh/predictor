@@ -1,5 +1,5 @@
 import bundled from '../data/jcpl4Registrations.json';
-import type { GradeBasePrices, Player, PlayerGrade } from '../types/auction';
+import type { GradeBasePrices, Player, PlayerGrade, Team } from '../types/auction';
 import { normalizeGrade } from './gradeUtils';
 import type { ParsedPlayerRow } from './excelParser';
 import { calculateRecommendedGrade, isDisplayablePhotoUrl, pickPhotoFromRow } from './excelParser';
@@ -466,25 +466,180 @@ export function syncPlayersWithRegistration(
   players: Player[],
   prices: GradeBasePrices,
   category: RegistrationAuctionCategory = 'mens',
+  teams: Team[] = [],
 ): Player[] {
   const fresh = bundledJcpl4AsPlayers(prices, category);
   if (!fresh.length) return players;
   const freshNames = new Set(fresh.map((player) => playerNameKey(player.name)));
+  const squadIds = new Set(teams.flatMap((team) => team.squad || []));
+  const hasAllotment = teams.some((team) =>
+    (team.squad || []).length > 0 ||
+    Boolean(team.captain && !/tba/i.test(team.captain)) ||
+    Boolean(team.viceCaptain && !/tba/i.test(team.viceCaptain)),
+  );
   const hasLiveLot = players.some((player) =>
     player.status === 'sold' ||
     player.status === 'in_auction' ||
     player.isCaptain ||
-    player.isViceCaptain,
+    player.isViceCaptain ||
+    squadIds.has(player.id),
   );
-  if (!hasLiveLot) return fresh;
+  if (!hasLiveLot && !hasAllotment) return fresh;
   const kept = players.filter((player) =>
     freshNames.has(playerNameKey(player.name)) ||
     player.status === 'sold' ||
     player.status === 'in_auction' ||
     player.isCaptain ||
-    player.isViceCaptain,
+    player.isViceCaptain ||
+    squadIds.has(player.id),
   );
   return mergeBundledCareerStats(kept, prices, category);
+}
+
+function findAllottedPlayer(players: Player[], label: string): Player | undefined {
+  const key = playerNameKey(label);
+  if (!key) return undefined;
+  const exact = players.filter((player) => playerNameKey(player.name) === key);
+  if (exact.length === 1) return exact[0];
+  const first = key.split(' ')[0];
+  if (!first || first.length < 3) return undefined;
+  const byFirst = players.filter((player) => {
+    const nameKey = playerNameKey(player.name);
+    return nameKey === first || nameKey.startsWith(`${first} `);
+  });
+  return byFirst.length === 1 ? byFirst[0] : undefined;
+}
+
+function blankAllottedPlayer(id: string, name: string, teamId: string, role: 'captain' | 'vice', gender: string): Player {
+  return {
+    id,
+    name,
+    age: 24,
+    ageCategory: 'Above 15',
+    gender,
+    experience: 0,
+    role: 'Batsman',
+    battingStyle: 'Right-hand bat',
+    bowlingStyle: 'Right-arm medium',
+    grade: 'B',
+    basePrice: 1000,
+    status: 'sold',
+    teamId,
+    isCaptain: role === 'captain',
+    isViceCaptain: role === 'vice',
+    captainOfTeamId: role === 'captain' ? teamId : undefined,
+    viceCaptainOfTeamId: role === 'vice' ? teamId : undefined,
+    isPreAssignedCaptain: role === 'captain',
+    isPreAssignedViceCaptain: role === 'vice',
+    isSponsored: false,
+    auctionOrder: 0,
+    stats: {
+      matches: 0,
+      runs: 0,
+      average: 0,
+      strikeRate: 0,
+      highestScore: 0,
+      fifties: 0,
+      hundreds: 0,
+      wickets: 0,
+      bowlingAverage: 0,
+      economyRate: 0,
+      bestBowling: '',
+      catches: 0,
+      stumpings: 0,
+    },
+  };
+}
+
+/**
+ * Team squads can still name captains after the player list was replaced.
+ * Point those squads at the current players so the spectator view can show them.
+ */
+export function reattachAllottedSquads(
+  teams: Team[],
+  players: Player[],
+  category: RegistrationAuctionCategory = 'mens',
+): { teams: Team[]; players: Player[] } {
+  const nextPlayers = players.map((player) => ({ ...player }));
+  const byId = new Map(nextPlayers.map((player) => [player.id, player]));
+  const gender = category === 'womens' ? 'Female' : 'Male';
+
+  const mark = (player: Player, teamId: string, role: 'captain' | 'vice' | 'squad') => {
+    player.teamId = teamId;
+    if (player.status !== 'in_auction') player.status = 'sold';
+    if (role === 'captain') {
+      player.isCaptain = true;
+      player.captainOfTeamId = teamId;
+      player.isPreAssignedCaptain = true;
+    } else if (role === 'vice') {
+      player.isViceCaptain = true;
+      player.viceCaptainOfTeamId = teamId;
+      player.isPreAssignedViceCaptain = true;
+    }
+  };
+
+  const nextTeams = teams.map((team) => {
+    const squad = [...(team.squad || [])];
+    const squadResolves = squad.length > 0 && squad.every((id) => byId.has(id));
+    if (squadResolves) {
+      for (const id of squad) {
+        const player = byId.get(id);
+        if (!player) continue;
+        const role = team.captain && playerNameKey(player.name) === playerNameKey(team.captain)
+          ? 'captain'
+          : team.viceCaptain && playerNameKey(player.name) === playerNameKey(team.viceCaptain)
+            ? 'vice'
+            : 'squad';
+        mark(player, team.id, role);
+      }
+      return team;
+    }
+
+    const assignments: Array<{ id?: string; name: string; role: 'captain' | 'vice' }> = [];
+    if (team.captain && !/tba/i.test(team.captain)) {
+      assignments.push({ id: squad[0], name: team.captain, role: 'captain' });
+    }
+    if (team.viceCaptain && !/tba/i.test(team.viceCaptain)) {
+      assignments.push({ id: squad[1], name: team.viceCaptain, role: 'vice' });
+    }
+    if (!assignments.length) return team;
+
+    const resolvedIds: string[] = [];
+    let captainPlayer: Player | undefined;
+    let vicePlayer: Player | undefined;
+    for (const assignment of assignments) {
+      let player = assignment.id ? byId.get(assignment.id) : undefined;
+      if (!player) player = findAllottedPlayer(nextPlayers, assignment.name);
+      if (!player) {
+        const id = assignment.id && !byId.has(assignment.id)
+          ? assignment.id
+          : `allotted-${team.id}-${assignment.role}`;
+        player = blankAllottedPlayer(id, assignment.name, team.id, assignment.role, gender);
+        nextPlayers.push(player);
+        byId.set(player.id, player);
+      }
+      mark(player, team.id, assignment.role);
+      if (assignment.role === 'captain') captainPlayer = player;
+      else vicePlayer = player;
+      if (!resolvedIds.includes(player.id)) resolvedIds.push(player.id);
+    }
+    for (const id of squad) {
+      const player = byId.get(id);
+      if (!player || resolvedIds.includes(player.id)) continue;
+      mark(player, team.id, 'squad');
+      resolvedIds.push(player.id);
+    }
+    return {
+      ...team,
+      captain: captainPlayer?.name || team.captain,
+      captainPlayerId: captainPlayer?.id || team.captainPlayerId,
+      viceCaptain: vicePlayer?.name || team.viceCaptain,
+      viceCaptainPlayerId: vicePlayer?.id || team.viceCaptainPlayerId,
+      squad: resolvedIds,
+    };
+  });
+
+  return { teams: nextTeams, players: nextPlayers };
 }
 
 function playerNameKey(name: string): string {

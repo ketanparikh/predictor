@@ -31,6 +31,7 @@ import {
   loadPlayerOverrides as _loadPlayerOverrides,
   savePlayerOverride as _savePlayerOverride,
   saveAllPlayerOverrides as _saveAllPlayerOverrides,
+  replacePlayerOverrides as _replacePlayerOverrides,
   applyPlayerOverrides,
   sanitizeAuctionState,
   sanitizeSingleActiveAuctionPlayer,
@@ -39,6 +40,7 @@ import {
   ensureAdminSession,
 } from '../utils/storage';
 import {
+  loadAuctionCloud,
   loadAuctionStateFromFirestore,
   pushAuctionStateToFirestore,
   pushPlayerStatsCatalogToFirestore,
@@ -490,11 +492,12 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       soundFx.setEnabled(stored.rules?.soundEnabled);
     };
 
-    const withRoster = (state: AppStoredState): AppStoredState => {
+    const withRoster = (state: AppStoredState, sharedOverrides?: Record<string, Partial<Player>>): AppStoredState => {
       const sanitized = sanitizeAuctionState(state, category);
+      const overrides = sharedOverrides ?? loadPlayerOverrides();
       if (category !== 'MEN') {
         const deduplicated = deduplicatePlayers(sanitized.players || []);
-        const finalPlayers = applyPlayerOverrides(deduplicated, loadPlayerOverrides());
+        const finalPlayers = applyPlayerOverrides(deduplicated, overrides);
         const { sanitizedPlayers, sanitizedCurrentPlayerId } = sanitizeSingleActiveAuctionPlayer(
           deduplicatePlayers(finalPlayers),
           sanitized.currentPlayerId ?? null
@@ -518,7 +521,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
         false, // preserve assigned grades!
       );
       // Ensure overrides are applied to the final roster so admin edits never revert
-      const finalPlayers = applyPlayerOverrides(players, loadPlayerOverrides());
+      const finalPlayers = applyPlayerOverrides(players, overrides);
       const { sanitizedPlayers, sanitizedCurrentPlayerId } = sanitizeSingleActiveAuctionPlayer(
         deduplicatePlayers(finalPlayers),
         sanitized.currentPlayerId ?? null
@@ -546,22 +549,32 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
     void (async () => {
       if (isMensCvcWindow) {
         if (!cvcToken) return;
+        let applied = false;
         try {
           const res = await fetch('/api/cvc-state?category=MEN', {
             headers: { Authorization: `Bearer ${cvcToken}` },
           });
-          if (res.status === 401) {
+          if (res.status === 401 && !String(cvcToken).startsWith('fb-cvc-')) {
             await logoutMensCvc();
             return;
           }
           if (res.ok) {
             const data = await res.json();
-            if (!cancelled && data) {
+            if (!cancelled && data?.players && data?.teams) {
               applyStored(withRoster(data));
               setIsLoaded(true);
+              applied = true;
             }
           }
         } catch {}
+        if (!applied) {
+          const cloud = await loadAuctionCloud('MEN');
+          if (cancelled) return;
+          if (cloud.state) {
+            applyStored(withRoster(cloud.state, cloud.playerOverrides));
+          }
+          setIsLoaded(true);
+        }
         return;
       }
 
@@ -615,7 +628,8 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
         }
       } catch {}
 
-      const remote = !isSpectatorHash && !isCvcHash ? await loadAuctionStateFromFirestore(category) : null;
+      const cloud = await loadAuctionCloud(category);
+      const remote = cloud.state;
       if (cancelled) return;
 
       // Merge server overrides with local storage overrides
@@ -651,21 +665,24 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       const getSavedMs = (s?: AppStoredState | null) => (s?.lastSaved ? Date.parse(s.lastSaved) || 0 : 0);
       const localMs = getSavedMs(sanitizedLocal);
       const serverMs = getSavedMs(sanitizedServer);
-      const remoteMs = getSavedMs(sanitizedRemote);
       const localIsValid = category !== 'MEN' || (sanitizedLocal.players?.length || 0) > 0;
 
-      // Prefer the most recently saved valid state on this device when timestamps are available,
-      // otherwise fall back to the richest state so stale empty caches never hide live data.
+      // The shared database is the auction every device and user sees.
+      // A newer copy in this browser must not replace it.
       let candidate: AppStoredState = sanitizedLocal;
+      let source: 'remote' | 'server' | 'local' = 'local';
       const serverIsValid = Boolean(sanitizedServer?.teams?.length && (category !== 'MEN' || sanitizedServer.players?.length));
       const remoteIsValid = Boolean(sanitizedRemote?.teams?.length && (category !== 'MEN' || sanitizedRemote.players?.length));
 
-      if (localIsValid && localMs > Math.max(serverMs, remoteMs)) {
-        candidate = sanitizedLocal;
-      } else if (serverIsValid && serverMs > Math.max(localMs, remoteMs)) {
-        candidate = sanitizedServer!;
-      } else if (remoteIsValid && remoteMs > Math.max(localMs, serverMs)) {
+      if (remoteIsValid) {
         candidate = sanitizedRemote!;
+        source = 'remote';
+      } else if (serverIsValid && (!localIsValid || serverMs >= localMs)) {
+        candidate = sanitizedServer!;
+        source = 'server';
+      } else if (localIsValid) {
+        candidate = sanitizedLocal;
+        source = 'local';
       } else {
         const candidates: AppStoredState[] = [sanitizedLocal];
         if (sanitizedServer?.teams?.length) candidates.push(sanitizedServer);
@@ -686,8 +703,10 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       // Always deduplicate player records across databases
       candidatePlayers = deduplicatePlayers(candidatePlayers);
 
-      // Always apply permanent player overrides so administrator edits never revert
-      candidatePlayers = applyPlayerOverrides(candidatePlayers, mergedOverrides);
+      // Shared overrides travel with the database. This browser's copy is only
+      // used when the database does not yet have an auction.
+      const sharedOverrides = source === 'remote' ? cloud.playerOverrides : mergedOverrides;
+      candidatePlayers = applyPlayerOverrides(candidatePlayers, sharedOverrides);
 
       // One-time migration: ensure the 3 added Men's players (adesh sharma, Akhil Madan, Satish Desai)
       // are present even if a browser had a newer 105-player localStorage/Firestore snapshot.
@@ -747,20 +766,23 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
         ...candidate,
         teams: alignedTeams,
         players: candidatePlayers,
-      });
+      }, source === 'remote' ? cloud.playerOverrides : undefined);
 
       applyStored(next);
       if (!isSpectator) {
         saveStoredState(next);
-        if (localIsValid && localMs > remoteMs) {
+        if (source === 'remote') {
+          _replacePlayerOverrides(cloud.playerOverrides, category);
+        } else {
           void pushAuctionStateToFirestore(next, category);
         }
       }
 
-      // Merge save logs (server disk logs + local storage logs)
+      // Database logs win when this auction already lives in Firestore.
       const localLogs = loadSaveLogs();
+      const incomingLogs = source === 'remote' && cloud.saveLogs.length ? cloud.saveLogs : [...serverLogs, ...localLogs];
       const logMap = new Map<string, SaveLogEntry>();
-      [...serverLogs, ...localLogs].forEach(l => {
+      incomingLogs.forEach(l => {
         if (l && l.id && !logMap.has(l.id)) logMap.set(l.id, l);
       });
       const mergedLogs = Array.from(logMap.values()).sort(
@@ -858,13 +880,14 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       bidHistory,
       auctionOrderMode,
       customAuctionOrderIds,
+      activeAuctionSession,
       lastSaved: new Date().toISOString(),
     };
     saveStoredState(stateObj);
     broadcastState(stateObj);
     pushStateToServer(stateObj);
     setLastSavedTimestamp(new Date().toISOString());
-  }, [teams, players, transactions, rules, tournament, currentPlayerId, currentBid, currentBidderId, bidHistory, auctionOrderMode, customAuctionOrderIds, isLoaded, broadcastState, pushStateToServer, category]);
+  }, [teams, players, transactions, rules, tournament, currentPlayerId, currentBid, currentBidderId, bidHistory, auctionOrderMode, customAuctionOrderIds, activeAuctionSession, isLoaded, broadcastState, pushStateToServer, category]);
 
   // Network Real-Time Sync Listener (Live Spectator & Projector cross-device sync)
   useEffect(() => {
@@ -964,20 +987,21 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
 
     const isFirebaseCvcSession = isMensCvcWindow && Boolean(cvcToken?.startsWith('fb-cvc-'));
 
-    const fetchLatestServerState = async () => {
-      // Only spectators and projectors sync from server; admin is the authoritative source
+    const fetchLatestServerState = async (includeCloud = false) => {
+      // Spectators, projectors, and captain windows follow the shared database.
       if (!checkIsSpectatorOrProjector()) return;
       const hashNow = window.location.hash.toLowerCase();
       const isSpectatorHash = hashNow === '#spectator';
       const isCvcHash = hashNow === '#captain-view';
       if (isMensCvcWindow && !cvcToken) return;
 
-      if (isFirebaseCvcSession) {
-        const fbState = await loadAuctionStateFromFirestore('MEN');
+      if (includeCloud) {
+        const fbState = await loadAuctionStateFromFirestore(category);
         if (fbState && checkIsSpectatorOrProjector()) {
           applyIncomingState(fbState);
+          return;
         }
-        return;
+        if (isFirebaseCvcSession) return;
       }
 
       let endpoint = `/api/auction-state?category=${category}`;
@@ -1014,14 +1038,12 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
 
     // 1. Initial fetch from server (only for spectator, projector, or C/VC view)
     if (checkIsSpectatorOrProjector()) {
-      void fetchLatestServerState();
+      void fetchLatestServerState(true);
     }
 
-    const isSpectatorOnMount = window.location.hash.toLowerCase() === '#spectator';
-    const allowFirestoreSub = (!isMensCvcWindow || isFirebaseCvcSession) && !isSpectatorOnMount;
+    const allowFirestoreSub = !isMensCvcWindow || isFirebaseCvcSession;
     const unsubFirestore = allowFirestoreSub
       ? subscribeAuctionStateFromFirestore((data) => {
-          if (!checkIsSpectatorOrProjector()) return;
           try {
             const incoming = fingerprintState(data);
             if (incoming === lastPushedJsonRef.current) return;

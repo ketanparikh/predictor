@@ -571,6 +571,16 @@ export const savePlayerOverride = (playerId: string, override: Partial<Player>, 
   }
 };
 
+export const replacePlayerOverrides = (overrides: Record<string, Partial<Player>>, category: AuctionCategory = 'MEN'): void => {
+  if (isReadOnlyClientWindow()) return;
+  const keys = getStorageKeys(category);
+  try {
+    localStorage.setItem(keys.PLAYER_OVERRIDES, JSON.stringify(overrides || {}));
+  } catch (err) {
+    console.error('Failed to replace player overrides:', err);
+  }
+};
+
 export const saveAllPlayerOverrides = (overrides: Record<string, Partial<Player>>, category: AuctionCategory = 'MEN'): void => {
   if (isReadOnlyClientWindow()) return;
   const keys = getStorageKeys(category);

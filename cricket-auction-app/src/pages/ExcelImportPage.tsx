@@ -14,6 +14,7 @@ import {
   loadBundledJcpl4Registrations,
   parseJcpl4RegistrationRows,
   isMensRegistrationRow,
+  isRegistrationForAuction,
 } from '../utils/jcpl4Registrations';
 import * as XLSX from 'xlsx';
 import { PlayerRole, PlayerGrade } from '../types/auction';
@@ -572,20 +573,21 @@ export const ExcelImportPage: React.FC<ExcelImportPageProps> = ({ onNavigateToPl
           <button
             onClick={() => {
               const rows = loadBundledJcpl4Registrations(gradeBasePrices);
-              const mensRows = rows.filter(isMensRegistrationRow);
-              const matched = mensRows.filter((r) => r.jcplMatched).length;
+              const rosterCategory = category === 'WOMEN' ? 'womens' : category === 'KIDS' ? 'kids' : 'mens';
+              const rosterRows = rows.filter((row) => isRegistrationForAuction(row, rosterCategory));
+              const matched = rosterRows.filter((r) => r.jcplMatched).length;
               setParsedRows(rows);
-              setSelectedIndices(new Set(mensRows.map((r) => r.rawIndex)));
+              setSelectedIndices(new Set(rosterRows.map((r) => r.rawIndex)));
               setFileName('JCPL 4 Registeration.xlsx');
-              setActivePreset('males_above_15');
-              setGenderFilter('Male');
-              setAgeGroupFilter('Above 15');
+              setActivePreset(rosterCategory === 'womens' ? 'females_above_15' : rosterCategory === 'kids' ? '15_and_below' : 'males_above_15');
+              setGenderFilter(rosterCategory === 'womens' ? 'Female' : rosterCategory === 'kids' ? 'all' : 'Male');
+              setAgeGroupFilter(rosterCategory === 'mens' ? 'Above 15' : rosterCategory === 'kids' ? '15 and Below' : 'Above 15');
               setRoleFilter('all');
               setGradeFilter('all');
               setSearchQuery('');
               setReplaceExisting(true);
               setImportSuccessMessage(
-                `Loaded ${mensRows.length} JCPL 4 Mens registrations for the Mens auction. Matched stats for ${matched} players.`,
+                `Loaded ${rosterRows.length} JCPL 4 ${rosterCategory} registrations. Matched stats for ${matched} players.`,
               );
             }}
             className="px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs transition-all shadow-md flex items-center gap-2 hover:scale-105 cursor-pointer"

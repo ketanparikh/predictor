@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-04T10:15:21.115Z",
+  "generatedAt": "2026-12-05T15:32:31.955Z",
   "byPlayerId": {
     "15917": "Manish Singh",
     "17425": "Ashish Singh",
@@ -28,6 +28,7 @@
     "16751496": "Amit Gupta",
     "16908817": "Suraj Desai",
     "17245443": "Sharvin Batwal",
+    "17432331": "Tulsi Parikh",
     "18279102": "Ayush Jain",
     "18842243": "Vedant Rathi",
     "19479998": "Lakshya Jhalani",
@@ -48,6 +49,7 @@
     "26537267": "Akhil Madan",
     "26537490": "Aditya Joshi",
     "26537507": "Satish Desai",
+    "26537554": "Aarav Singhal",
     "26537557": "Saket newaskar",
     "26537558": "Tanmay Shahane",
     "26537567": "SUJAL NARAYAN MUDLIAR",
@@ -115,10 +117,12 @@
     "46007480": "Sharan Panchal",
     "46008619": "Mukund Dongre",
     "46009313": "Vicky sharma",
+    "46021062": "Aditya shah",
     "46025564": "Gaurav Kad",
     "46056339": "Manika Goel",
     "46073107": "Swapnil Pusalkar",
     "46085332": "Kanika Mutreja Singh",
+    "46090840": "Rakesh Vekariya",
     "46165365": "Suhaan Chandwani",
     "46176259": "Aarav Kumar",
     "46187161": "Srisha Vengurlekar",
@@ -298,11 +302,18 @@
     "rashmi amritkar": "Rashmi Amritkar",
     "kanika mutreja": "Kanika Mutreja Singh",
     "yoshita": "Yoshita Bhatti",
+    "yoshita bhatti": "Yoshita Bhatti",
+    "yoshita byatti": "Yoshita Bhatti",
     "satish": "Satish Desai",
     "akhil madan": "Akhil Madan",
     "khushboo behede jade c181": "Khushboo Behede",
     "khushboo behede": "Khushboo Behede",
     "adesh sharma": "adesh sharma",
-    "priya hora": "Priya Hora"
+    "priya hora": "Priya Hora",
+    "aditya shah": "Aditya shah",
+    "rakesh vekariya": "Rakesh Vekariya",
+    "aarav": "Aarav Singhal",
+    "aarav singhal": "Aarav Singhal",
+    "tulsi parikh": "Tulsi Parikh"
   }
 }

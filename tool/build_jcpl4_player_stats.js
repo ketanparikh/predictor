@@ -57,6 +57,7 @@ const NAME_ALIASES = {
   'avi': 'avinash gupta',
   'kanika mutreja singh': 'kanika mutreja',
   'yoshita bhatti': 'yoshita',
+  'yoshita byatti': 'yoshita',
   'saket newaskar': 'saket',
   'satish desai': 'satish',
 };
@@ -473,8 +474,13 @@ function main() {
   const byOldName = {};
   const counts = { Mens: 0, Womens: 0, Boys: 0, Girls: 0, matched: 0 };
 
+  const displayNames = {
+    'yoshita byatti': 'Yoshita Bhatti',
+  };
+
   for (const row of latest.values()) {
-    const name = col(row, (k) => k === 'name');
+    const rawName = col(row, (k) => k === 'name');
+    const name = displayNames[normalizeName(rawName)] || rawName;
     const categoryRaw = col(row, (k) => k === 'category');
     const skill = col(row, (k) => k.includes('primary') && k.includes('skill'));
     const tower = col(row, (k) => k === 'tower');
@@ -515,13 +521,18 @@ function main() {
       };
     }
 
-    const cricheroesName = s3Hit?.cricheroesName || s3Hit?.name || (indexHit?.names || [])[0] || '';
+    const sourceName = s3Hit?.cricheroesName || s3Hit?.name || (indexHit?.names || [])[0] || '';
+    const cricheroesName = displayNames[normalizeName(rawName)] ? name : sourceName;
     const matched = seasonRows.length > 0 || !!(indexHit?.seasons || []).length;
     if (matched) counts.matched += 1;
     counts[mapped.label] += 1;
 
     if (playerId) byPlayerId[String(playerId)] = name;
+    if (sourceName) byOldName[normalizeName(sourceName)] = name;
     if (cricheroesName) byOldName[normalizeName(cricheroesName)] = name;
+    if (normalizeName(rawName) && normalizeName(rawName) !== normalizeName(name)) {
+      byOldName[normalizeName(rawName)] = name;
+    }
     for (const oldName of indexHit?.names || []) {
       byOldName[normalizeName(oldName)] = name;
     }

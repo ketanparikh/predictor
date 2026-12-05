@@ -6,12 +6,59 @@
   "toDate": "",
   "ground": "Jade City",
   "overall": {
-    "Players": "108",
+    "Players": "112",
     "Source": "JCPL 4 registrations with Season 1–3 JCPL stats only"
   },
   "teams": [],
   "matches": [],
   "players": [
+    {
+      "playerId": 26537554,
+      "name": "Aarav Singhal",
+      "team": "Jade E122",
+      "matches": 8,
+      "batting": {
+        "innings": 7,
+        "notOut": 1,
+        "runs": 59,
+        "highScore": "36*",
+        "avg": 9.83,
+        "sr": 107.27,
+        "thirties": 0,
+        "fifties": 0,
+        "hundreds": 0,
+        "fours": 2,
+        "sixes": 6,
+        "ducks": 1,
+        "won": 0,
+        "loss": 0
+      },
+      "bowling": {
+        "innings": 3,
+        "overs": "4.0",
+        "maidens": 0,
+        "wickets": 1,
+        "runs": 26,
+        "best": "1/6",
+        "threeWickets": 0,
+        "fiveWickets": 0,
+        "economy": 6.5,
+        "sr": 24,
+        "avg": 26,
+        "wides": 4,
+        "noBalls": 1,
+        "dots": 11,
+        "fours": 0,
+        "sixes": 0
+      },
+      "fielding": {
+        "catches": 0,
+        "caughtBehind": 0,
+        "runOuts": 4,
+        "stumpings": 0,
+        "assistedRunOuts": 0
+      }
+    },
     {
       "playerId": 2532316,
       "name": "Aayush Asawa",
@@ -196,6 +243,53 @@
         "catches": 1,
         "caughtBehind": 0,
         "runOuts": 3,
+        "stumpings": 0,
+        "assistedRunOuts": 0
+      }
+    },
+    {
+      "playerId": 46021062,
+      "name": "Aditya shah",
+      "team": "Jade A72",
+      "matches": 5,
+      "batting": {
+        "innings": 5,
+        "notOut": null,
+        "runs": 40,
+        "highScore": "17",
+        "avg": 8,
+        "sr": 78.43,
+        "thirties": 0,
+        "fifties": 0,
+        "hundreds": 0,
+        "fours": 2,
+        "sixes": 1,
+        "ducks": 1,
+        "won": 0,
+        "loss": 0
+      },
+      "bowling": {
+        "innings": 3,
+        "overs": "2.0",
+        "maidens": 0,
+        "wickets": 2,
+        "runs": 11,
+        "best": "2/2",
+        "threeWickets": 0,
+        "fiveWickets": 0,
+        "economy": 5.5,
+        "sr": 6,
+        "avg": 5.5,
+        "wides": 2,
+        "noBalls": 0,
+        "dots": 12,
+        "fours": 0,
+        "sixes": 0
+      },
+      "fielding": {
+        "catches": 0,
+        "caughtBehind": 0,
+        "runOuts": 0,
         "stumpings": 0,
         "assistedRunOuts": 0
       }
@@ -2786,6 +2880,53 @@
       }
     },
     {
+      "playerId": null,
+      "name": "Nishchal Par",
+      "team": "Jade B43",
+      "matches": 0,
+      "batting": {
+        "innings": null,
+        "notOut": null,
+        "runs": 0,
+        "highScore": "",
+        "avg": null,
+        "sr": null,
+        "thirties": 0,
+        "fifties": 0,
+        "hundreds": 0,
+        "fours": 0,
+        "sixes": 0,
+        "ducks": 0,
+        "won": 0,
+        "loss": 0
+      },
+      "bowling": {
+        "innings": null,
+        "overs": "",
+        "maidens": 0,
+        "wickets": 0,
+        "runs": 0,
+        "best": "",
+        "threeWickets": 0,
+        "fiveWickets": 0,
+        "economy": null,
+        "sr": null,
+        "avg": null,
+        "wides": 0,
+        "noBalls": 0,
+        "dots": 0,
+        "fours": 0,
+        "sixes": 0
+      },
+      "fielding": {
+        "catches": 0,
+        "caughtBehind": 0,
+        "runOuts": 0,
+        "stumpings": 0,
+        "assistedRunOuts": 0
+      }
+    },
+    {
       "playerId": 468045,
       "name": "Nitin Verma",
       "team": "Jade D52",
@@ -3343,6 +3484,53 @@
       },
       "fielding": {
         "catches": 2,
+        "caughtBehind": 0,
+        "runOuts": 2,
+        "stumpings": 0,
+        "assistedRunOuts": 0
+      }
+    },
+    {
+      "playerId": 46090840,
+      "name": "Rakesh Vekariya",
+      "team": "Jade C184",
+      "matches": 5,
+      "batting": {
+        "innings": 5,
+        "notOut": null,
+        "runs": 15,
+        "highScore": "7",
+        "avg": 3,
+        "sr": 88.24,
+        "thirties": 0,
+        "fifties": 0,
+        "hundreds": 0,
+        "fours": 1,
+        "sixes": 1,
+        "ducks": 2,
+        "won": 0,
+        "loss": 0
+      },
+      "bowling": {
+        "innings": 4,
+        "overs": "9.0",
+        "maidens": 0,
+        "wickets": 2,
+        "runs": 49,
+        "best": "1/3",
+        "threeWickets": 0,
+        "fiveWickets": 0,
+        "economy": 5.44,
+        "sr": 27,
+        "avg": 24.5,
+        "wides": 7,
+        "noBalls": 1,
+        "dots": 18,
+        "fours": 0,
+        "sixes": 0
+      },
+      "fielding": {
+        "catches": 0,
         "caughtBehind": 0,
         "runOuts": 2,
         "stumpings": 0,

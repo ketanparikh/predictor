@@ -50,10 +50,9 @@ import {
 import { soundFx } from '../utils/audio';
 import { triggerSoldConfetti } from '../utils/confetti';
 import { ParsedPlayerRow } from '../utils/excelParser';
-import { bundledJcpl4AsPlayers, mergeBundledCareerStats, parsedRowToPlayer, regradeAuctionPlayers, shouldReplaceWithMensRoster } from '../utils/jcpl4Registrations';
+import { bundledJcpl4AsPlayers, parsedRowToPlayer, regradeAuctionPlayers, syncPlayersWithRegistration } from '../utils/jcpl4Registrations';
 import { validatePurchase, calculateMaxAllowableBidForPlayer, getTeamGradeMetrics, TeamGradeMetrics, captainFixedCost } from '../utils/auctionValidation';
 import { normalizeGrade, isGradeMatch, canonicalPlayerNameKey, deduplicatePlayers } from '../utils/gradeUtils';
-import { ENSURED_MENS_108_ADDITIONS } from '../data/ensuredMens108Additions';
 
 export interface LastAuctionResult {
   type: 'sold' | 'unsold';
@@ -492,35 +491,17 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       soundFx.setEnabled(stored.rules?.soundEnabled);
     };
 
+    const rosterCategory = category === 'WOMEN' ? 'womens' : category === 'KIDS' ? 'kids' : 'mens';
+
     const withRoster = (state: AppStoredState, sharedOverrides?: Record<string, Partial<Player>>): AppStoredState => {
       const sanitized = sanitizeAuctionState(state, category);
       const overrides = sharedOverrides ?? loadPlayerOverrides();
-      if (category !== 'MEN') {
-        const deduplicated = deduplicatePlayers(sanitized.players || []);
-        const finalPlayers = applyPlayerOverrides(deduplicated, overrides);
-        const { sanitizedPlayers, sanitizedCurrentPlayerId } = sanitizeSingleActiveAuctionPlayer(
-          deduplicatePlayers(finalPlayers),
-          sanitized.currentPlayerId ?? null
-        );
-        return {
-          ...sanitized,
-          players: sanitizedPlayers,
-          currentPlayerId: sanitizedCurrentPlayerId,
-          teams: sanitized.teams || [],
-        };
-      }
-
       const prices = sanitized.rules?.gradeBasePrices || initialAuctionRules.gradeBasePrices!;
-      const basePlayers = shouldReplaceWithMensRoster(sanitized.players || [])
-        ? bundledJcpl4AsPlayers(prices, 'mens')
-        : sanitized.players;
-      const deduplicated = deduplicatePlayers(basePlayers || []);
-      const players = regradeAuctionPlayers(
-        mergeBundledCareerStats(deduplicated, prices, 'mens'),
-        prices,
-        false, // preserve assigned grades!
-      );
-      // Ensure overrides are applied to the final roster so admin edits never revert
+      const registered = syncPlayersWithRegistration(sanitized.players || [], prices, rosterCategory);
+      const deduplicated = deduplicatePlayers(registered);
+      const players = category === 'MEN'
+        ? regradeAuctionPlayers(deduplicated, prices, false)
+        : deduplicated;
       const finalPlayers = applyPlayerOverrides(players, overrides);
       const { sanitizedPlayers, sanitizedCurrentPlayerId } = sanitizeSingleActiveAuctionPlayer(
         deduplicatePlayers(finalPlayers),
@@ -708,28 +689,6 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       const sharedOverrides = source === 'remote' ? cloud.playerOverrides : mergedOverrides;
       candidatePlayers = applyPlayerOverrides(candidatePlayers, sharedOverrides);
 
-      // One-time migration: ensure the 3 added Men's players (adesh sharma, Akhil Madan, Satish Desai)
-      // are present even if a browser had a newer 105-player localStorage/Firestore snapshot.
-      if (category === 'MEN') {
-        let alreadyMigrated = false;
-        try {
-          alreadyMigrated = localStorage.getItem('jcpl_mens_108_migrated_v2') === '1';
-        } catch {}
-        if (!alreadyMigrated) {
-          const existingIds = new Set(candidatePlayers.map(p => p.id));
-          const existingNames = new Set(candidatePlayers.map(p => canonicalPlayerNameKey(p.name)));
-          const missingAdditions = ENSURED_MENS_108_ADDITIONS.filter(
-            add => !existingIds.has(add.id) && !existingNames.has(canonicalPlayerNameKey(add.name))
-          );
-          if (missingAdditions.length > 0) {
-            candidatePlayers = deduplicatePlayers([...candidatePlayers, ...missingAdditions]);
-          }
-          try {
-            localStorage.setItem('jcpl_mens_108_migrated_v2', '1');
-          } catch {}
-        }
-      }
-
       // Ensure team purses strictly align with captain, vice-captain, and transaction expenditures
       const alignedTeams = candidateTeams.map(t => {
         const cap = candidatePlayers.find(p =>
@@ -897,27 +856,17 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       if (!payload) return;
       if (category === 'MEN' && (!payload.teams?.length || !payload.players?.length)) return;
       payload = sanitizeAuctionState(payload, category);
-      if (category === 'MEN') {
-        const prices = payload.rules?.gradeBasePrices || initialAuctionRules.gradeBasePrices!;
-        if (shouldReplaceWithMensRoster(payload.players)) {
-          payload = { ...payload, players: bundledJcpl4AsPlayers(prices, 'mens') };
-        }
-        payload = {
-          ...payload,
-          players: deduplicatePlayers(
-            regradeAuctionPlayers(
-              mergeBundledCareerStats(deduplicatePlayers(payload.players || []), prices, 'mens'),
-              prices,
-              false,
-            )
-          ),
-        };
-      } else {
-        payload = {
-          ...payload,
-          players: deduplicatePlayers(payload.players || []),
-        };
-      }
+      const prices = payload.rules?.gradeBasePrices || initialAuctionRules.gradeBasePrices!;
+      const rosterCategory = category === 'WOMEN' ? 'womens' : category === 'KIDS' ? 'kids' : 'mens';
+      const registered = syncPlayersWithRegistration(payload.players || [], prices, rosterCategory);
+      payload = {
+        ...payload,
+        players: deduplicatePlayers(
+          category === 'MEN'
+            ? regradeAuctionPlayers(registered, prices, false)
+            : registered,
+        ),
+      };
       try {
         if (typeof window !== 'undefined' && checkIsSpectatorOrProjector()) {
           sessionStorage.setItem(`cricket_auction_spectator_fast_cache_${category}`, JSON.stringify(payload));
@@ -3696,8 +3645,9 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       setTournament(initialTournamentInfo);
       setRules(initialAuctionRules);
     } else {
+      const prices = initialAuctionRules.gradeBasePrices!;
       setTeams(createEmptyCategoryTeams(category));
-      setPlayers([]);
+      setPlayers(bundledJcpl4AsPlayers(prices, category === 'WOMEN' ? 'womens' : 'kids'));
       setTournament({
         ...initialTournamentInfo,
         name: category === 'WOMEN' ? "JCPL 4 — Women's Auction" : "JCPL 4 — Kids' Auction",
@@ -3746,13 +3696,15 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
         },
       });
     }
-    setPlayers([]);
+    const prices = initialAuctionRules.gradeBasePrices!;
+    const rosterCategory = category === 'WOMEN' ? 'womens' : category === 'KIDS' ? 'kids' : 'mens';
+    setPlayers(bundledJcpl4AsPlayers(prices, rosterCategory));
     setTransactions([]);
     setCurrentPlayerId(null);
     setCurrentBid(0);
     setCurrentBidderId(null);
     setBidHistory([]);
-  }, []);
+  }, [category]);
 
   // IMPORT BACKUP JSON
   const importBackupJSON = useCallback((jsonString: string): boolean => {

@@ -431,88 +431,72 @@ export function getOfficialJcpl4Grade(name: string): PlayerGrade | undefined {
   return OFFICIAL_JCPL4_REPORT_MAP.get(playerNameKey(name));
 }
 
+export type RegistrationAuctionCategory = 'mens' | 'womens' | 'kids' | 'all';
+
+export function isRegistrationForAuction(
+  row: Pick<ParsedPlayerRow, 'registrationCategory' | 'gender' | 'ageCategory' | 'age' | 'notes'>,
+  category: RegistrationAuctionCategory,
+): boolean {
+  if (category === 'all') return true;
+  const text = `${row.registrationCategory || ''} ${row.notes || ''}`.toLowerCase();
+  if (category === 'mens') return isMensRegistrationRow(row);
+  if (category === 'womens') return text.includes('women');
+  return text.includes('boy') || text.includes('girl');
+}
+
 export function bundledJcpl4AsPlayers(
   prices: GradeBasePrices,
-  category: 'mens' | 'all' = 'mens',
+  category: RegistrationAuctionCategory = 'mens',
 ): Player[] {
-  const loadedRows = loadBundledJcpl4Registrations(prices);
-  
-  // Create lookup of loaded rows by normalized player name
-  const rowsByName = new Map<string, ParsedPlayerRow>();
-  for (const row of loadedRows) {
-    const key = playerNameKey(row.name);
-    if (!rowsByName.has(key)) {
-      rowsByName.set(key, row);
-    }
-  }
+  const loadedRows = loadBundledJcpl4Registrations(prices)
+    .filter((row) => isRegistrationForAuction(row, category));
 
-  // Strictly produce the 105 official players from the official report
-  const officialPlayers: Player[] = OFFICIAL_JCPL4_REPORT_PLAYERS.map((official, index) => {
-    const key = playerNameKey(official.name);
-    const existingRow = rowsByName.get(key);
-
-    if (existingRow) {
-      const p = parsedRowToPlayer({
-        ...existingRow,
-        grade: official.grade,
-        basePrice: 1000,
-      }, index);
-      return {
-        ...p,
-        name: official.name,
-        grade: official.grade,
-        basePrice: 1000,
-      };
-    }
-
-    // Missing from registration forms (5 players): build canonical entry
-    return {
-      id: `jcpl4-${100 + index}`,
-      name: official.name,
-      age: 28,
-      ageCategory: 'Above 15',
-      gender: 'Male',
-      category: 'Men (Age : 15+ years)',
-      experience: 1,
-      role: 'Batsman',
-      battingStyle: 'Right-hand bat',
-      bowlingStyle: 'Right-arm medium',
-      grade: official.grade,
+  return loadedRows.map((row, index) => {
+    const officialGrade = category === 'mens' ? getOfficialJcpl4Grade(row.name) : undefined;
+    return parsedRowToPlayer({
+      ...row,
+      grade: officialGrade || row.grade,
       basePrice: 1000,
-      description: `Official JCPL 4 Player (${official.grade} Grade)`,
-      status: 'upcoming',
-      auctionOrder: index + 1,
-      isCaptain: false,
-      isViceCaptain: false,
-      isSponsored: false,
-      notes: `JCPL 4 Official Player · Grade ${official.grade}`,
-      stats: {
-        matches: 0,
-        runs: 0,
-        average: 0,
-        strikeRate: 0,
-        highestScore: 0,
-        fifties: 0,
-        hundreds: 0,
-        wickets: 0,
-        bowlingAverage: 0,
-        economyRate: 0,
-        bestBowling: '',
-        catches: 0,
-        stumpings: 0,
-      },
-    };
+    }, index);
   });
+}
 
-  return officialPlayers;
+/** Use the latest registration list. Keep sold players already in a live auction. */
+export function syncPlayersWithRegistration(
+  players: Player[],
+  prices: GradeBasePrices,
+  category: RegistrationAuctionCategory = 'mens',
+): Player[] {
+  const fresh = bundledJcpl4AsPlayers(prices, category);
+  if (!fresh.length) return players;
+  const freshNames = new Set(fresh.map((player) => playerNameKey(player.name)));
+  const hasLiveLot = players.some((player) =>
+    player.status === 'sold' ||
+    player.status === 'in_auction' ||
+    player.isCaptain ||
+    player.isViceCaptain,
+  );
+  if (!hasLiveLot) return fresh;
+  const kept = players.filter((player) =>
+    freshNames.has(playerNameKey(player.name)) ||
+    player.status === 'sold' ||
+    player.status === 'in_auction' ||
+    player.isCaptain ||
+    player.isViceCaptain,
+  );
+  return mergeBundledCareerStats(kept, prices, category);
 }
 
 function playerNameKey(name: string): string {
-  return String(name || '')
+  const key = String(name || '')
     .toLowerCase()
+    .replace(/\((c|wk|vc)\)/g, ' ')
     .replace(/[^a-z0-9 ]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+  // The registration sheet spells her surname incorrectly as Byatti.
+  if (key === 'yoshita' || key === 'yoshita byatti') return 'yoshita bhatti';
+  return key;
 }
 
 function careerStatTotal(player: Pick<Player, 'stats'>): number {
@@ -553,7 +537,7 @@ export function regradeAuctionPlayers(players: Player[], prices: GradeBasePrices
 export function mergeBundledCareerStats(
   players: Player[],
   prices: GradeBasePrices,
-  category: 'mens' | 'all' = 'mens',
+  category: RegistrationAuctionCategory = 'mens',
 ): Player[] {
   const freshPlayers = bundledJcpl4AsPlayers(prices, category);
   if (!freshPlayers.length) return players;
@@ -565,12 +549,13 @@ export function mergeBundledCareerStats(
 
   for (const player of players) {
     const key = playerNameKey(player.name);
+    if (seen.has(key)) continue;
     const fresh = freshByName.get(key);
+    seen.add(key);
     if (!fresh) {
       merged.push(player);
       continue;
     }
-    seen.add(key);
     const nextPhoto = isDisplayablePhotoUrl(player.photo)
       ? player.photo
       : isDisplayablePhotoUrl(fresh.photo)
@@ -580,6 +565,7 @@ export function mergeBundledCareerStats(
     const hasFreshStats = careerStatTotal(fresh) > 0;
     merged.push({
       ...player,
+      name: fresh.name,
       photo: nextPhoto,
       role: player.role || fresh.role,
       category: player.category || fresh.category,

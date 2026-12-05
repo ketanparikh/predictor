@@ -229,11 +229,7 @@ function excelRosterPlayers() {
     bestBowling?: string;
     catches?: number;
     stumpings?: number;
-  }> }).players || [])
-    .filter((row) => {
-      const category = String(row.category || '').toLowerCase();
-      return category.includes('men') && !category.includes('women') && !category.includes('boy') && !category.includes('girl');
-    });
+  }> }).players || []);
   return rows.map((row, index) => {
     const name = String(row.name || '').trim();
     const hit = findJcplPlayer(name, row.cricheroesUrl);

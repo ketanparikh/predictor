@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuction } from '../context/AuctionContext';
 import { exportStateAsJSON, loadStoredState } from '../utils/storage';
+import { updateMensCvcPasswordInFirestore, verifyMensCvcPasswordInFirestore } from '../utils/firebaseSync';
 import { GradeBasePrices, PlayerGrade } from '../types/auction';
 import {
   Settings,
@@ -119,22 +120,48 @@ export const SettingsPage: React.FC = () => {
   const handleChangeMensCvcPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setCvcPwdMsg(null);
+    if (!cvcNewPwd.trim() || cvcNewPwd.trim().length < 4) {
+      setCvcPwdMsg({ type: 'error', text: 'New password must be at least 4 characters.' });
+      return;
+    }
     try {
       const res = await fetch('/api/cvc-auth/change-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ currentPassword: cvcCurrentPwd, newPassword: cvcNewPwd }),
       });
-      const data = await res.json();
-      if (res.ok && data?.success) {
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        const data = await res.json();
+        if (res.ok && data?.success) {
+          void updateMensCvcPasswordInFirestore(cvcNewPwd);
+          setCvcCurrentPwd('');
+          setCvcNewPwd('');
+          setCvcPwdMsg({ type: 'success', text: 'Men\'s C/VC access password updated! Existing sessions invalidated.' });
+        } else {
+          setCvcPwdMsg({ type: 'error', text: data?.error || 'Failed to update password.' });
+        }
+        return;
+      }
+    } catch {}
+
+    // Fallback for deployed Firebase Hosting static app
+    try {
+      const validCurrent = await verifyMensCvcPasswordInFirestore(cvcCurrentPwd);
+      if (!validCurrent) {
+        setCvcPwdMsg({ type: 'error', text: 'Current password is incorrect.' });
+        return;
+      }
+      const updated = await updateMensCvcPasswordInFirestore(cvcNewPwd);
+      if (updated) {
         setCvcCurrentPwd('');
         setCvcNewPwd('');
-        setCvcPwdMsg({ type: 'success', text: 'Men\'s C/VC access password updated! Existing sessions invalidated.' });
+        setCvcPwdMsg({ type: 'success', text: 'Men\'s C/VC access password updated in Firebase!' });
       } else {
-        setCvcPwdMsg({ type: 'error', text: data?.error || 'Failed to update password.' });
+        setCvcPwdMsg({ type: 'error', text: 'Failed to update password in Firebase.' });
       }
     } catch {
-      setCvcPwdMsg({ type: 'error', text: 'Server error while updating password.' });
+      setCvcPwdMsg({ type: 'error', text: 'Unable to update password.' });
     }
   };
   const [isProcessingAction, setIsProcessingAction] = useState(false);

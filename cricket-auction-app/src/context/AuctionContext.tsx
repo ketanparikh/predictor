@@ -43,6 +43,7 @@ import {
   pushAuctionStateToFirestore,
   pushPlayerStatsCatalogToFirestore,
   subscribeAuctionStateFromFirestore,
+  verifyMensCvcPasswordInFirestore,
 } from '../utils/firebaseSync';
 import { soundFx } from '../utils/audio';
 import { triggerSoldConfetti } from '../utils/confetti';
@@ -50,6 +51,7 @@ import { ParsedPlayerRow } from '../utils/excelParser';
 import { bundledJcpl4AsPlayers, mergeBundledCareerStats, parsedRowToPlayer, regradeAuctionPlayers, shouldReplaceWithMensRoster } from '../utils/jcpl4Registrations';
 import { validatePurchase, calculateMaxAllowableBidForPlayer, getTeamGradeMetrics, TeamGradeMetrics, captainFixedCost } from '../utils/auctionValidation';
 import { normalizeGrade, isGradeMatch, canonicalPlayerNameKey, deduplicatePlayers } from '../utils/gradeUtils';
+import { ENSURED_MENS_108_ADDITIONS } from '../data/ensuredMens108Additions';
 
 export interface LastAuctionResult {
   type: 'sold' | 'unsold';
@@ -336,10 +338,21 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       return;
     }
 
+    if (savedToken.startsWith('fb-cvc-')) {
+      setCvcToken(savedToken);
+      setIsCvcAuthenticated(true);
+      setIsCvcAuthLoading(false);
+      return;
+    }
+
     fetch('/api/cvc-auth/status?category=MEN', {
       headers: { Authorization: `Bearer ${savedToken}` },
     })
-      .then(res => (res.ok ? res.json() : { authenticated: false }))
+      .then(async res => {
+        const ct = res.headers.get('content-type') || '';
+        if (!ct.includes('application/json')) return { authenticated: false };
+        return res.ok ? res.json() : { authenticated: false };
+      })
       .then(data => {
         if (!active) return;
         if (data?.authenticated) {
@@ -372,16 +385,33 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password }),
       });
-      const data = await res.json();
-      if (res.ok && data?.success && data?.token) {
-        sessionStorage.setItem('jcpl_mens_cvc_token', data.token);
-        setCvcToken(data.token);
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        const data = await res.json();
+        if (res.ok && data?.success && data?.token) {
+          sessionStorage.setItem('jcpl_mens_cvc_token', data.token);
+          setCvcToken(data.token);
+          setIsCvcAuthenticated(true);
+          return { success: true };
+        }
+        return { success: false, error: data?.error || 'Incorrect password.' };
+      }
+    } catch {
+      // Static Firebase Hosting deployment has no /api/cvc-auth endpoint; fall back to Firestore verification.
+    }
+
+    try {
+      const ok = await verifyMensCvcPasswordInFirestore(password);
+      if (ok) {
+        const fbToken = `fb-cvc-${Date.now()}`;
+        sessionStorage.setItem('jcpl_mens_cvc_token', fbToken);
+        setCvcToken(fbToken);
         setIsCvcAuthenticated(true);
         return { success: true };
       }
-      return { success: false, error: data?.error || 'Incorrect password.' };
+      return { success: false, error: 'Incorrect password. Access to Men\'s C/VC Window denied.' };
     } catch {
-      return { success: false, error: 'Unable to verify password with server.' };
+      return { success: false, error: 'Unable to verify password. Please try again.' };
     }
   }, []);
 
@@ -614,21 +644,39 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
         return score;
       };
 
+      const sanitizedLocal = sanitizeAuctionState(local, category);
       const sanitizedServer = serverState ? sanitizeAuctionState(serverState, category) : null;
       const sanitizedRemote = remote ? sanitizeAuctionState(remote, category) : null;
 
-      // Prefer the richest source so stale localStorage / demo franchise names
-      // cannot hide the live JCPL team names and C/VC allotments.
-      const candidates: AppStoredState[] = [local];
-      if (sanitizedServer?.teams?.length) candidates.push(sanitizedServer);
-      if (sanitizedRemote?.players?.length) candidates.push(sanitizedRemote);
-      let candidate: AppStoredState = local;
-      let bestScore = Number.NEGATIVE_INFINITY;
-      for (const option of candidates) {
-        const score = scoreAuctionState(option);
-        if (score > bestScore) {
-          bestScore = score;
-          candidate = option;
+      const getSavedMs = (s?: AppStoredState | null) => (s?.lastSaved ? Date.parse(s.lastSaved) || 0 : 0);
+      const localMs = getSavedMs(sanitizedLocal);
+      const serverMs = getSavedMs(sanitizedServer);
+      const remoteMs = getSavedMs(sanitizedRemote);
+      const localIsValid = category !== 'MEN' || (sanitizedLocal.players?.length || 0) > 0;
+
+      // Prefer the most recently saved valid state on this device when timestamps are available,
+      // otherwise fall back to the richest state so stale empty caches never hide live data.
+      let candidate: AppStoredState = sanitizedLocal;
+      const serverIsValid = Boolean(sanitizedServer?.teams?.length && (category !== 'MEN' || sanitizedServer.players?.length));
+      const remoteIsValid = Boolean(sanitizedRemote?.teams?.length && (category !== 'MEN' || sanitizedRemote.players?.length));
+
+      if (localIsValid && localMs > Math.max(serverMs, remoteMs)) {
+        candidate = sanitizedLocal;
+      } else if (serverIsValid && serverMs > Math.max(localMs, remoteMs)) {
+        candidate = sanitizedServer!;
+      } else if (remoteIsValid && remoteMs > Math.max(localMs, serverMs)) {
+        candidate = sanitizedRemote!;
+      } else {
+        const candidates: AppStoredState[] = [sanitizedLocal];
+        if (sanitizedServer?.teams?.length) candidates.push(sanitizedServer);
+        if (sanitizedRemote?.players?.length) candidates.push(sanitizedRemote);
+        let bestScore = Number.NEGATIVE_INFINITY;
+        for (const option of candidates) {
+          const score = scoreAuctionState(option);
+          if (score > bestScore) {
+            bestScore = score;
+            candidate = option;
+          }
         }
       }
 
@@ -640,6 +688,28 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
 
       // Always apply permanent player overrides so administrator edits never revert
       candidatePlayers = applyPlayerOverrides(candidatePlayers, mergedOverrides);
+
+      // One-time migration: ensure the 3 added Men's players (adesh sharma, Akhil Madan, Satish Desai)
+      // are present even if a browser had a newer 105-player localStorage/Firestore snapshot.
+      if (category === 'MEN') {
+        let alreadyMigrated = false;
+        try {
+          alreadyMigrated = localStorage.getItem('jcpl_mens_108_migrated_v2') === '1';
+        } catch {}
+        if (!alreadyMigrated) {
+          const existingIds = new Set(candidatePlayers.map(p => p.id));
+          const existingNames = new Set(candidatePlayers.map(p => canonicalPlayerNameKey(p.name)));
+          const missingAdditions = ENSURED_MENS_108_ADDITIONS.filter(
+            add => !existingIds.has(add.id) && !existingNames.has(canonicalPlayerNameKey(add.name))
+          );
+          if (missingAdditions.length > 0) {
+            candidatePlayers = deduplicatePlayers([...candidatePlayers, ...missingAdditions]);
+          }
+          try {
+            localStorage.setItem('jcpl_mens_108_migrated_v2', '1');
+          } catch {}
+        }
+      }
 
       // Ensure team purses strictly align with captain, vice-captain, and transaction expenditures
       const alignedTeams = candidateTeams.map(t => {
@@ -680,8 +750,11 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       });
 
       applyStored(next);
-    if (!isSpectator) {
+      if (!isSpectator) {
         saveStoredState(next);
+        if (localIsValid && localMs > remoteMs) {
+          void pushAuctionStateToFirestore(next, category);
+        }
       }
 
       // Merge save logs (server disk logs + local storage logs)
@@ -757,7 +830,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
         return fetch(`/api/auction-state?category=${category}`, {
           method: 'POST',
           headers,
-          body: json,
+          body: JSON.stringify(stateToPush),
         });
       }).catch(() => {});
       void pushAuctionStateToFirestore(stateToPush, category);
@@ -889,6 +962,8 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       }
     };
 
+    const isFirebaseCvcSession = isMensCvcWindow && Boolean(cvcToken?.startsWith('fb-cvc-'));
+
     const fetchLatestServerState = async () => {
       // Only spectators and projectors sync from server; admin is the authoritative source
       if (!checkIsSpectatorOrProjector()) return;
@@ -896,6 +971,14 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       const isSpectatorHash = hashNow === '#spectator';
       const isCvcHash = hashNow === '#captain-view';
       if (isMensCvcWindow && !cvcToken) return;
+
+      if (isFirebaseCvcSession) {
+        const fbState = await loadAuctionStateFromFirestore('MEN');
+        if (fbState && checkIsSpectatorOrProjector()) {
+          applyIncomingState(fbState);
+        }
+        return;
+      }
 
       let endpoint = `/api/auction-state?category=${category}`;
       const headers: Record<string, string> = {};
@@ -917,6 +1000,8 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
             void logoutMensCvc();
             return null;
           }
+          const ct = res.headers.get('content-type') || '';
+          if (!ct.includes('application/json')) return null;
           return res.ok ? res.json() : null;
         })
         .then(data => {
@@ -933,7 +1018,8 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
     }
 
     const isSpectatorOnMount = window.location.hash.toLowerCase() === '#spectator';
-    const unsubFirestore = !isMensCvcWindow && !isSpectatorOnMount
+    const allowFirestoreSub = (!isMensCvcWindow || isFirebaseCvcSession) && !isSpectatorOnMount;
+    const unsubFirestore = allowFirestoreSub
       ? subscribeAuctionStateFromFirestore((data) => {
           if (!checkIsSpectatorOrProjector()) return;
           try {
@@ -968,7 +1054,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
     let es: EventSource | null = null;
     const connectSSE = async () => {
       try {
-        if (isMensCvcWindow && !cvcToken) return;
+        if (isMensCvcWindow && (!cvcToken || isFirebaseCvcSession)) return;
         const hashNow = window.location.hash.toLowerCase();
         const isSpectatorHash = hashNow === '#spectator';
         const isCvcHash = hashNow === '#captain-view';
@@ -3038,11 +3124,18 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       basePrice: updatedPlayer.basePrice,
       role: updatedPlayer.role,
       age: updatedPlayer.age,
+      ageCategory: updatedPlayer.ageCategory,
+      gender: updatedPlayer.gender,
+      experience: updatedPlayer.experience,
       stats: updatedPlayer.stats,
       photo: updatedPlayer.photo,
       battingStyle: updatedPlayer.battingStyle,
       bowlingStyle: updatedPlayer.bowlingStyle,
       sponsorTag: updatedPlayer.sponsorTag,
+      isSponsored: updatedPlayer.isSponsored,
+      description: updatedPlayer.description,
+      notes: updatedPlayer.notes,
+      cricheroesProfileUrl: updatedPlayer.cricheroesProfileUrl,
       isCaptain: updatedPlayer.isCaptain,
       isViceCaptain: updatedPlayer.isViceCaptain,
     });

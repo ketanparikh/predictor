@@ -57,6 +57,12 @@ class AdminErrorBoundary extends React.Component<
   }
 }
 
+if (typeof window !== 'undefined') {
+  try {
+    sessionStorage.removeItem('jcpl_public_spectator');
+  } catch {}
+}
+
 const AppContent: React.FC<{
   onBackToSelection?: () => void;
   onSelectCategory?: (category: AuctionCategory) => void;
@@ -182,7 +188,7 @@ const AppContent: React.FC<{
     }
     return (
       <div className={shellClass}>
-        <SpectatorView onSelectCategory={onSelectCategory} onOpenCaptains={openCaptainsView} />
+        <SpectatorView onSelectCategory={onSelectCategory} />
       </div>
     );
   }
@@ -215,7 +221,7 @@ const AppContent: React.FC<{
     }
     return (
       <div className={shellClass}>
-        <CaptainViceCaptainView onOpenSpectator={openSpectatorView} />
+        <CaptainViceCaptainView />
       </div>
     );
   }

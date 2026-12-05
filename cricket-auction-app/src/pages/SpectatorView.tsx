@@ -30,8 +30,7 @@ const SPECTATOR_AUCTIONS: { id: AuctionCategory; label: string }[] = [
 
 export const SpectatorView: React.FC<{
   onSelectCategory?: (category: AuctionCategory) => void;
-  onOpenCaptains?: () => void;
-}> = ({ onSelectCategory, onOpenCaptains }) => {
+}> = ({ onSelectCategory }) => {
   const {
     category,
     tournament,
@@ -197,28 +196,6 @@ export const SpectatorView: React.FC<{
         isDark ? 'bg-slate-950 border-b border-slate-800' : 'bg-indigo-50 border-b border-violet-200'
       }`}>
         <span className={`text-[11px] font-black uppercase tracking-wider flex-shrink-0 ${isDark ? 'text-slate-400' : 'text-indigo-700'}`}>
-          View
-        </span>
-        <button
-          type="button"
-          className={`px-4 py-2 rounded-xl text-xs font-black cursor-pointer flex-shrink-0 ${
-            isDark ? 'bg-amber-500 text-slate-950 shadow' : 'bg-indigo-600 text-white shadow'
-          }`}
-        >
-          Spectator
-        </button>
-        <button
-          type="button"
-          onClick={onOpenCaptains}
-          className={`px-4 py-2 rounded-xl text-xs font-black cursor-pointer flex-shrink-0 ${
-            isDark
-              ? 'bg-slate-900 text-slate-300 border border-slate-700 hover:text-white'
-              : 'bg-white text-indigo-700 border border-violet-200 hover:border-indigo-400'
-          }`}
-        >
-          Captains
-        </button>
-        <span className={`ml-2 text-[11px] font-black uppercase tracking-wider flex-shrink-0 ${isDark ? 'text-slate-400' : 'text-indigo-700'}`}>
           Auction
         </span>
         {SPECTATOR_AUCTIONS.map((item) => {
@@ -586,12 +563,7 @@ export const SpectatorView: React.FC<{
                       </div>
                     </div>
 
-                    <div className="text-right font-mono flex-shrink-0 sm:pt-1 flex flex-col items-end gap-1">
-                      {category !== 'MEN' && (
-                        <span className="px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-xs font-bold text-emerald-300">
-                          {(t.remainingBudget ?? 0).toLocaleString('en-IN')} left
-                        </span>
-                      )}
+                    <div className="text-right font-mono flex-shrink-0 sm:pt-1">
                       <span className="px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-800 text-xs font-bold text-slate-300">
                         {squadCount} Players
                       </span>

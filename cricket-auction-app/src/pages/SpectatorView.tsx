@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuction } from '../context/AuctionContext';
 import { playerBelongsToAuctionCategory } from '../utils/jcpl4Registrations';
-import { AuctionCategory } from '../types/auction';
+import { AuctionCategory, PlayerRole } from '../types/auction';
 import { useTheme } from '../context/ThemeContext';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { RoleBadge } from '../components/RoleBadge';
@@ -36,9 +36,10 @@ export const SpectatorView: React.FC<{
     category,
     tournament,
     currentPlayer,
-    currentBidder,
     teams,
     players,
+    isLoaded,
+    getOrderedUpcomingPlayers,
   } = useAuction();
   const categoryTitle =
     category === 'MEN'
@@ -60,6 +61,42 @@ export const SpectatorView: React.FC<{
     () => auctionPlayers.filter(p => Boolean(p.teamId) && (p.status === 'sold' || p.isCaptain || p.isViceCaptain)),
     [auctionPlayers]
   );
+  const nextPlayer = useMemo(
+    () => getOrderedUpcomingPlayers().find(p => playerBelongsToAuctionCategory(p, category)) || null,
+    [getOrderedUpcomingPlayers, category]
+  );
+  const [soldNotice, setSoldNotice] = useState<{ playerId: string; playerName: string; teamName: string; role: PlayerRole; photo?: string } | null>(null);
+  const knownSoldIds = useRef<Set<string> | null>(null);
+
+  useEffect(() => {
+    const soldNow = auctionPlayers.filter(p => Boolean(p.teamId) && (p.status === 'sold' || p.isCaptain || p.isViceCaptain));
+    if (!isLoaded || players.length === 0) return;
+    if (knownSoldIds.current === null) {
+      knownSoldIds.current = new Set(soldNow.map(p => p.id));
+      return;
+    }
+    const fresh = soldNow.filter(p => !knownSoldIds.current?.has(p.id));
+    knownSoldIds.current = new Set(soldNow.map(p => p.id));
+    if (fresh.length !== 1) {
+      if (fresh.length === 0) {
+        setSoldNotice(current => (current && !soldNow.some(p => p.id === current.playerId) ? null : current));
+      }
+      return;
+    }
+    const player = fresh[fresh.length - 1];
+    const team = teams.find(t => t.id === player.teamId);
+    setSoldNotice({
+      playerId: player.id,
+      playerName: player.name,
+      teamName: team?.name || 'a franchise',
+      role: player.role,
+      photo: player.photo,
+    });
+  }, [auctionPlayers, players.length, teams, isLoaded]);
+
+  useEffect(() => {
+    if (currentPlayer) setSoldNotice(null);
+  }, [currentPlayer]);
 
   // Dynamic Purse Ranking: sorted from highest remaining purse to lowest (no financial figures exposed)
   const purseRankedTeams = useMemo(() => {
@@ -131,7 +168,14 @@ export const SpectatorView: React.FC<{
           {currentPlayer ? (
             <span>
               🔴 ON THE BLOCK: <span className="underline">{currentPlayer.name}</span> ({currentPlayer.role})
-              {currentBidder ? ` • LEADING: ${currentBidder.name}` : ''}
+            </span>
+          ) : soldNotice ? (
+            <span>
+              SOLD: <span className="underline">{soldNotice.playerName}</span> • SOLD TO {soldNotice.teamName}
+            </span>
+          ) : nextPlayer ? (
+            <span>
+              NEXT ON THE BLOCK: <span className="underline">{nextPlayer.name}</span> ({nextPlayer.role}) • {soldPlayers.length}/{auctionPlayers.length} PLAYERS SOLD
             </span>
           ) : (
             <span>
@@ -262,12 +306,12 @@ export const SpectatorView: React.FC<{
           <div>
             Pool Sold: <span className="text-amber-400 font-bold">{soldPlayers.length}</span> / {auctionPlayers.length}
           </div>
-          {currentPlayer && (
+          {(currentPlayer || nextPlayer) && (
             <>
               <div>•</div>
               <div className="flex items-center gap-1.5 text-amber-400 font-bold">
                 <Radio className="w-3.5 h-3.5 animate-pulse" />
-                <span>Live: {currentPlayer.name}</span>
+                <span>{currentPlayer ? `Live: ${currentPlayer.name}` : soldNotice ? `Sold to ${soldNotice.teamName}` : `Next: ${nextPlayer?.name}`}</span>
               </div>
             </>
           )}
@@ -276,45 +320,57 @@ export const SpectatorView: React.FC<{
 
       {/* Main Content Area */}
       <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
-        {/* Live Lot Banner (Points-Free: displays active player & leading team only) */}
-        {currentPlayer && (
-          <div className="p-4 sm:p-5 rounded-3xl bg-slate-900/95 border-2 border-amber-500/50 shadow-[0_0_30px_rgba(245,158,11,0.15)] flex flex-col sm:flex-row items-center justify-between gap-4 relative overflow-hidden">
-            <div className="flex items-center gap-4 min-w-0">
-              <PlayerPhoto
-                src={currentPlayer.photo}
-                name={currentPlayer.name}
-                className="w-16 h-16 rounded-2xl bg-slate-800 border-2 border-amber-400/60 text-xl text-slate-200 flex-shrink-0"
-              />
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-300 font-mono font-black text-[10px] tracking-wider uppercase animate-pulse flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
-                    LIVE ON BLOCK
-                  </span>
-                  <RoleBadge role={currentPlayer.role} size="sm" />
-                </div>
-                <h2 className="text-xl sm:text-2xl font-black text-white truncate mt-1">
-                  {currentPlayer.name}
-                </h2>
-              </div>
-            </div>
-
-            {currentBidder ? (
-              <div
-                style={{ borderColor: currentBidder.color || '#eab308' }}
-                className="px-4 py-2.5 rounded-2xl bg-slate-950/90 border-2 flex items-center gap-3 flex-shrink-0"
-              >
-                <span className="text-2xl">{currentBidder.logo}</span>
-                <div>
-                  <div className="text-[10px] font-mono font-bold text-amber-400 uppercase tracking-wider">
-                    LEADING FRANCHISE
+        {(currentPlayer || soldNotice || nextPlayer) && (
+          <div className={`p-4 sm:p-5 rounded-3xl border-2 shadow-[0_0_30px_rgba(245,158,11,0.15)] relative overflow-hidden ${
+            soldNotice && !currentPlayer
+              ? 'bg-emerald-950/95 border-emerald-400/70'
+              : 'bg-slate-900/95 border-amber-500/50'
+          }`}>
+            {soldNotice && !currentPlayer ? (
+              <div className="flex items-center gap-4 min-w-0">
+                <PlayerPhoto
+                  src={soldNotice.photo}
+                  name={soldNotice.playerName}
+                  className="w-16 h-16 rounded-2xl bg-emerald-900 border-2 border-emerald-300/70 text-xl text-emerald-100 flex-shrink-0"
+                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-400 text-emerald-950 font-mono font-black text-[10px] tracking-wider uppercase">
+                      Sold
+                    </span>
+                    <RoleBadge role={soldNotice.role} size="sm" />
                   </div>
-                  <div className="text-sm font-black text-white">{currentBidder.name}</div>
+                  <h2 className="text-xl sm:text-2xl font-black text-white truncate mt-1">
+                    {soldNotice.playerName}
+                  </h2>
+                  <p className="text-sm sm:text-base font-black text-emerald-300 mt-0.5">
+                    Sold to {soldNotice.teamName}
+                  </p>
                 </div>
               </div>
             ) : (
-              <div className="px-4 py-2 rounded-xl bg-slate-950/80 border border-slate-800 text-xs font-mono text-slate-400 flex-shrink-0">
-                Bidding in progress...
+              <div className="flex items-center gap-4 min-w-0">
+                <PlayerPhoto
+                  src={(currentPlayer || nextPlayer)?.photo}
+                  name={(currentPlayer || nextPlayer)?.name || ''}
+                  className="w-16 h-16 rounded-2xl bg-slate-800 border-2 border-amber-400/60 text-xl text-slate-200 flex-shrink-0"
+                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className={`px-2 py-0.5 rounded-full font-mono font-black text-[10px] tracking-wider uppercase flex items-center gap-1 ${
+                      currentPlayer
+                        ? 'bg-rose-500/20 border border-rose-500/40 text-rose-300 animate-pulse'
+                        : 'bg-amber-500/20 border border-amber-500/40 text-amber-300'
+                    }`}>
+                      {currentPlayer && <span className="w-1.5 h-1.5 rounded-full bg-rose-400"></span>}
+                      {currentPlayer ? 'ON THE BLOCK' : 'NEXT ON THE BLOCK'}
+                    </span>
+                    <RoleBadge role={(currentPlayer || nextPlayer)!.role} size="sm" />
+                  </div>
+                  <h2 className="text-xl sm:text-2xl font-black text-white truncate mt-1">
+                    {(currentPlayer || nextPlayer)?.name}
+                  </h2>
+                </div>
               </div>
             )}
           </div>

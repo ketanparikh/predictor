@@ -419,15 +419,25 @@ class _JcplHomeTabState extends State<JcplHomeTab> {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFFF4F6FB),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppTheme.secondaryColor, AppTheme.primaryColor],
+        ),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.primaryColor.withValues(alpha: 0.18)),
+        boxShadow: [
+          BoxShadow(
+            color: AppTheme.secondaryColor.withValues(alpha: 0.28),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: const Padding(
         padding: EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         child: Row(
           children: [
-            Icon(Icons.lock_outline, color: AppTheme.secondaryColor, size: 28),
+            Icon(Icons.lock_outline, color: Colors.white, size: 28),
             SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -437,7 +447,7 @@ class _JcplHomeTabState extends State<JcplHomeTab> {
                   Text(
                     'Registration Closed',
                     style: TextStyle(
-                      color: AppTheme.secondaryColor,
+                      color: Colors.white,
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
                     ),
@@ -446,7 +456,7 @@ class _JcplHomeTabState extends State<JcplHomeTab> {
                   Text(
                     'JCPL 4 player registration is now closed.',
                     style: TextStyle(
-                      color: Color(0xFF5C6578),
+                      color: Color(0xE6FFFFFF),
                       fontSize: 12,
                     ),
                   ),

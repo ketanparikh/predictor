@@ -69,6 +69,7 @@ export interface LastAuctionResult {
 interface AuctionContextType {
   category: AuctionCategory;
   hasGrades: boolean;
+  isLoaded: boolean;
   isCvcAuthenticated: boolean;
   isCvcAuthLoading: boolean;
   loginMensCvc: (password: string) => Promise<{ success: boolean; error?: string }>;
@@ -3969,6 +3970,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       value={{
         category,
         hasGrades,
+        isLoaded,
         isCvcAuthenticated,
         isCvcAuthLoading,
         loginMensCvc,

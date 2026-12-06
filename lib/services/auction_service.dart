@@ -37,7 +37,7 @@ class AuctionService {
   Stream<List<Team>> getTeamsStream() => watchCategory('mens');
 
   /// Live franchise roster for a Teams-tab category.
-  /// Boys and girls share the kids auction and are split by player gender.
+  /// The kids auction is boys only. Girls stay on the registration list.
   Stream<List<Team>> watchCategory(String category) {
     switch (category) {
       case 'womens':
@@ -49,11 +49,7 @@ class AuctionService {
           requireAllotted: true,
         );
       case 'girls':
-        return _watchDoc(
-          'kids',
-          audience: AuctionRosterAudience.girls,
-          requireAllotted: true,
-        );
+        return Stream.value(const <Team>[]);
       default:
         return _watchMens();
     }

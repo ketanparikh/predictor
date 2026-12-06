@@ -579,8 +579,8 @@ export const ExcelImportPage: React.FC<ExcelImportPageProps> = ({ onNavigateToPl
               setParsedRows(rows);
               setSelectedIndices(new Set(rosterRows.map((r) => r.rawIndex)));
               setFileName('JCPL 4 Registeration.xlsx');
-              setActivePreset(rosterCategory === 'womens' ? 'females_above_15' : rosterCategory === 'kids' ? '15_and_below' : 'males_above_15');
-              setGenderFilter(rosterCategory === 'womens' ? 'Female' : rosterCategory === 'kids' ? 'all' : 'Male');
+              setActivePreset(rosterCategory === 'womens' ? 'females_above_15' : rosterCategory === 'kids' ? 'males_15_and_below' : 'males_above_15');
+              setGenderFilter(rosterCategory === 'womens' ? 'Female' : 'Male');
               setAgeGroupFilter(rosterCategory === 'mens' ? 'Above 15' : rosterCategory === 'kids' ? '15 and Below' : 'Above 15');
               setRoleFilter('all');
               setGradeFilter('all');

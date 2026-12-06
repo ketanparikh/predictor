@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T15:32:31.955Z",
+  "generatedAt": "2026-12-06T10:10:45.954Z",
   "byPlayerId": {
     "15917": "Manish Singh",
     "17425": "Ashish Singh",
@@ -12,7 +12,6 @@
     "1415762": "Rehet kalsi",
     "2192569": "Mandar Dehadrai",
     "2445280": "Abhishek Mathur",
-    "2532316": "Aayush Asawa",
     "2543231": "Amol pawar",
     "4161625": "Gurmeet Singh kalsi",
     "4314892": "Vikas Goyal",
@@ -29,11 +28,11 @@
     "16908817": "Suraj Desai",
     "17245443": "Sharvin Batwal",
     "17432331": "Tulsi Parikh",
-    "18279102": "Ayush Jain",
     "18842243": "Vedant Rathi",
     "19479998": "Lakshya Jhalani",
     "19488839": "Dhruv Jhalani",
     "20979518": "Prasad Wagh",
+    "21354906": "Akshita Singh",
     "22139379": "Rajat Dua",
     "22769462": "Chetan Sharma",
     "24137357": "Sanil nadkarni",
@@ -90,7 +89,6 @@
     "35215538": "Priya Hora",
     "35215713": "Sushama Gaikwad",
     "35218183": "Soundarya Kad",
-    "35219002": "Pallavi Jadhao",
     "35225840": "Trupti Khanna",
     "35235613": "Vihaan Patil",
     "35311001": "Nisha Kad",
@@ -113,6 +111,7 @@
     "45992913": "Sunny Jaisinghani",
     "46000207": "Sourabh Gupta",
     "46002592": "Shaunak Vichare",
+    "46004111": "Priyanka Murkute",
     "46004256": "Vihaan Vichare",
     "46007480": "Sharan Panchal",
     "46008619": "Mukund Dongre",
@@ -214,7 +213,6 @@
     "varun kulkarni": "Varun Kulkarni",
     "sourabh gupta": "Sourabh Gupta",
     "vikas jadhav": "Vikas Jadhav",
-    "ayush jain": "Ayush Jain",
     "aaryan joshi": "Aaryan Mandar Joshi",
     "dipal panchal": "Dipal Panchal",
     "rahul agrawal": "Rahul Agrawal",
@@ -270,7 +268,7 @@
     "sushama gaikwad": "Sushama Gaikwad",
     "sanvi gaikwad": "Sushama Gaikwad",
     "gajanan jadhao": "Gajanan Jadhao",
-    "dr pallavi jadhao": "Pallavi Jadhao",
+    "akshita singh": "Akshita Singh",
     "adv medha pawar jade": "Medha Vivek Pawar",
     "medha vivek pawar": "Medha Vivek Pawar",
     "rahul khanna": "Rahul khanna",
@@ -285,7 +283,6 @@
     "reyansh parikh": "Reyansh Parikh",
     "suraj desai": "Suraj Desai",
     "rajat dua": "Rajat Dua",
-    "aayush asawa": "Aayush Asawa",
     "sagar": "Sagar Patole",
     "sagar patole": "Sagar Patole",
     "sultaan": "SULTAAN",
@@ -314,6 +311,7 @@
     "rakesh vekariya": "Rakesh Vekariya",
     "aarav": "Aarav Singhal",
     "aarav singhal": "Aarav Singhal",
-    "tulsi parikh": "Tulsi Parikh"
+    "tulsi parikh": "Tulsi Parikh",
+    "priyanka murkute": "Priyanka Murkute"
   }
 }

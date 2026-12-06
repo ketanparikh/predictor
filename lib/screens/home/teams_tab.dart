@@ -244,6 +244,14 @@ class _TeamsTabState extends State<TeamsTab> {
 
         final teams = snapshot.data ?? [];
         if (teams.isEmpty) {
+          if (_selectedCategory == 'girls') {
+            return const ComingSoonView(
+              title: 'Not in this auction',
+              message:
+                  'Girls are registered for JCPL 4. The kids auction is boys only.',
+              icon: Icons.groups,
+            );
+          }
           if (_selectedCategory != 'mens') {
             return ComingSoonView(
               title: 'Auctions Coming Soon',

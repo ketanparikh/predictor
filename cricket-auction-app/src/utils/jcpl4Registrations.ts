@@ -323,8 +323,7 @@ export const OFFICIAL_JCPL4_REPORT_PLAYERS: { name: string; grade: PlayerGrade }
   { name: 'Rehet Kalsi', grade: 'A+' },
   { name: 'Tanmay Shahane', grade: 'A+' },
 
-  // GRADE A – 34 PLAYERS
-  { name: 'Aayush Asawa', grade: 'A' },
+  // GRADE A – 33 PLAYERS
   { name: 'Abhishek Mathur', grade: 'A' },
   { name: 'Aditya Joshi', grade: 'A' },
   { name: 'Ajit Bhalwankar', grade: 'A' },
@@ -359,15 +358,13 @@ export const OFFICIAL_JCPL4_REPORT_PLAYERS: { name: string; grade: PlayerGrade }
   { name: 'Vicky Sharma', grade: 'A' },
   { name: 'Vivek Vichare', grade: 'A' },
 
-  // GRADE B – 34 PLAYERS
+  // GRADE B – 32 PLAYERS
   { name: 'AKSHAY KUMAR SHARMA', grade: 'B' },
   { name: 'Akshay Wardhane', grade: 'B' },
   { name: 'Amul Shah', grade: 'B' },
   { name: 'Ankit Goyal', grade: 'B' },
-  { name: 'Anshuman', grade: 'B' },
   { name: 'Ashish Ahuja', grade: 'B' },
   { name: 'Ashish Jain', grade: 'B' },
-  { name: 'Ayush Jain', grade: 'B' },
   { name: 'Dinesh Mandava', grade: 'B' },
   { name: 'Harpreet Singh', grade: 'B' },
   { name: 'Kabir Vaidya', grade: 'B' },
@@ -395,11 +392,10 @@ export const OFFICIAL_JCPL4_REPORT_PLAYERS: { name: string; grade: PlayerGrade }
   { name: 'Vikas Goyal', grade: 'B' },
   { name: 'Vikas Jadhav', grade: 'B' },
 
-  // GRADE C – 25 PLAYERS
+  // GRADE C – 23 PLAYERS
   { name: 'Ankur Priyadarshan', grade: 'C' },
   { name: 'Anshul Goel', grade: 'C' },
   { name: 'Arpit Purohit', grade: 'C' },
-  { name: 'Ashish Das', grade: 'C' },
   { name: 'Bhavya Agrawal', grade: 'C' },
   { name: 'Chandraprakash (CP) Jain', grade: 'C' },
   { name: 'Dev', grade: 'C' },
@@ -418,7 +414,6 @@ export const OFFICIAL_JCPL4_REPORT_PLAYERS: { name: string; grade: PlayerGrade }
   { name: 'Shubham V Pawar', grade: 'C' },
   { name: 'Shyamsunder Mandava', grade: 'C' },
   { name: 'SUJAL NARAYAN MUDLIAR', grade: 'C' },
-  { name: 'Ujjwal Bhattacharyya', grade: 'C' },
   { name: 'Vikas Gaikwad', grade: 'C' },
   { name: 'Vivek Pawar', grade: 'C' },
 ];
@@ -441,7 +436,7 @@ export function isRegistrationForAuction(
   const text = `${row.registrationCategory || ''} ${row.notes || ''}`.toLowerCase();
   if (category === 'mens') return isMensRegistrationRow(row);
   if (category === 'womens') return text.includes('women');
-  return text.includes('boy') || text.includes('girl');
+  return /\bboys?\b/.test(text) && !/\bgirls?\b/.test(text);
 }
 
 /** Players who belong in this auction. The boys auction does not include girls. */
@@ -500,14 +495,15 @@ export function syncPlayersWithRegistration(
     squadIds.has(player.id),
   );
   if (!hasLiveLot && !hasAllotment) return fresh;
-  const kept = players.filter((player) =>
-    freshNames.has(playerNameKey(player.name)) ||
-    player.status === 'sold' ||
-    player.status === 'in_auction' ||
-    player.isCaptain ||
-    player.isViceCaptain ||
-    squadIds.has(player.id),
-  );
+  const kept = players.filter((player) => {
+    if (category === 'kids' && !playerBelongsToAuctionCategory(player, 'KIDS')) return false;
+    return freshNames.has(playerNameKey(player.name)) ||
+      player.status === 'sold' ||
+      player.status === 'in_auction' ||
+      player.isCaptain ||
+      player.isViceCaptain ||
+      squadIds.has(player.id);
+  });
   return mergeBundledCareerStats(kept, prices, category);
 }
 

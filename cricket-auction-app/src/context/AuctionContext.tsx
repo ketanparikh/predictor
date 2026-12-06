@@ -131,7 +131,7 @@ interface AuctionContextType {
   activeAuctionSession?: ActiveAuctionSession | null;
   placeBid: (teamId: string, incrementOrAmount?: number, isAbsoluteAmount?: boolean) => { success: boolean; message?: string };
   undoLastBid: () => void;
-  markPlayerSold: () => { success: boolean; message?: string };
+  markPlayerSold: (overrideTeamId?: string) => { success: boolean; message?: string };
   directSellPlayer: (teamId: string, amount: number, playerToSell?: Player) => { success: boolean; message?: string };
   directAddPlayerToTeam: (teamId: string, playerId: string, amount: number) => { success: boolean; message: string };
   markPlayerUnsold: () => void;
@@ -2347,11 +2347,12 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
   }, [bidHistory, currentPlayer]);
 
   // MARK PLAYER SOLD
-  const markPlayerSold = useCallback((): { success: boolean; message?: string } => {
+  const markPlayerSold = useCallback((overrideTeamId?: string): { success: boolean; message?: string } => {
     if (!currentPlayer) return { success: false, message: 'No active player in auction.' };
-    if (!currentBidderId) return { success: false, message: 'No team has placed a bid for this player yet. Use Unsold if no bids.' };
+    const winnerId = overrideTeamId || currentBidderId;
+    if (!winnerId) return { success: false, message: 'Select a bidding franchise before selling.' };
 
-    const winningTeam = teams.find(t => t.id === currentBidderId);
+    const winningTeam = teams.find(t => t.id === winnerId);
     if (!winningTeam) return { success: false, message: 'Winning team could not be resolved.' };
 
     const finalPrice = currentBid;

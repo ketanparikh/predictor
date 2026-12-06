@@ -7,13 +7,13 @@ void main() {
 
   test('loads JCPL4 stats A-Z and finds a player by search', () async {
     final all = await PlayerStatsService.load();
-    expect(all.length, 195);
+    expect(all.length, 191);
 
     final everyone = PlayerStatsService.inCategory(all, 'All', '');
-    expect(everyone.length, 195);
+    expect(everyone.length, 191);
 
     final mens = PlayerStatsService.inCategory(all, 'Mens', '');
-    expect(mens.length, 112);
+    expect(mens.length, 108);
     for (var i = 1; i < mens.length; i++) {
       expect(
         mens[i - 1].name.toLowerCase().compareTo(mens[i].name.toLowerCase()) <= 0,
@@ -33,12 +33,6 @@ void main() {
     expect(vivek.single.matches, 7);
     expect(vivek.single.batting.runs, 20);
     expect(vivek.single.bowling.wickets, 7);
-
-    final aayush = PlayerStatsService.inCategory(all, 'Mens', 'aayush asawa');
-    expect(aayush, hasLength(1));
-    expect(aayush.single.matches, 9);
-    expect(aayush.single.batting.runs, 23);
-    expect(aayush.single.bowling.wickets, 5);
   });
 
   test('tournament catalog has seasons and no girls in season 1-2', () async {

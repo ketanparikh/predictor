@@ -6,7 +6,7 @@
   "toDate": "",
   "ground": "Jade City",
   "overall": {
-    "Players": "112",
+    "Players": "108",
     "Source": "JCPL 4 registrations with Season 1–3 JCPL stats only"
   },
   "teams": [],
@@ -55,53 +55,6 @@
         "catches": 0,
         "caughtBehind": 0,
         "runOuts": 4,
-        "stumpings": 0,
-        "assistedRunOuts": 0
-      }
-    },
-    {
-      "playerId": 2532316,
-      "name": "Aayush Asawa",
-      "team": "Jade A211",
-      "matches": 9,
-      "batting": {
-        "innings": 8,
-        "notOut": 4,
-        "runs": 23,
-        "highScore": "6*",
-        "avg": 5.75,
-        "sr": 71.88,
-        "thirties": 0,
-        "fifties": 0,
-        "hundreds": 0,
-        "fours": 2,
-        "sixes": 0,
-        "ducks": 1,
-        "won": 0,
-        "loss": 0
-      },
-      "bowling": {
-        "innings": 9,
-        "overs": "18.0",
-        "maidens": 2,
-        "wickets": 5,
-        "runs": 76,
-        "best": "2/6",
-        "threeWickets": 0,
-        "fiveWickets": 0,
-        "economy": 4.22,
-        "sr": 21.6,
-        "avg": 15.2,
-        "wides": 11,
-        "noBalls": 3,
-        "dots": 70,
-        "fours": 0,
-        "sixes": 0
-      },
-      "fielding": {
-        "catches": 1,
-        "caughtBehind": 0,
-        "runOuts": 3,
         "stumpings": 0,
         "assistedRunOuts": 0
       }
@@ -812,53 +765,6 @@
       }
     },
     {
-      "playerId": null,
-      "name": "Anshuman",
-      "team": "Jade F82",
-      "matches": 0,
-      "batting": {
-        "innings": null,
-        "notOut": null,
-        "runs": 0,
-        "highScore": "",
-        "avg": null,
-        "sr": null,
-        "thirties": 0,
-        "fifties": 0,
-        "hundreds": 0,
-        "fours": 0,
-        "sixes": 0,
-        "ducks": 0,
-        "won": 0,
-        "loss": 0
-      },
-      "bowling": {
-        "innings": null,
-        "overs": "",
-        "maidens": 0,
-        "wickets": 0,
-        "runs": 0,
-        "best": "",
-        "threeWickets": 0,
-        "fiveWickets": 0,
-        "economy": null,
-        "sr": null,
-        "avg": null,
-        "wides": 0,
-        "noBalls": 0,
-        "dots": 0,
-        "fours": 0,
-        "sixes": 0
-      },
-      "fielding": {
-        "catches": 0,
-        "caughtBehind": 0,
-        "runOuts": 0,
-        "stumpings": 0,
-        "assistedRunOuts": 0
-      }
-    },
-    {
       "playerId": 4402685,
       "name": "Anthony Michael",
       "team": "Jade B21",
@@ -1048,53 +954,6 @@
     },
     {
       "playerId": null,
-      "name": "Ashish Das",
-      "team": "Jade H01",
-      "matches": 0,
-      "batting": {
-        "innings": null,
-        "notOut": null,
-        "runs": 0,
-        "highScore": "",
-        "avg": null,
-        "sr": null,
-        "thirties": 0,
-        "fifties": 0,
-        "hundreds": 0,
-        "fours": 0,
-        "sixes": 0,
-        "ducks": 0,
-        "won": 0,
-        "loss": 0
-      },
-      "bowling": {
-        "innings": null,
-        "overs": "",
-        "maidens": 0,
-        "wickets": 0,
-        "runs": 0,
-        "best": "",
-        "threeWickets": 0,
-        "fiveWickets": 0,
-        "economy": null,
-        "sr": null,
-        "avg": null,
-        "wides": 0,
-        "noBalls": 0,
-        "dots": 0,
-        "fours": 0,
-        "sixes": 0
-      },
-      "fielding": {
-        "catches": 0,
-        "caughtBehind": 0,
-        "runOuts": 0,
-        "stumpings": 0,
-        "assistedRunOuts": 0
-      }
-    },
-    {
-      "playerId": null,
       "name": "Ashish Jain",
       "team": "Jade D132",
       "matches": 0,
@@ -1230,53 +1089,6 @@
         "catches": 2,
         "caughtBehind": 0,
         "runOuts": 3,
-        "stumpings": 0,
-        "assistedRunOuts": 0
-      }
-    },
-    {
-      "playerId": 18279102,
-      "name": "Ayush Jain",
-      "team": "Jade F53",
-      "matches": 6,
-      "batting": {
-        "innings": 4,
-        "notOut": 1,
-        "runs": 15,
-        "highScore": "8*",
-        "avg": 5,
-        "sr": 100,
-        "thirties": 0,
-        "fifties": 0,
-        "hundreds": 0,
-        "fours": 0,
-        "sixes": 1,
-        "ducks": 0,
-        "won": 0,
-        "loss": 0
-      },
-      "bowling": {
-        "innings": 6,
-        "overs": "10.0",
-        "maidens": 0,
-        "wickets": 5,
-        "runs": 90,
-        "best": "3/9",
-        "threeWickets": 0,
-        "fiveWickets": 0,
-        "economy": 9,
-        "sr": 12,
-        "avg": 18,
-        "wides": 8,
-        "noBalls": 2,
-        "dots": 30,
-        "fours": 0,
-        "sixes": 0
-      },
-      "fielding": {
-        "catches": 0,
-        "caughtBehind": 0,
-        "runOuts": 1,
         "stumpings": 0,
         "assistedRunOuts": 0
       }
@@ -2826,6 +2638,53 @@
       },
       "fielding": {
         "catches": 3,
+        "caughtBehind": 0,
+        "runOuts": 0,
+        "stumpings": 0,
+        "assistedRunOuts": 0
+      }
+    },
+    {
+      "playerId": null,
+      "name": "Nilesh Charpe",
+      "team": "Jade GG114",
+      "matches": 0,
+      "batting": {
+        "innings": null,
+        "notOut": null,
+        "runs": 0,
+        "highScore": "",
+        "avg": null,
+        "sr": null,
+        "thirties": 0,
+        "fifties": 0,
+        "hundreds": 0,
+        "fours": 0,
+        "sixes": 0,
+        "ducks": 0,
+        "won": 0,
+        "loss": 0
+      },
+      "bowling": {
+        "innings": null,
+        "overs": "",
+        "maidens": 0,
+        "wickets": 0,
+        "runs": 0,
+        "best": "",
+        "threeWickets": 0,
+        "fiveWickets": 0,
+        "economy": null,
+        "sr": null,
+        "avg": null,
+        "wides": 0,
+        "noBalls": 0,
+        "dots": 0,
+        "fours": 0,
+        "sixes": 0
+      },
+      "fielding": {
+        "catches": 0,
         "caughtBehind": 0,
         "runOuts": 0,
         "stumpings": 0,
@@ -4802,53 +4661,6 @@
         "catches": 2,
         "caughtBehind": 0,
         "runOuts": 2,
-        "stumpings": 0,
-        "assistedRunOuts": 0
-      }
-    },
-    {
-      "playerId": null,
-      "name": "Ujjwal Bhattacharyya",
-      "team": "Jade F191",
-      "matches": 0,
-      "batting": {
-        "innings": null,
-        "notOut": null,
-        "runs": 0,
-        "highScore": "",
-        "avg": null,
-        "sr": null,
-        "thirties": 0,
-        "fifties": 0,
-        "hundreds": 0,
-        "fours": 0,
-        "sixes": 0,
-        "ducks": 0,
-        "won": 0,
-        "loss": 0
-      },
-      "bowling": {
-        "innings": null,
-        "overs": "",
-        "maidens": 0,
-        "wickets": 0,
-        "runs": 0,
-        "best": "",
-        "threeWickets": 0,
-        "fiveWickets": 0,
-        "economy": null,
-        "sr": null,
-        "avg": null,
-        "wides": 0,
-        "noBalls": 0,
-        "dots": 0,
-        "fours": 0,
-        "sixes": 0
-      },
-      "fielding": {
-        "catches": 0,
-        "caughtBehind": 0,
-        "runOuts": 0,
         "stumpings": 0,
         "assistedRunOuts": 0
       }

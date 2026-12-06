@@ -275,7 +275,7 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
   };
 
   const handleSold = () => {
-    const res = markPlayerSold();
+    const res = markPlayerSold(selectedBidderTeamId || undefined);
     if (!res.success && res.message) {
       setErrorMessage(res.message);
       setTimeout(() => setErrorMessage(null), 4000);
@@ -584,38 +584,13 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
                     ₹{currentBid.toLocaleString('en-IN')}
                   </div>
 
-                  {/* Leading Bidder Card */}
-                  <div className="mt-3 flex items-center justify-center">
-                    {currentBidder ? (
-                      <div
-                        className="inline-flex items-center gap-3 px-5 py-2.5 rounded-2xl bg-slate-950 border-2 shadow-2xl"
-                        style={{ borderColor: currentBidder.color || '#f97316' }}
-                      >
-                        {currentBidder.logo ? (
-                          <img src={currentBidder.logo} alt={currentBidder.name} className="w-8 h-8 rounded-lg object-cover" />
-                        ) : (
-                          <div
-                            className="w-8 h-8 rounded-lg flex items-center justify-center font-black text-slate-950 text-xs shadow"
-                            style={{ backgroundColor: currentBidder.color || '#f97316' }}
-                          >
-                            {currentBidder.shortName}
-                          </div>
-                        )}
-                        <div className="text-left">
-                          <span className="text-[10px] text-orange-400 font-mono uppercase font-black tracking-wider block">
-                            ★ LEADING FRANCHISE
-                          </span>
-                          <span className="text-sm font-extrabold text-white">
-                            {currentBidder.name}
-                          </span>
-                        </div>
-                      </div>
-                    ) : (
+                  {!currentBidder && (
+                    <div className="mt-3 flex items-center justify-center">
                       <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-slate-400">
                         <span>Awaiting opening bid at Base Price (₹{currentPlayer.basePrice.toLocaleString('en-IN')})</span>
                       </div>
-                    )}
-                  </div>
+                    </div>
+                  )}
 
                   {/* Financial Metas: Base Price, Next Minimum Valid Bid & Category Max Cap */}
                   <div className="mt-4 pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-around gap-3 text-xs font-mono">
@@ -816,15 +791,15 @@ export const LiveAuction: React.FC<LiveAuctionProps> = ({ onOpenProjector }) => 
                 <div className="grid grid-cols-2 gap-3 pt-2">
                   <button
                     onClick={handleSold}
-                    disabled={!currentBidder}
+                    disabled={!activeSelectedTeam}
                     className={`py-3.5 px-4 rounded-2xl font-black text-sm tracking-wider uppercase transition-all shadow-xl flex items-center justify-center gap-2 ${
-                      currentBidder
+                      activeSelectedTeam
                         ? 'bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white shadow-emerald-500/25 active:scale-95 cursor-pointer'
                         : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
                     }`}
                   >
                     <CheckCircle2 className="w-5 h-5" />
-                    <span>SOLD TO {currentBidder ? currentBidder.name.toUpperCase() : 'LEADER'}</span>
+                    <span>SOLD TO {activeSelectedTeam ? activeSelectedTeam.name.toUpperCase() : 'FRANCHISE'}</span>
                   </button>
 
                   <button

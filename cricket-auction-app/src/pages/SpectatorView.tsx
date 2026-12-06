@@ -3,7 +3,9 @@ import { useAuction } from '../context/AuctionContext';
 import { useTheme } from '../context/ThemeContext';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { RoleBadge } from '../components/RoleBadge';
+import { GradeBadge } from '../components/GradeBadge';
 import { PlayerPhoto } from '../components/PlayerPhoto';
+import type { AuctionCategory, Player } from '../types/auction';
 import {
   Trophy,
   Shield,
@@ -17,18 +19,39 @@ import {
   Award,
   Radio,
   CheckCircle2,
+  Search,
+  Star,
+  Sparkles,
+  UserCheck,
+  LayoutGrid,
 } from 'lucide-react';
 
-type SpectatorSection = 'teams' | 'players_sold' | 'purse_ranking';
+type SpectatorSection = 'players' | 'teams' | 'players_sold' | 'purse_ranking';
+type MensLeadershipFilter = 'all' | 'captain' | 'vice_captain';
 
-export const SpectatorView: React.FC = () => {
+interface SpectatorViewProps {
+  showCategoryScreen?: boolean;
+  onSelectCategory?: (category: AuctionCategory) => void;
+  onShowCategoryScreen?: () => void;
+  onOpenCvcWindow?: () => void;
+}
+
+export const SpectatorView: React.FC<SpectatorViewProps> = ({
+  showCategoryScreen = false,
+  onSelectCategory,
+  onShowCategoryScreen,
+  onOpenCvcWindow,
+}) => {
   const {
     category,
     tournament,
     currentPlayer,
     currentBidder,
+    bidHistory,
+    transactions,
     teams,
     players,
+    hasGrades,
   } = useAuction();
   const categoryTitle =
     category === 'MEN'
@@ -38,9 +61,105 @@ export const SpectatorView: React.FC = () => {
       : "KIDS' SPECTATOR WINDOW";
   const { isDark } = useTheme();
 
-  const [activeTab, setActiveTab] = useState<SpectatorSection>('teams');
+  const [activeTab, setActiveTab] = useState<SpectatorSection>('players');
+  const [mensFilter, setMensFilter] = useState<MensLeadershipFilter>('all');
+  const [playerSearch, setPlayerSearch] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [selectedTeamFilter, setSelectedTeamFilter] = useState<string>('all');
+
+  // Reset Men's-specific filters when switching categories
+  useEffect(() => {
+    setMensFilter('all');
+    setPlayerSearch('');
+    setSelectedTeamFilter('all');
+  }, [category]);
+
+  const teamById = useMemo(() => new Map(teams.map(t => [t.id, t])), [teams]);
+  const playerById = useMemo(() => new Map(players.map(p => [p.id, p])), [players]);
+
+  const activeBiddingPlayer = useMemo(
+    () => (currentPlayer && currentPlayer.status !== 'sold' ? currentPlayer : null),
+    [currentPlayer]
+  );
+
+  const activeBidFeed = useMemo(() => {
+    if (!activeBiddingPlayer) return [];
+    return [...(bidHistory || [])]
+      .filter(b => b.playerId === activeBiddingPlayer.id)
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  }, [bidHistory, activeBiddingPlayer]);
+
+  const liveSoldFeed = useMemo(() => {
+    const seen = new Set<string>();
+    const ordered: Array<{ player: Player; teamName?: string; teamShortName?: string; soldAt?: string }> = [];
+
+    const validTxs = [...(transactions || [])]
+      .filter(tx => !tx.undone && tx.playerId)
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+
+    for (const tx of validTxs) {
+      if (seen.has(tx.playerId)) continue;
+      const player = playerById.get(tx.playerId);
+      if (!player || player.status !== 'sold') continue;
+      seen.add(player.id);
+      const team = tx.teamId ? teamById.get(tx.teamId) : undefined;
+      ordered.push({
+        player,
+        teamName: team?.name || tx.teamName,
+        teamShortName: team?.shortName,
+        soldAt: tx.timestamp,
+      });
+    }
+
+    for (const p of players) {
+      if (seen.has(p.id)) continue;
+      if (p.status === 'sold' && p.teamId) {
+        seen.add(p.id);
+        const team = teamById.get(p.teamId);
+        ordered.push({
+          player: p,
+          teamName: team?.name,
+          teamShortName: team?.shortName,
+        });
+      }
+    }
+
+    return ordered;
+  }, [transactions, players, playerById, teamById]);
+
+  const isPlayerCaptain = (p: Player) =>
+    Boolean(p.isCaptain || p.captainOfTeamId || teams.some(t => t.captainPlayerId === p.id));
+
+  const isPlayerViceCaptain = (p: Player) =>
+    Boolean(p.isViceCaptain || p.viceCaptainOfTeamId || teams.some(t => t.viceCaptainPlayerId === p.id));
+
+  const captainsCount = useMemo(() => players.filter(isPlayerCaptain).length, [players, teams]);
+  const viceCaptainsCount = useMemo(() => players.filter(isPlayerViceCaptain).length, [players, teams]);
+
+  const filteredPlayers = useMemo(() => {
+    let list = players;
+    if (category === 'MEN') {
+      if (mensFilter === 'captain') {
+        list = list.filter(isPlayerCaptain);
+      } else if (mensFilter === 'vice_captain') {
+        list = list.filter(isPlayerViceCaptain);
+      }
+    }
+    const q = playerSearch.trim().toLowerCase();
+    if (q) {
+      list = list.filter(p => {
+        const team = p.teamId ? teamById.get(p.teamId) : undefined;
+        return (
+          p.name.toLowerCase().includes(q) ||
+          (p.role || '').toLowerCase().includes(q) ||
+          (p.grade || '').toLowerCase().includes(q) ||
+          (team?.name || '').toLowerCase().includes(q) ||
+          (team?.shortName || '').toLowerCase().includes(q)
+        );
+      });
+    }
+    return list;
+  }, [players, category, mensFilter, playerSearch, teams, teamById]);
 
   const soldPlayers = useMemo(
     () => players.filter(p => Boolean(p.teamId) && (p.status === 'sold' || p.isCaptain || p.isViceCaptain)),
@@ -183,11 +302,102 @@ export const SpectatorView: React.FC = () => {
         </div>
       </header>
 
-      {/* Broadcast Navigation Sub-bar: 3 Main Sections */}
+      {/* Category Selection Tabs (Kids, Men's, Women's, C and VC) */}
+      {!showCategoryScreen && (
+        <div className={`px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 ${
+          isDark ? 'bg-slate-900/90 border-b border-slate-800' : 'bg-violet-50/90 border-b border-violet-200'
+        }`}>
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            {onShowCategoryScreen && (
+              <button
+                onClick={onShowCategoryScreen}
+                title="All Categories"
+                className={`px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  isDark
+                    ? 'bg-slate-950 border border-slate-800 text-slate-300 hover:text-white hover:border-slate-700'
+                    : 'bg-white border border-violet-200 text-indigo-700 hover:bg-violet-100'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Categories</span>
+              </button>
+            )}
+
+            <button
+              onClick={() => onSelectCategory?.('KIDS')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
+                category === 'KIDS'
+                  ? 'bg-gradient-to-r from-cyan-500 to-sky-500 text-slate-950 shadow-md shadow-cyan-500/25'
+                  : isDark
+                  ? 'bg-slate-950 border border-slate-800 text-slate-300 hover:text-cyan-300 hover:border-cyan-500/40'
+                  : 'bg-white border border-violet-200 text-indigo-700 hover:border-cyan-400'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Kids</span>
+            </button>
+
+            <button
+              onClick={() => onSelectCategory?.('MEN')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
+                category === 'MEN'
+                  ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 shadow-md shadow-amber-500/25'
+                  : isDark
+                  ? 'bg-slate-950 border border-slate-800 text-slate-300 hover:text-amber-300 hover:border-amber-500/40'
+                  : 'bg-white border border-violet-200 text-indigo-700 hover:border-amber-400'
+              }`}
+            >
+              <Trophy className="w-3.5 h-3.5" />
+              <span>Men&apos;s</span>
+            </button>
+
+            <button
+              onClick={() => onSelectCategory?.('WOMEN')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
+                category === 'WOMEN'
+                  ? 'bg-gradient-to-r from-pink-500 to-rose-500 text-white shadow-md shadow-pink-500/25'
+                  : isDark
+                  ? 'bg-slate-950 border border-slate-800 text-slate-300 hover:text-pink-300 hover:border-pink-500/40'
+                  : 'bg-white border border-violet-200 text-indigo-700 hover:border-pink-400'
+              }`}
+            >
+              <Star className="w-3.5 h-3.5" />
+              <span>Women&apos;s</span>
+            </button>
+
+            <button
+              onClick={() => onOpenCvcWindow?.()}
+              className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
+                isDark
+                  ? 'bg-slate-950 border border-amber-500/40 text-amber-300 hover:bg-amber-500/15'
+                  : 'bg-amber-50 border border-amber-300 text-amber-800 hover:bg-amber-100'
+              }`}
+            >
+              <Crown className="w-3.5 h-3.5" />
+              <span>C and VC</span>
+            </button>
+          </div>
+
+          <span className={`text-[11px] font-mono hidden md:inline ${isDark ? 'text-slate-400' : 'text-indigo-600'}`}>
+            Read-Only Spectator Mode
+          </span>
+        </div>
+      )}
+
+      {/* Broadcast Navigation Sub-bar: Sections */}
+      {!showCategoryScreen && (
       <div className={`backdrop-blur-md px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 overflow-x-auto no-scrollbar ${
         isDark ? 'bg-slate-950/80 border-b border-slate-800' : 'bg-white/80 border-b border-violet-200'
       }`}>
         <div className="flex items-center gap-2 flex-shrink-0">
+          <button
+            onClick={() => setActiveTab('players')}
+            className={tabBtn(activeTab === 'players')}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Players ({players.length})</span>
+          </button>
+
           <button
             onClick={() => setActiveTab('teams')}
             className={tabBtn(activeTab === 'teams')}
@@ -200,7 +410,7 @@ export const SpectatorView: React.FC = () => {
             onClick={() => setActiveTab('players_sold')}
             className={tabBtn(activeTab === 'players_sold')}
           >
-            <Users className="w-3.5 h-3.5" />
+            <CheckCircle2 className="w-3.5 h-3.5" />
             <span>Players Sold ({soldPlayers.length})</span>
           </button>
 
@@ -228,48 +438,487 @@ export const SpectatorView: React.FC = () => {
           )}
         </div>
       </div>
+      )}
 
       {/* Main Content Area */}
       <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
-        {/* Live Lot Banner (Points-Free: displays active player & leading team only) */}
-        {currentPlayer && (
-          <div className="p-4 sm:p-5 rounded-3xl bg-slate-900/95 border-2 border-amber-500/50 shadow-[0_0_30px_rgba(245,158,11,0.15)] flex flex-col sm:flex-row items-center justify-between gap-4 relative overflow-hidden">
-            <div className="flex items-center gap-4 min-w-0">
-              <PlayerPhoto
-                src={currentPlayer.photo}
-                name={currentPlayer.name}
-                className="w-16 h-16 rounded-2xl bg-slate-800 border-2 border-amber-400/60 text-xl text-slate-200 flex-shrink-0"
-              />
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-300 font-mono font-black text-[10px] tracking-wider uppercase animate-pulse flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
-                    LIVE ON BLOCK
-                  </span>
-                  <RoleBadge role={currentPlayer.role} size="sm" />
-                </div>
-                <h2 className="text-xl sm:text-2xl font-black text-white truncate mt-1">
-                  {currentPlayer.name}
-                </h2>
-              </div>
+        {/* DEFAULT VIEW: 4-OPTION CATEGORY SELECTION SCREEN */}
+        {showCategoryScreen ? (
+          <div className="py-4 sm:py-8 space-y-8">
+            <div className="text-center space-y-2 max-w-2xl mx-auto">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-mono font-bold uppercase tracking-wider">
+                <Eye className="w-3.5 h-3.5" />
+                <span>Read-Only Spectator Window</span>
+              </span>
+              <h2 className={`text-2xl sm:text-4xl font-black tracking-tight ${isDark ? 'text-white' : 'text-indigo-950'}`}>
+                Select Spectator Category
+              </h2>
+              <p className={`text-xs sm:text-sm ${isDark ? 'text-slate-400' : 'text-indigo-700/80'}`}>
+                Choose a category below to view live players, team squads, and auction status in real time.
+              </p>
             </div>
 
-            {currentBidder ? (
-              <div
-                style={{ borderColor: currentBidder.color || '#eab308' }}
-                className="px-4 py-2.5 rounded-2xl bg-slate-950/90 border-2 flex items-center gap-3 flex-shrink-0"
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+              {/* 1. KIDS */}
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('players');
+                  onSelectCategory?.('KIDS');
+                }}
+                className="text-left rounded-3xl bg-slate-900/95 border-2 border-cyan-500/40 hover:border-cyan-400 p-6 flex flex-col justify-between gap-5 shadow-xl hover:-translate-y-0.5 transition-all cursor-pointer"
               >
-                <span className="text-2xl">{currentBidder.logo}</span>
-                <div>
-                  <div className="text-[10px] font-mono font-bold text-amber-400 uppercase tracking-wider">
-                    LEADING FRANCHISE
+                <div className="space-y-3">
+                  <div className="w-12 h-12 rounded-2xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+                    <Sparkles className="w-6 h-6" />
                   </div>
-                  <div className="text-sm font-black text-white">{currentBidder.name}</div>
+                  <div>
+                    <div className="text-[11px] font-mono font-bold text-cyan-400 uppercase tracking-wider">Category 1</div>
+                    <h3 className="text-xl font-black text-white mt-0.5">Kids</h3>
+                    <p className="text-xs text-slate-400 mt-1.5">
+                      View Kids&apos; auction players, teams, and live auction status.
+                    </p>
+                  </div>
+                </div>
+                <span className="inline-flex items-center justify-center w-full py-2.5 rounded-xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 font-bold text-xs">
+                  Open Kids Spectator →
+                </span>
+              </button>
+
+              {/* 2. MEN'S */}
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('players');
+                  onSelectCategory?.('MEN');
+                }}
+                className="text-left rounded-3xl bg-slate-900/95 border-2 border-amber-500/40 hover:border-amber-400 p-6 flex flex-col justify-between gap-5 shadow-xl hover:-translate-y-0.5 transition-all cursor-pointer"
+              >
+                <div className="space-y-3">
+                  <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                    <Trophy className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-mono font-bold text-amber-400 uppercase tracking-wider">Category 2</div>
+                    <h3 className="text-xl font-black text-white mt-0.5">Men&apos;s</h3>
+                    <p className="text-xs text-slate-400 mt-1.5">
+                      View Men&apos;s players with Captain (C) and Vice-Captain (VC) filters.
+                    </p>
+                  </div>
+                </div>
+                <span className="inline-flex items-center justify-center w-full py-2.5 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200 font-bold text-xs">
+                  Open Men&apos;s Spectator →
+                </span>
+              </button>
+
+              {/* 3. WOMEN'S */}
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('players');
+                  onSelectCategory?.('WOMEN');
+                }}
+                className="text-left rounded-3xl bg-slate-900/95 border-2 border-pink-500/40 hover:border-pink-400 p-6 flex flex-col justify-between gap-5 shadow-xl hover:-translate-y-0.5 transition-all cursor-pointer"
+              >
+                <div className="space-y-3">
+                  <div className="w-12 h-12 rounded-2xl bg-pink-500/15 border border-pink-500/30 flex items-center justify-center text-pink-400">
+                    <Star className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-mono font-bold text-pink-400 uppercase tracking-wider">Category 3</div>
+                    <h3 className="text-xl font-black text-white mt-0.5">Women&apos;s</h3>
+                    <p className="text-xs text-slate-400 mt-1.5">
+                      View Women&apos;s auction players, 5 franchises, and live auction status.
+                    </p>
+                  </div>
+                </div>
+                <span className="inline-flex items-center justify-center w-full py-2.5 rounded-xl bg-pink-500/20 border border-pink-400/40 text-pink-200 font-bold text-xs">
+                  Open Women&apos;s Spectator →
+                </span>
+              </button>
+
+              {/* 4. C AND VC */}
+              <button
+                type="button"
+                onClick={() => onOpenCvcWindow?.()}
+                className="text-left rounded-3xl bg-slate-900/95 border-2 border-violet-500/40 hover:border-violet-400 p-6 flex flex-col justify-between gap-5 shadow-xl hover:-translate-y-0.5 transition-all cursor-pointer"
+              >
+                <div className="space-y-3">
+                  <div className="w-12 h-12 rounded-2xl bg-violet-500/15 border border-violet-500/30 flex items-center justify-center text-violet-300">
+                    <Crown className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-mono font-bold text-violet-300 uppercase tracking-wider">Category 4</div>
+                    <h3 className="text-xl font-black text-white mt-0.5">C and VC</h3>
+                    <p className="text-xs text-slate-400 mt-1.5">
+                      Captain &amp; Vice-Captain portal (password-protected for Men&apos;s C/VC).
+                    </p>
+                  </div>
+                </div>
+                <span className="inline-flex items-center justify-center w-full py-2.5 rounded-xl bg-violet-500/20 border border-violet-400/40 text-violet-200 font-bold text-xs">
+                  Open C &amp; VC Window →
+                </span>
+              </button>
+            </div>
+          </div>
+        ) : (
+        <>
+        {/* LIVE FEEDS: 2 Separate Sections (Live Player Bidding Feed + Live Players Sold Feed) */}
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {/* FEED 1: LIVE PLAYER BIDDING FEED (No Prices, No Bids, No Grades) */}
+          <div className="rounded-3xl bg-slate-900/95 border border-amber-500/40 shadow-[0_0_25px_rgba(245,158,11,0.12)] p-5 flex flex-col justify-between gap-4">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
+                <h2 className="text-base font-black text-white tracking-tight">
+                  Live Player Bidding Feed
+                </h2>
+              </div>
+              <span className="px-2.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-300 font-mono text-[10px] font-bold uppercase">
+                {activeBiddingPlayer ? 'Live Now' : 'Standby'}
+              </span>
+            </div>
+
+            {activeBiddingPlayer ? (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <PlayerPhoto
+                      src={activeBiddingPlayer.photo}
+                      name={activeBiddingPlayer.name}
+                      className="w-16 h-16 rounded-2xl bg-slate-800 border-2 border-amber-400/60 text-xl text-slate-200 flex-shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <h3 className="text-lg sm:text-xl font-black text-white truncate">
+                        {activeBiddingPlayer.name}
+                      </h3>
+                      <div className="flex items-center gap-2 mt-1 flex-wrap">
+                        <RoleBadge role={activeBiddingPlayer.role} size="sm" />
+                        {activeBiddingPlayer.battingStyle && (
+                          <span className="text-[11px] font-mono text-slate-400">
+                            {activeBiddingPlayer.battingStyle}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {currentBidder ? (
+                    <div
+                      style={{ borderColor: currentBidder.color || '#eab308' }}
+                      className="px-3.5 py-2 rounded-2xl bg-slate-950/90 border-2 flex items-center gap-2.5 flex-shrink-0"
+                    >
+                      <span className="text-xl">{currentBidder.logo}</span>
+                      <div>
+                        <div className="text-[10px] font-mono font-bold text-amber-400 uppercase">
+                          Leading Franchise
+                        </div>
+                        <div className="text-xs font-black text-white">{currentBidder.name}</div>
+                      </div>
+                    </div>
+                  ) : (
+                    <span className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-slate-400">
+                      Awaiting first bid...
+                    </span>
+                  )}
+                </div>
+
+                {/* Performance Statistics (Price-Free & Grade-Free) */}
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center font-mono">
+                  <div className="p-2 rounded-xl bg-slate-950 border border-slate-800">
+                    <span className="text-[10px] text-slate-500 uppercase block">Matches</span>
+                    <span className="text-xs font-bold text-white">{activeBiddingPlayer.stats?.matches ?? 0}</span>
+                  </div>
+                  <div className="p-2 rounded-xl bg-slate-950 border border-slate-800">
+                    <span className="text-[10px] text-slate-500 uppercase block">Runs</span>
+                    <span className="text-xs font-bold text-emerald-300">{activeBiddingPlayer.stats?.runs ?? 0}</span>
+                  </div>
+                  <div className="p-2 rounded-xl bg-slate-950 border border-slate-800">
+                    <span className="text-[10px] text-slate-500 uppercase block">SR</span>
+                    <span className="text-xs font-bold text-amber-300">{activeBiddingPlayer.stats?.strikeRate ?? 0}</span>
+                  </div>
+                  <div className="p-2 rounded-xl bg-slate-950 border border-slate-800">
+                    <span className="text-[10px] text-slate-500 uppercase block">Wickets</span>
+                    <span className="text-xs font-bold text-sky-300">{activeBiddingPlayer.stats?.wickets ?? 0}</span>
+                  </div>
+                  <div className="p-2 rounded-xl bg-slate-950 border border-slate-800">
+                    <span className="text-[10px] text-slate-500 uppercase block">Econ</span>
+                    <span className="text-xs font-bold text-violet-300">{activeBiddingPlayer.stats?.economyRate ?? 0}</span>
+                  </div>
+                  <div className="p-2 rounded-xl bg-slate-950 border border-slate-800">
+                    <span className="text-[10px] text-slate-500 uppercase block">Best</span>
+                    <span className="text-xs font-bold text-rose-300">{activeBiddingPlayer.stats?.bestBowling || '—'}</span>
+                  </div>
+                </div>
+
+                {/* Real-Time Bid Activity (Team & Time Only — No Amounts) */}
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-mono font-bold text-slate-400 uppercase tracking-wider">
+                    Real-Time Bidding Activity ({activeBidFeed.length})
+                  </div>
+                  <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+                    {activeBidFeed.length === 0 ? (
+                      <div className="p-3 rounded-xl bg-slate-950/70 border border-dashed border-slate-800 text-xs font-mono text-slate-500 text-center">
+                        On the block — waiting for franchise bids.
+                      </div>
+                    ) : (
+                      activeBidFeed.map((bid, idx) => {
+                        const bidTeam = teamById.get(bid.teamId);
+                        return (
+                          <div
+                            key={bid.id}
+                            className={`px-3 py-2 rounded-xl border flex items-center justify-between text-xs ${
+                              idx === 0
+                                ? 'bg-amber-500/10 border-amber-500/40 text-amber-200'
+                                : 'bg-slate-950 border-slate-800 text-slate-300'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span>{bidTeam?.logo || '🏏'}</span>
+                              <span className="font-bold truncate">{bid.teamName || bidTeam?.name || 'Franchise'}</span>
+                              <span className="text-[10px] font-mono text-slate-400">
+                                {idx === 0 ? '• Leading Bid' : '• Placed Bid'}
+                              </span>
+                            </div>
+                            <span className="text-[10px] font-mono text-slate-400 flex-shrink-0">
+                              {new Date(bid.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                            </span>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
                 </div>
               </div>
             ) : (
-              <div className="px-4 py-2 rounded-xl bg-slate-950/80 border border-slate-800 text-xs font-mono text-slate-400 flex-shrink-0">
-                Bidding in progress...
+              <div className="py-10 px-4 rounded-2xl bg-slate-950/70 border border-dashed border-slate-800 text-center space-y-1.5">
+                <Radio className="w-6 h-6 text-slate-500 mx-auto" />
+                <div className="text-sm font-bold text-slate-300">No Active Bidding Right Now</div>
+                <p className="text-xs text-slate-500 font-mono">
+                  Waiting for the next player to enter the auction block...
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* FEED 2: LIVE PLAYERS SOLD FEED (Most Recently Sold First — No Price, No Grade) */}
+          <div className="rounded-3xl bg-slate-900/95 border border-emerald-500/35 shadow-xl p-5 flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+                <h2 className="text-base font-black text-white tracking-tight">
+                  Live Players Sold Feed
+                </h2>
+              </div>
+              <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-[10px] font-bold uppercase">
+                {liveSoldFeed.length} Sold
+              </span>
+            </div>
+
+            {liveSoldFeed.length === 0 ? (
+              <div className="py-10 px-4 rounded-2xl bg-slate-950/70 border border-dashed border-slate-800 text-center space-y-1.5 my-auto">
+                <Users className="w-6 h-6 text-slate-500 mx-auto" />
+                <div className="text-sm font-bold text-slate-300">No Players Sold Yet</div>
+                <p className="text-xs text-slate-500 font-mono">
+                  Sold players will appear here automatically as soon as each sale is confirmed.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2.5 max-h-[360px] overflow-y-auto pr-1">
+                {liveSoldFeed.map(({ player, teamName, teamShortName }) => (
+                  <div
+                    key={player.id}
+                    className="p-3 rounded-2xl bg-slate-950 border border-slate-800 flex items-center gap-3"
+                  >
+                    <PlayerPhoto
+                      src={player.photo}
+                      name={player.name}
+                      className="w-12 h-12 rounded-xl bg-slate-900 border border-slate-800 text-sm text-slate-200 flex-shrink-0"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-black text-white text-sm truncate">{player.name}</h3>
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-mono font-bold flex-shrink-0">
+                          SOLD{teamShortName ? ` • ${teamShortName}` : teamName ? ` • ${teamName}` : ''}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <RoleBadge role={player.role} size="sm" />
+                        <span className="text-[10px] font-mono text-slate-400">
+                          M:{player.stats?.matches ?? 0} • R:{player.stats?.runs ?? 0} • SR:{player.stats?.strikeRate ?? 0} • W:{player.stats?.wickets ?? 0}
+                          {player.stats?.bestBowling ? ` • Best:${player.stats.bestBowling}` : ''}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* SECTION 0: PLAYERS DIRECTORY (Read-Only) */}
+        {activeTab === 'players' && (
+          <div className="space-y-5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div>
+                <h2 className={`text-lg font-black flex items-center gap-2 ${isDark ? 'text-white' : 'text-indigo-950'}`}>
+                  <Users className="w-5 h-5 text-amber-400" />
+                  <span>
+                    {category === 'MEN' ? "Men's" : category === 'WOMEN' ? "Women's" : "Kids'"} Players ({filteredPlayers.length})
+                  </span>
+                </h2>
+                <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-indigo-700/80'}`}>
+                  Read-only player list showing photo, primary skill, grade, and live auction status
+                </p>
+              </div>
+
+              {/* Search input */}
+              <div className="relative w-full md:w-72">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={playerSearch}
+                  onChange={e => setPlayerSearch(e.target.value)}
+                  placeholder="Search player, skill, grade..."
+                  className={`w-full pl-9 pr-3 py-2 rounded-xl text-xs font-medium border focus:outline-none ${
+                    isDark
+                      ? 'bg-slate-900 border-slate-800 text-white placeholder:text-slate-500 focus:border-amber-500/60'
+                      : 'bg-white border-violet-200 text-indigo-950 placeholder:text-indigo-400 focus:border-indigo-500'
+                  }`}
+                />
+              </div>
+            </div>
+
+            {/* Men's Additional Filters: Captain (C) and Vice-Captain (VC) */}
+            {category === 'MEN' && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMensFilter('all')}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
+                    mensFilter === 'all'
+                      ? 'bg-amber-500 text-slate-950 shadow'
+                      : isDark
+                      ? 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white'
+                      : 'bg-white border border-violet-200 text-indigo-700 hover:bg-violet-50'
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>All Players ({players.length})</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setMensFilter('captain')}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
+                    mensFilter === 'captain'
+                      ? 'bg-amber-500 text-slate-950 shadow'
+                      : isDark
+                      ? 'bg-slate-900 border border-slate-800 text-amber-300 hover:border-amber-500/40'
+                      : 'bg-white border border-amber-300 text-amber-800 hover:bg-amber-50'
+                  }`}
+                >
+                  <Crown className="w-3.5 h-3.5" />
+                  <span>Captain (C) ({captainsCount})</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setMensFilter('vice_captain')}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
+                    mensFilter === 'vice_captain'
+                      ? 'bg-amber-500 text-slate-950 shadow'
+                      : isDark
+                      ? 'bg-slate-900 border border-slate-800 text-sky-300 hover:border-sky-500/40'
+                      : 'bg-white border border-sky-300 text-sky-800 hover:bg-sky-50'
+                  }`}
+                >
+                  <UserCheck className="w-3.5 h-3.5" />
+                  <span>Vice-Captain (VC) ({viceCaptainsCount})</span>
+                </button>
+              </div>
+            )}
+
+            {/* Players Grid */}
+            {filteredPlayers.length === 0 ? (
+              <div className="rounded-3xl bg-slate-900/90 border border-dashed border-slate-800 p-10 text-center text-sm font-mono text-slate-400">
+                No players found in this category/filter.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {filteredPlayers.map(p => {
+                  const assignedTeam = p.teamId ? teamById.get(p.teamId) : undefined;
+                  const isCap = isPlayerCaptain(p);
+                  const isVc = isPlayerViceCaptain(p);
+                  const isLive = currentPlayer?.id === p.id || p.status === 'in_auction';
+
+                  const statusLabel = isLive
+                    ? 'Live on Block'
+                    : p.status === 'sold' || isCap || isVc
+                    ? assignedTeam
+                      ? `Sold • ${assignedTeam.shortName}`
+                      : 'Sold'
+                    : p.status === 'unsold'
+                    ? 'Unsold'
+                    : 'In Pool';
+
+                  const statusClass = isLive
+                    ? 'bg-rose-500/20 border-rose-500/50 text-rose-300'
+                    : p.status === 'sold' || isCap || isVc
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                    : p.status === 'unsold'
+                    ? 'bg-slate-800 border-slate-700 text-slate-400'
+                    : 'bg-sky-500/15 border-sky-500/30 text-sky-300';
+
+                  return (
+                    <div
+                      key={p.id}
+                      className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 flex items-center gap-3.5 shadow-lg"
+                    >
+                      <PlayerPhoto
+                        src={p.photo}
+                        name={p.name}
+                        className="w-14 h-14 rounded-2xl bg-slate-950 border border-slate-800 text-base text-slate-200 flex-shrink-0"
+                      />
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="font-black text-white text-sm truncate">{p.name}</h3>
+                          <div className="flex items-center gap-1 flex-shrink-0">
+                            {isCap && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-mono text-[10px] font-black">
+                                C
+                              </span>
+                            )}
+                            {isVc && (
+                              <span className="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/50 text-sky-300 font-mono text-[10px] font-black">
+                                VC
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <RoleBadge role={p.role} size="sm" />
+                          {hasGrades ? (
+                            <GradeBadge grade={p.grade} size="sm" />
+                          ) : p.grade ? (
+                            <span className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-mono font-bold text-slate-300">
+                              Grade {p.grade}
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <div>
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-mono font-bold ${statusClass}`}>
+                            {statusLabel}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -533,6 +1182,8 @@ export const SpectatorView: React.FC = () => {
               })}
             </div>
           </div>
+        )}
+        </>
         )}
       </main>
 

@@ -57,10 +57,23 @@ class AdminErrorBoundary extends React.Component<
   }
 }
 
-const AppContent: React.FC<{ onBackToSelection?: () => void }> = ({ onBackToSelection }) => {
+interface AppContentProps {
+  onBackToSelection?: () => void;
+  spectatorCategoryChosen: boolean;
+  onSelectSpectatorCategory: (category: AuctionCategory) => void;
+  onResetSpectatorCategory: () => void;
+  onSwitchCategory: (category: AuctionCategory) => void;
+}
+
+const AppContent: React.FC<AppContentProps> = ({
+  onBackToSelection,
+  spectatorCategoryChosen,
+  onSelectSpectatorCategory,
+  onResetSpectatorCategory,
+  onSwitchCategory,
+}) => {
   const { startAuctionForPlayer, category, isCvcAuthenticated, isCvcAuthLoading } = useAuction();
   const { isDark } = useTheme();
-  const [mensPublicSpectatorConfirmed, setMensPublicSpectatorConfirmed] = useState(false);
   const shellClass = isDark
     ? 'auction-dark min-h-screen bg-slate-950 text-slate-100'
     : 'auction-studio min-h-screen text-indigo-950';
@@ -127,6 +140,7 @@ const AppContent: React.FC<{ onBackToSelection?: () => void }> = ({ onBackToSele
   };
 
   const handleOpenSpectator = () => {
+    onResetSpectatorCategory();
     window.location.hash = 'spectator';
     setViewMode('spectator');
   };
@@ -145,23 +159,18 @@ const AppContent: React.FC<{ onBackToSelection?: () => void }> = ({ onBackToSele
   }
 
   if (viewMode === 'spectator') {
-    if (category === 'MEN' && !mensPublicSpectatorConfirmed) {
-      return (
-        <div className={shellClass}>
-          <MensSpectatorAccessGate
-            initialMode="choose"
-            onEnterPublicSpectator={() => setMensPublicSpectatorConfirmed(true)}
-            onUnlockCvc={() => {
-              window.location.hash = 'captain-view';
-              setViewMode('captain-view');
-            }}
-          />
-        </div>
-      );
-    }
     return (
       <div className={shellClass}>
-        <SpectatorView />
+        <SpectatorView
+          showCategoryScreen={!spectatorCategoryChosen}
+          onSelectCategory={onSelectSpectatorCategory}
+          onShowCategoryScreen={onResetSpectatorCategory}
+          onOpenCvcWindow={() => {
+            onSwitchCategory('MEN');
+            window.location.hash = 'captain-view';
+            setViewMode('captain-view');
+          }}
+        />
       </div>
     );
   }
@@ -183,7 +192,6 @@ const AppContent: React.FC<{ onBackToSelection?: () => void }> = ({ onBackToSele
             <MensSpectatorAccessGate
               initialMode="password"
               onEnterPublicSpectator={() => {
-                setMensPublicSpectatorConfirmed(true);
                 window.location.hash = 'spectator';
                 setViewMode('spectator');
               }}
@@ -311,8 +319,29 @@ export const App: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState<AuctionCategory | null>(() =>
     getInitialCategoryFromUrl()
   );
+  const [spectatorCategoryChosen, setSpectatorCategoryChosen] = useState(false);
 
   const handleSelectCategory = (category: AuctionCategory) => {
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('category', category);
+      window.history.replaceState({}, '', url.toString());
+    }
+    setSpectatorCategoryChosen(false);
+    setSelectedCategory(category);
+  };
+
+  const handleSelectSpectatorCategory = (category: AuctionCategory) => {
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('category', category);
+      window.history.replaceState({}, '', url.toString());
+    }
+    setSpectatorCategoryChosen(true);
+    setSelectedCategory(category);
+  };
+
+  const handleSwitchCategory = (category: AuctionCategory) => {
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
       url.searchParams.set('category', category);
@@ -328,6 +357,7 @@ export const App: React.FC = () => {
       url.hash = '';
       window.history.replaceState({}, '', url.toString());
     }
+    setSpectatorCategoryChosen(false);
     setSelectedCategory(null);
   };
 
@@ -337,7 +367,13 @@ export const App: React.FC = () => {
         <AuctionSelectionPage onSelectCategory={handleSelectCategory} />
       ) : (
         <AuctionProvider key={selectedCategory} category={selectedCategory}>
-          <AppContent onBackToSelection={handleBackToSelection} />
+          <AppContent
+            onBackToSelection={handleBackToSelection}
+            spectatorCategoryChosen={spectatorCategoryChosen}
+            onSelectSpectatorCategory={handleSelectSpectatorCategory}
+            onResetSpectatorCategory={() => setSpectatorCategoryChosen(false)}
+            onSwitchCategory={handleSwitchCategory}
+          />
         </AuctionProvider>
       )}
     </AdminErrorBoundary>

@@ -7,6 +7,7 @@ import { GradeBadge } from '../components/GradeBadge';
 import { PlayerPhoto } from '../components/PlayerPhoto';
 import { Player } from '../types/auction';
 import { deduplicatePlayers, isGradeMatch, normalizeGrade } from '../utils/gradeUtils';
+import { playerBelongsToAuctionCategory } from '../utils/jcpl4Registrations';
 import {
   Trophy,
   Shield,
@@ -106,9 +107,13 @@ export const CaptainViceCaptainView: React.FC = () => {
       });
   }, [canonicalPlayers, dbSearchTerm, dbGradeFilter, dbStatusFilter, dbSortBy, currentPlayer]);
 
+  const auctionPlayers = useMemo(
+    () => players.filter(p => playerBelongsToAuctionCategory(p, category)),
+    [players, category]
+  );
   const soldPlayers = useMemo(
-    () => players.filter(p => p.status === 'sold' || Boolean(p.teamId)),
-    [players]
+    () => auctionPlayers.filter(p => p.status === 'sold' || Boolean(p.teamId)),
+    [auctionPlayers]
   );
 
   const activeTransactions = useMemo(
@@ -250,7 +255,7 @@ export const CaptainViceCaptainView: React.FC = () => {
             </span>
           ) : (
             <span>
-              STANDBY FOR NEXT LOT • {soldPlayers.length}/{players.length} PLAYERS SOLD • {teams.length} FRANCHISES
+              STANDBY FOR NEXT LOT • {soldPlayers.length}/{auctionPlayers.length} PLAYERS SOLD • {teams.length} FRANCHISES
             </span>
           )}
         </div>
@@ -373,7 +378,7 @@ export const CaptainViceCaptainView: React.FC = () => {
 
         <div className="hidden lg:flex items-center gap-4 text-xs font-mono text-slate-400">
           <div>
-            Pool Sold: <span className="text-amber-400 font-bold">{soldPlayers.length}</span> / {players.length}
+            Pool Sold: <span className="text-amber-400 font-bold">{soldPlayers.length}</span> / {auctionPlayers.length}
           </div>
           <div>•</div>
           <div>
@@ -860,21 +865,21 @@ export const CaptainViceCaptainView: React.FC = () => {
                   <div
                     key={t.id}
                     style={{ borderLeftColor: t.color || '#eab308' }}
-                    className="p-4 rounded-2xl bg-slate-950 border border-slate-800 border-l-4 flex items-center justify-between gap-3 text-xs hover:border-slate-700 transition-all"
+                    className="p-4 rounded-2xl bg-slate-950 border border-slate-800 border-l-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between text-xs hover:border-slate-700 transition-all"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-start gap-3 min-w-0">
                       <span className={`w-9 h-9 rounded-xl border font-mono font-black text-sm flex items-center justify-center flex-shrink-0 ${rankBadgeStyle}`}>
                         #{rank}
                       </span>
-                      <span className="text-3xl flex-shrink-0">{t.logo}</span>
+                      <span className="text-2xl sm:text-3xl flex-shrink-0 leading-none">{t.logo}</span>
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-black text-white text-sm truncate">{t.name}</span>
-                          <span className="text-[10px] font-mono font-bold text-amber-400 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20">
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                          <span className="font-black text-white text-sm break-words">{t.name}</span>
+                          <span className="text-[10px] font-mono font-bold text-amber-400 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 flex-shrink-0">
                             {t.shortName}
                           </span>
                         </div>
-                        <div className="text-[11px] text-slate-400 font-mono mt-0.5">
+                        <div className="text-[11px] text-slate-400 font-mono mt-0.5 break-words">
                           Squad: <span className="text-white font-semibold">{squadCount} players</span> • Captain: {t.captain || 'TBD'}
                         </div>
                       </div>

@@ -1,5 +1,5 @@
 import { initializeApp, getApps } from 'firebase/app';
-import { getAuth, onAuthStateChanged, signInAnonymously } from 'firebase/auth';
+import { getAuth } from 'firebase/auth';
 import {
   doc,
   getDoc,
@@ -9,7 +9,8 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import type { AppStoredState } from './storage';
-import type { AuctionCategory, Player } from '../types/auction';
+import type { AuctionCategory, Player, SaveLogEntry } from '../types/auction';
+import { loadPlayerOverrides, loadSaveLogs } from './storage';
 import { careerToAuctionStats, findJcplPlayer, getJcplIndex } from './jcplStats';
 import bundledJcpl4 from '../data/jcpl4Registrations.json';
 
@@ -41,21 +42,10 @@ function initFirebase() {
   const app = getApps()[0] ?? initializeApp(firebaseConfig);
   db = getFirestore(app);
   const auth = getAuth(app);
-  authReady = new Promise((resolve) => {
-    const unsub = onAuthStateChanged(auth, (user) => {
-      if (user) {
-        unsub();
-        resolve();
-        return;
-      }
-      signInAnonymously(auth)
-        .catch(() => {})
-        .finally(() => {
-          unsub();
-          resolve();
-        });
-    });
-  });
+  // Wait for the Google session already stored by the JCPL app. Do not sign in
+  // anonymously: that would replace the admin user, and Firestore only accepts
+  // auction writes from an allowlisted admin. Reads stay public.
+  authReady = auth.authStateReady();
 }
 
 function parseAuctionState(raw: unknown): AppStoredState | null {
@@ -117,21 +107,64 @@ export async function updateMensCvcPasswordInFirestore(newPassword: string): Pro
   }
 }
 
+export type AuctionCloudRecord = {
+  state: AppStoredState | null;
+  playerOverrides: Record<string, Partial<Player>>;
+  saveLogs: SaveLogEntry[];
+};
+
+function emptyCloud(): AuctionCloudRecord {
+  return { state: null, playerOverrides: {}, saveLogs: [] };
+}
+
+function readOverrides(raw: unknown): Record<string, Partial<Player>> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  return raw as Record<string, Partial<Player>>;
+}
+
+function readLogs(raw: unknown): SaveLogEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((entry) => entry && typeof entry === 'object' && typeof entry.id === 'string') as SaveLogEntry[];
+}
+
+function compactLogs(logs: SaveLogEntry[]): SaveLogEntry[] {
+  return logs.slice(0, 100).map((entry) => {
+    const { metadata: _metadata, ...rest } = entry;
+    return rest;
+  });
+}
+
+function cloudFromData(data: Record<string, unknown> | undefined): AuctionCloudRecord {
+  if (!data) return emptyCloud();
+  return {
+    state: parseAuctionState(data.json),
+    playerOverrides: readOverrides(data.playerOverrides),
+    saveLogs: readLogs(data.saveLogs),
+  };
+}
+
+export async function loadAuctionCloud(
+  category: AuctionCategory = 'MEN',
+): Promise<AuctionCloudRecord> {
+  try {
+    initFirebase();
+    if (!db) return emptyCloud();
+    await authReady;
+    const snap = await getDoc(doc(db, STATE_COLLECTION, stateDocId(category)));
+    const cloud = cloudFromData(snap.data() as Record<string, unknown> | undefined);
+    if (cloud.state || category !== 'MEN') return cloud;
+    const legacy = await getDoc(doc(db, STATE_COLLECTION, 'current'));
+    return cloudFromData(legacy.data() as Record<string, unknown> | undefined);
+  } catch {
+    return emptyCloud();
+  }
+}
+
 export async function loadAuctionStateFromFirestore(
   category: AuctionCategory = 'MEN',
 ): Promise<AppStoredState | null> {
-  try {
-    initFirebase();
-    if (!db) return null;
-    await authReady;
-    const snap = await getDoc(doc(db, STATE_COLLECTION, stateDocId(category)));
-    const parsed = parseAuctionState(snap.data()?.json);
-    if (parsed || category !== 'MEN') return parsed;
-    const legacy = await getDoc(doc(db, STATE_COLLECTION, 'current'));
-    return parseAuctionState(legacy.data()?.json);
-  } catch {
-    return null;
-  }
+  const cloud = await loadAuctionCloud(category);
+  return cloud.state;
 }
 
 export async function pushAuctionStateToFirestore(
@@ -148,6 +181,8 @@ export async function pushAuctionStateToFirestore(
       playerCount: state.players?.length || 0,
       teamCount: state.teams?.length || 0,
       category,
+      playerOverrides: loadPlayerOverrides(category),
+      saveLogs: compactLogs(loadSaveLogs(category)),
     };
     await setDoc(doc(db, STATE_COLLECTION, stateDocId(category)), payload);
     if (category === 'MEN') {
@@ -194,11 +229,7 @@ function excelRosterPlayers() {
     bestBowling?: string;
     catches?: number;
     stumpings?: number;
-  }> }).players || [])
-    .filter((row) => {
-      const category = String(row.category || '').toLowerCase();
-      return category.includes('men') && !category.includes('women') && !category.includes('boy') && !category.includes('girl');
-    });
+  }> }).players || []);
   return rows.map((row, index) => {
     const name = String(row.name || '').trim();
     const hit = findJcplPlayer(name, row.cricheroesUrl);

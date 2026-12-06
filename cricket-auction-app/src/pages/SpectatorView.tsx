@@ -1,5 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuction } from '../context/AuctionContext';
+import { playerBelongsToAuctionCategory } from '../utils/jcpl4Registrations';
+import { AuctionCategory, PlayerRole } from '../types/auction';
 import { useTheme } from '../context/ThemeContext';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { RoleBadge } from '../components/RoleBadge';
@@ -29,6 +31,7 @@ import {
 type SpectatorSection = 'players' | 'teams' | 'players_sold' | 'purse_ranking';
 type MensLeadershipFilter = 'all' | 'captain' | 'vice_captain';
 
+<<<<<<< HEAD
 interface SpectatorViewProps {
   showCategoryScreen?: boolean;
   onSelectCategory?: (category: AuctionCategory) => void;
@@ -42,23 +45,41 @@ export const SpectatorView: React.FC<SpectatorViewProps> = ({
   onShowCategoryScreen,
   onOpenCvcWindow,
 }) => {
+=======
+const SPECTATOR_AUCTIONS: { id: AuctionCategory; label: string }[] = [
+  { id: 'MEN', label: "Men's" },
+  { id: 'WOMEN', label: "Women's" },
+  { id: 'KIDS', label: 'Boys' },
+];
+
+export const SpectatorView: React.FC<{
+  onSelectCategory?: (category: AuctionCategory) => void;
+}> = ({ onSelectCategory }) => {
+>>>>>>> c5c0e6bb0d3629ed78309fee981f7832fe6cb64e
   const {
     category,
     tournament,
     currentPlayer,
+<<<<<<< HEAD
     currentBidder,
     bidHistory,
     transactions,
     teams,
     players,
     hasGrades,
+=======
+    teams,
+    players,
+    isLoaded,
+    getOrderedUpcomingPlayers,
+>>>>>>> c5c0e6bb0d3629ed78309fee981f7832fe6cb64e
   } = useAuction();
   const categoryTitle =
     category === 'MEN'
-      ? "MEN'S SPECTATOR WINDOW"
+      ? "MEN'S"
       : category === 'WOMEN'
-      ? "WOMEN'S SPECTATOR WINDOW"
-      : "KIDS' SPECTATOR WINDOW";
+      ? "WOMEN'S"
+      : 'BOYS';
   const { isDark } = useTheme();
 
   const [activeTab, setActiveTab] = useState<SpectatorSection>('players');
@@ -67,6 +88,7 @@ export const SpectatorView: React.FC<SpectatorViewProps> = ({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [selectedTeamFilter, setSelectedTeamFilter] = useState<string>('all');
 
+<<<<<<< HEAD
   // Reset Men's-specific filters when switching categories
   useEffect(() => {
     setMensFilter('all');
@@ -164,12 +186,57 @@ export const SpectatorView: React.FC<SpectatorViewProps> = ({
   const soldPlayers = useMemo(
     () => players.filter(p => Boolean(p.teamId) && (p.status === 'sold' || p.isCaptain || p.isViceCaptain)),
     [players]
+=======
+  const auctionPlayers = useMemo(
+    () => players.filter(p => playerBelongsToAuctionCategory(p, category)),
+    [players, category]
+>>>>>>> c5c0e6bb0d3629ed78309fee981f7832fe6cb64e
   );
+  const soldPlayers = useMemo(
+    () => auctionPlayers.filter(p => Boolean(p.teamId) && (p.status === 'sold' || p.isCaptain || p.isViceCaptain)),
+    [auctionPlayers]
+  );
+  const nextPlayer = useMemo(
+    () => getOrderedUpcomingPlayers().find(p => playerBelongsToAuctionCategory(p, category)) || null,
+    [getOrderedUpcomingPlayers, category]
+  );
+  const [soldNotice, setSoldNotice] = useState<{ playerId: string; playerName: string; teamName: string; role: PlayerRole; photo?: string } | null>(null);
+  const knownSoldIds = useRef<Set<string> | null>(null);
+
+  useEffect(() => {
+    const soldNow = auctionPlayers.filter(p => Boolean(p.teamId) && (p.status === 'sold' || p.isCaptain || p.isViceCaptain));
+    if (!isLoaded || players.length === 0) return;
+    if (knownSoldIds.current === null) {
+      knownSoldIds.current = new Set(soldNow.map(p => p.id));
+      return;
+    }
+    const fresh = soldNow.filter(p => !knownSoldIds.current?.has(p.id));
+    knownSoldIds.current = new Set(soldNow.map(p => p.id));
+    if (fresh.length !== 1) {
+      if (fresh.length === 0) {
+        setSoldNotice(current => (current && !soldNow.some(p => p.id === current.playerId) ? null : current));
+      }
+      return;
+    }
+    const player = fresh[fresh.length - 1];
+    const team = teams.find(t => t.id === player.teamId);
+    setSoldNotice({
+      playerId: player.id,
+      playerName: player.name,
+      teamName: team?.name || 'a franchise',
+      role: player.role,
+      photo: player.photo,
+    });
+  }, [auctionPlayers, players.length, teams, isLoaded]);
+
+  useEffect(() => {
+    if (currentPlayer) setSoldNotice(null);
+  }, [currentPlayer]);
 
   // Dynamic Purse Ranking: sorted from highest remaining purse to lowest (no financial figures exposed)
   const purseRankedTeams = useMemo(() => {
     return [...teams].sort((a, b) => {
-      if (typeof a.purseRank === 'number' && typeof b.purseRank === 'number' && a.purseRank !== b.purseRank) {
+      if (category === 'MEN' && typeof a.purseRank === 'number' && typeof b.purseRank === 'number' && a.purseRank !== b.purseRank) {
         return a.purseRank - b.purseRank;
       }
       if (b.remainingBudget !== a.remainingBudget) {
@@ -177,7 +244,7 @@ export const SpectatorView: React.FC<SpectatorViewProps> = ({
       }
       return a.name.localeCompare(b.name);
     });
-  }, [teams]);
+  }, [teams, category]);
 
   // Helper to get all players belonging to a team (covers bidding, Direct Sell, Direct Add, Captain/VC)
   const getTeamPlayers = (teamId: string, squadIds: string[]) => {
@@ -236,11 +303,18 @@ export const SpectatorView: React.FC<SpectatorViewProps> = ({
           {currentPlayer ? (
             <span>
               🔴 ON THE BLOCK: <span className="underline">{currentPlayer.name}</span> ({currentPlayer.role})
-              {currentBidder ? ` • LEADING: ${currentBidder.name}` : ''}
+            </span>
+          ) : soldNotice ? (
+            <span>
+              SOLD: <span className="underline">{soldNotice.playerName}</span> • SOLD TO {soldNotice.teamName}
+            </span>
+          ) : nextPlayer ? (
+            <span>
+              NEXT ON THE BLOCK: <span className="underline">{nextPlayer.name}</span> ({nextPlayer.role}) • {soldPlayers.length}/{auctionPlayers.length} PLAYERS SOLD
             </span>
           ) : (
             <span>
-              STANDBY FOR NEXT LOT • {soldPlayers.length}/{players.length} PLAYERS SOLD • {teams.length} FRANCHISE TEAMS COMPETING
+              STANDBY FOR NEXT LOT • {soldPlayers.length}/{auctionPlayers.length} PLAYERS SOLD • {teams.length} FRANCHISE TEAMS COMPETING
             </span>
           )}
         </div>
@@ -262,7 +336,7 @@ export const SpectatorView: React.FC<SpectatorViewProps> = ({
           </div>
           <div className="min-w-0">
             <h1 className="font-black text-white text-base sm:text-lg leading-tight truncate tracking-tight">
-              {tournament.name}
+              {category === 'KIDS' ? "JCPL 4 — Boys' Auction" : tournament.name}
             </h1>
             <div className={`text-[11px] font-mono flex items-center gap-2 mt-0.5 ${isDark ? 'text-slate-400' : 'text-indigo-100'}`}>
               <span className="flex items-center gap-1 text-emerald-200 font-bold">
@@ -302,6 +376,7 @@ export const SpectatorView: React.FC<SpectatorViewProps> = ({
         </div>
       </header>
 
+<<<<<<< HEAD
       {/* Category Selection Tabs (Kids, Men's, Women's, C and VC) */}
       {!showCategoryScreen && (
         <div className={`px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 ${
@@ -386,6 +461,40 @@ export const SpectatorView: React.FC<SpectatorViewProps> = ({
 
       {/* Broadcast Navigation Sub-bar: Sections */}
       {!showCategoryScreen && (
+=======
+      <div className={`px-4 sm:px-6 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar ${
+        isDark ? 'bg-slate-950 border-b border-slate-800' : 'bg-indigo-50 border-b border-violet-200'
+      }`}>
+        <span className={`text-[11px] font-black uppercase tracking-wider flex-shrink-0 ${isDark ? 'text-slate-400' : 'text-indigo-700'}`}>
+          Auction
+        </span>
+        {SPECTATOR_AUCTIONS.map((item) => {
+          const selected = category === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                if (!selected) onSelectCategory?.(item.id);
+              }}
+              className={`px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer flex-shrink-0 ${
+                selected
+                  ? isDark
+                    ? 'bg-amber-500 text-slate-950 shadow'
+                    : 'bg-indigo-600 text-white shadow'
+                  : isDark
+                    ? 'bg-slate-900 text-slate-300 border border-slate-700 hover:text-white'
+                    : 'bg-white text-indigo-700 border border-violet-200 hover:border-indigo-400'
+              }`}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Broadcast Navigation Sub-bar: 3 Main Sections */}
+>>>>>>> c5c0e6bb0d3629ed78309fee981f7832fe6cb64e
       <div className={`backdrop-blur-md px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 overflow-x-auto no-scrollbar ${
         isDark ? 'bg-slate-950/80 border-b border-slate-800' : 'bg-white/80 border-b border-violet-200'
       }`}>
@@ -425,14 +534,14 @@ export const SpectatorView: React.FC<SpectatorViewProps> = ({
 
         <div className="hidden lg:flex items-center gap-4 text-xs font-mono text-slate-400">
           <div>
-            Pool Sold: <span className="text-amber-400 font-bold">{soldPlayers.length}</span> / {players.length}
+            Pool Sold: <span className="text-amber-400 font-bold">{soldPlayers.length}</span> / {auctionPlayers.length}
           </div>
-          {currentPlayer && (
+          {(currentPlayer || nextPlayer) && (
             <>
               <div>•</div>
               <div className="flex items-center gap-1.5 text-amber-400 font-bold">
                 <Radio className="w-3.5 h-3.5 animate-pulse" />
-                <span>Live: {currentPlayer.name}</span>
+                <span>{currentPlayer ? `Live: ${currentPlayer.name}` : soldNotice ? `Sold to ${soldNotice.teamName}` : `Next: ${nextPlayer?.name}`}</span>
               </div>
             </>
           )}
@@ -442,6 +551,7 @@ export const SpectatorView: React.FC<SpectatorViewProps> = ({
 
       {/* Main Content Area */}
       <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
+<<<<<<< HEAD
         {/* DEFAULT VIEW: 4-OPTION CATEGORY SELECTION SCREEN */}
         {showCategoryScreen ? (
           <div className="py-4 sm:py-8 space-y-8">
@@ -919,6 +1029,59 @@ export const SpectatorView: React.FC<SpectatorViewProps> = ({
                     </div>
                   );
                 })}
+=======
+        {(currentPlayer || soldNotice || nextPlayer) && (
+          <div className={`p-4 sm:p-5 rounded-3xl border-2 shadow-[0_0_30px_rgba(245,158,11,0.15)] relative overflow-hidden ${
+            soldNotice && !currentPlayer
+              ? 'bg-emerald-950/95 border-emerald-400/70'
+              : 'bg-slate-900/95 border-amber-500/50'
+          }`}>
+            {soldNotice && !currentPlayer ? (
+              <div className="flex items-center gap-4 min-w-0">
+                <PlayerPhoto
+                  src={soldNotice.photo}
+                  name={soldNotice.playerName}
+                  className="w-16 h-16 rounded-2xl bg-emerald-900 border-2 border-emerald-300/70 text-xl text-emerald-100 flex-shrink-0"
+                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-400 text-emerald-950 font-mono font-black text-[10px] tracking-wider uppercase">
+                      Sold
+                    </span>
+                    <RoleBadge role={soldNotice.role} size="sm" />
+                  </div>
+                  <h2 className="text-xl sm:text-2xl font-black text-white truncate mt-1">
+                    {soldNotice.playerName}
+                  </h2>
+                  <p className="text-sm sm:text-base font-black text-emerald-300 mt-0.5">
+                    Sold to {soldNotice.teamName}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center gap-4 min-w-0">
+                <PlayerPhoto
+                  src={(currentPlayer || nextPlayer)?.photo}
+                  name={(currentPlayer || nextPlayer)?.name || ''}
+                  className="w-16 h-16 rounded-2xl bg-slate-800 border-2 border-amber-400/60 text-xl text-slate-200 flex-shrink-0"
+                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className={`px-2 py-0.5 rounded-full font-mono font-black text-[10px] tracking-wider uppercase flex items-center gap-1 ${
+                      currentPlayer
+                        ? 'bg-rose-500/20 border border-rose-500/40 text-rose-300 animate-pulse'
+                        : 'bg-amber-500/20 border border-amber-500/40 text-amber-300'
+                    }`}>
+                      {currentPlayer && <span className="w-1.5 h-1.5 rounded-full bg-rose-400"></span>}
+                      {currentPlayer ? 'ON THE BLOCK' : 'NEXT ON THE BLOCK'}
+                    </span>
+                    <RoleBadge role={(currentPlayer || nextPlayer)!.role} size="sm" />
+                  </div>
+                  <h2 className="text-xl sm:text-2xl font-black text-white truncate mt-1">
+                    {(currentPlayer || nextPlayer)?.name}
+                  </h2>
+                </div>
+>>>>>>> c5c0e6bb0d3629ed78309fee981f7832fe6cb64e
               </div>
             )}
           </div>
@@ -954,26 +1117,26 @@ export const SpectatorView: React.FC<SpectatorViewProps> = ({
                   >
                     <div className="space-y-4">
                       {/* Franchise Card Header */}
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+                        <div className="flex items-start gap-3 min-w-0">
                           <span className="text-3xl p-2.5 rounded-2xl bg-slate-950 border border-slate-800 shadow-inner flex-shrink-0">
                             {team.logo}
                           </span>
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <h3 className="font-black text-white text-base leading-tight truncate">{team.name}</h3>
-                              <span className="text-amber-400 font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20">
+                              <h3 className="font-black text-white text-base leading-tight break-words">{team.name}</h3>
+                              <span className="text-amber-400 font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 flex-shrink-0">
                                 {team.shortName}
                               </span>
                             </div>
-                            <div className="text-xs text-amber-300 font-medium flex items-center gap-1 mt-1">
-                              <Crown className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
-                              <span className="truncate">Captain: {team.captain || 'TBD'}</span>
+                            <div className="text-xs text-amber-300 font-medium flex items-start gap-1 mt-1">
+                              <Crown className="w-3.5 h-3.5 text-amber-400 flex-shrink-0 mt-0.5" />
+                              <span className="break-words">Captain: {team.captain || 'TBD'}</span>
                             </div>
                           </div>
                         </div>
 
-                        <span className="px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono font-bold text-slate-300 flex-shrink-0">
+                        <span className="self-start px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono font-bold text-slate-300 flex-shrink-0">
                           {squadPlayers.length} Players
                         </span>
                       </div>
@@ -1102,8 +1265,8 @@ export const SpectatorView: React.FC<SpectatorViewProps> = ({
                                 key={p.id}
                                 className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between text-xs gap-2"
                               >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <span className="font-semibold text-white truncate">{p.name}</span>
+                                <div className="flex items-start gap-2 min-w-0">
+                                  <span className="font-semibold text-white break-words">{p.name}</span>
                                   {p.isCaptain && <span title="Captain" className="text-[11px] flex-shrink-0">👑</span>}
                                   {p.isViceCaptain && <span title="Vice-Captain" className="text-[11px] flex-shrink-0">⭐</span>}
                                 </div>
@@ -1152,27 +1315,27 @@ export const SpectatorView: React.FC<SpectatorViewProps> = ({
                   <div
                     key={t.id}
                     style={{ borderLeftColor: t.color || '#eab308' }}
-                    className="p-4 rounded-2xl bg-slate-950 border border-slate-800 border-l-4 flex items-center justify-between gap-3 transition-all hover:border-slate-700"
+                    className="p-4 rounded-2xl bg-slate-950 border border-slate-800 border-l-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between transition-all hover:border-slate-700"
                   >
-                    <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="flex items-start gap-3 min-w-0">
                       <span className={`w-9 h-9 rounded-xl border font-mono font-black text-sm flex items-center justify-center flex-shrink-0 ${rankBadgeStyle}`}>
                         #{rank}
                       </span>
-                      <span className="text-3xl flex-shrink-0">{t.logo}</span>
+                      <span className="text-2xl sm:text-3xl flex-shrink-0 leading-none">{t.logo}</span>
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-black text-white text-sm sm:text-base truncate">{t.name}</span>
-                          <span className="text-[10px] font-mono font-bold text-amber-400 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="font-black text-white text-sm sm:text-base break-words">{t.name}</span>
+                          <span className="text-[10px] font-mono font-bold text-amber-400 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 flex-shrink-0">
                             {t.shortName}
                           </span>
                         </div>
-                        <div className="text-[11px] text-slate-400 font-mono mt-0.5">
+                        <div className="text-[11px] text-slate-400 font-mono mt-0.5 break-words">
                           Captain: {t.captain || 'TBD'}
                         </div>
                       </div>
                     </div>
 
-                    <div className="text-right font-mono flex-shrink-0">
+                    <div className="text-right font-mono flex-shrink-0 sm:pt-1">
                       <span className="px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-800 text-xs font-bold text-slate-300">
                         {squadCount} Players
                       </span>

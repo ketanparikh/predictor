@@ -78,7 +78,7 @@ interface CategoryStore {
   cvcSseClients: Set<any>;
 }
 
-function sanitizeStateForSpectator(state: any) {
+function sanitizeStateForSpectator(state: any, category: CategoryKey = 'MEN') {
   if (!state || typeof state !== 'object') return null;
   const teamsRaw = Array.isArray(state.teams) ? state.teams : [];
   const sortedByRemaining = [...teamsRaw].sort((a: any, b: any) => {
@@ -87,24 +87,34 @@ function sanitizeStateForSpectator(state: any) {
   });
   const rankById = new Map<string, number>();
   sortedByRemaining.forEach((t: any, idx: number) => rankById.set(t.id, idx + 1));
+  // Men's public feed hides points. Women's and boys feeds show remaining purse.
+  const keepPurse = category !== 'MEN';
 
   return {
     ...state,
-    currentBid: 0,
-    bidHistory: [],
-    transactions: [],
+    currentBid: keepPurse ? state.currentBid : 0,
+    bidHistory: keepPurse ? state.bidHistory : [],
+    transactions: keepPurse ? state.transactions : [],
     teams: teamsRaw.map((t: any) => ({
       ...t,
-      startingBudget: 0,
-      totalSpent: 0,
-      remainingBudget: 0,
+      ...(keepPurse
+        ? {}
+        : {
+            startingBudget: 0,
+            totalSpent: 0,
+            remainingBudget: 0,
+          }),
       purseRank: rankById.get(t.id) ?? 999,
     })),
     players: (Array.isArray(state.players) ? state.players : []).map((p: any) => ({
       ...p,
-      basePrice: 0,
-      soldPrice: null,
-      grade: 'None',
+      ...(keepPurse
+        ? {}
+        : {
+            basePrice: 0,
+            soldPrice: null,
+            grade: 'None',
+          }),
     })),
   };
 }
@@ -269,7 +279,7 @@ function auctionSyncPlugin(): Plugin {
         try { client.write(fullMsg); } catch { mensCvcSseClients.delete(client); }
       }
     }
-    const specPayload = sanitizeStateForSpectator(store.state);
+    const specPayload = sanitizeStateForSpectator(store.state, category);
     if (specPayload) {
       const specMsg = `data: ${JSON.stringify(specPayload)}\n\n`;
       for (const client of store.spectatorSseClients) {
@@ -564,7 +574,7 @@ function auctionSyncPlugin(): Plugin {
             'X-Accel-Buffering': 'no',
           });
           store.spectatorSseClients.add(res);
-          const specPayload = sanitizeStateForSpectator(store.state);
+          const specPayload = sanitizeStateForSpectator(store.state, category);
           if (specPayload) {
             res.write(`data: ${JSON.stringify(specPayload)}\n\n`);
           } else {
@@ -579,7 +589,7 @@ function auctionSyncPlugin(): Plugin {
         // 1b. Public Sanitized Spectator State (Zero financial points or grades exposed)
         if (url === '/api/spectator-state' && req.method === 'GET') {
           res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify(sanitizeStateForSpectator(store.state)));
+          res.end(JSON.stringify(sanitizeStateForSpectator(store.state, category)));
           return;
         }
 

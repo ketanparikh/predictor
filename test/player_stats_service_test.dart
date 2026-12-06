@@ -7,13 +7,13 @@ void main() {
 
   test('loads JCPL4 stats A-Z and finds a player by search', () async {
     final all = await PlayerStatsService.load();
-    expect(all.length, 171);
+    expect(all.length, 195);
 
     final everyone = PlayerStatsService.inCategory(all, 'All', '');
-    expect(everyone.length, 171);
+    expect(everyone.length, 195);
 
     final mens = PlayerStatsService.inCategory(all, 'Mens', '');
-    expect(mens.length, 100);
+    expect(mens.length, 112);
     for (var i = 1; i < mens.length; i++) {
       expect(
         mens[i - 1].name.toLowerCase().compareTo(mens[i].name.toLowerCase()) <= 0,

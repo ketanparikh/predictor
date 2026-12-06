@@ -1,5 +1,5 @@
 import bundled from '../data/jcpl4Registrations.json';
-import type { GradeBasePrices, Player, PlayerGrade } from '../types/auction';
+import type { GradeBasePrices, Player, PlayerGrade, Team } from '../types/auction';
 import { normalizeGrade } from './gradeUtils';
 import type { ParsedPlayerRow } from './excelParser';
 import { calculateRecommendedGrade, isDisplayablePhotoUrl, pickPhotoFromRow } from './excelParser';
@@ -312,28 +312,28 @@ export const OFFICIAL_JCPL4_REPORT_PLAYERS: { name: string; grade: PlayerGrade }
   // GRADE A+ – 12 PLAYERS
   { name: 'Akshay', grade: 'A+' },
   { name: 'Amit Gupta', grade: 'A+' },
-  { name: 'Amol pawar', grade: 'A+' },
+  { name: 'Amol Pawar', grade: 'A+' },
   { name: 'Avinash Gupta', grade: 'A+' },
   { name: 'Chetan Sharma', grade: 'A+' },
   { name: 'Dhruv Jhalani', grade: 'A+' },
   { name: 'Gaurav Kad', grade: 'A+' },
-  { name: 'Gurmeet Singh kalsi', grade: 'A+' },
+  { name: 'Gurmeet Singh Kalsi', grade: 'A+' },
   { name: 'Paras Bheda', grade: 'A+' },
   { name: 'Prasad Wagh', grade: 'A+' },
-  { name: 'Rehet kalsi', grade: 'A+' },
+  { name: 'Rehet Kalsi', grade: 'A+' },
   { name: 'Tanmay Shahane', grade: 'A+' },
 
   // GRADE A – 34 PLAYERS
   { name: 'Aayush Asawa', grade: 'A' },
   { name: 'Abhishek Mathur', grade: 'A' },
   { name: 'Aditya Joshi', grade: 'A' },
-  { name: 'Ajit bhalwankar', grade: 'A' },
+  { name: 'Ajit Bhalwankar', grade: 'A' },
   { name: 'Anthony Michael', grade: 'A' },
   { name: 'Anu Poduval', grade: 'A' },
   { name: 'Ashish Singh', grade: 'A' },
   { name: 'Bhushan Patkar', grade: 'A' },
   { name: 'Dipal Panchal', grade: 'A' },
-  { name: 'Divit khanna', grade: 'A' },
+  { name: 'Divit Khanna', grade: 'A' },
   { name: 'Gajanan Jadhao', grade: 'A' },
   { name: 'Ganesh Raghuram', grade: 'A' },
   { name: 'Hrishikesh Baradkar', grade: 'A' },
@@ -356,7 +356,7 @@ export const OFFICIAL_JCPL4_REPORT_PLAYERS: { name: string; grade: PlayerGrade }
   { name: 'Swapnil Pusalkar', grade: 'A' },
   { name: 'Ved Prakash Nirbhya', grade: 'A' },
   { name: 'Vedant Rathi', grade: 'A' },
-  { name: 'Vicky sharma', grade: 'A' },
+  { name: 'Vicky Sharma', grade: 'A' },
   { name: 'Vivek Vichare', grade: 'A' },
 
   // GRADE B – 34 PLAYERS
@@ -379,15 +379,15 @@ export const OFFICIAL_JCPL4_REPORT_PLAYERS: { name: string; grade: PlayerGrade }
   { name: 'Nitin Verma', grade: 'B' },
   { name: 'Pravin Muley', grade: 'B' },
   { name: 'Pushkar Ballal', grade: 'B' },
-  { name: 'Rahull raj singh', grade: 'B' },
+  { name: 'Rahull Raj Singh', grade: 'B' },
   { name: 'Rajat Dua', grade: 'B' },
   { name: 'Ridhaan Vijay', grade: 'B' },
   { name: 'Robin Vijay', grade: 'B' },
   { name: 'Rohit Barve', grade: 'B' },
   { name: 'Rohit Yadav', grade: 'B' },
-  { name: 'Sachin rajgire', grade: 'B' },
+  { name: 'Sachin Rajgire', grade: 'B' },
   { name: 'Sagar Patole', grade: 'B' },
-  { name: 'Sanil nadkarni', grade: 'B' },
+  { name: 'Sanil Nadkarni', grade: 'B' },
   { name: 'Siddharth Pednekar', grade: 'B' },
   { name: 'Siddhesh Deshmukh', grade: 'B' },
   { name: 'Sourabh Gupta', grade: 'B' },
@@ -410,7 +410,7 @@ export const OFFICIAL_JCPL4_REPORT_PLAYERS: { name: string; grade: PlayerGrade }
   { name: 'Manish Singh', grade: 'C' },
   { name: 'Manojkumar Gunjal', grade: 'C' },
   { name: 'Mayur Zope', grade: 'C' },
-  { name: 'Rahul khanna', grade: 'C' },
+  { name: 'Rahul Khanna', grade: 'C' },
   { name: 'Ravindra Waghmare', grade: 'C' },
   { name: 'Sandeep Kad', grade: 'C' },
   { name: 'Sharan Wadhwa', grade: 'C' },
@@ -431,88 +431,285 @@ export function getOfficialJcpl4Grade(name: string): PlayerGrade | undefined {
   return OFFICIAL_JCPL4_REPORT_MAP.get(playerNameKey(name));
 }
 
+export type RegistrationAuctionCategory = 'mens' | 'womens' | 'kids' | 'all';
+
+export function isRegistrationForAuction(
+  row: Pick<ParsedPlayerRow, 'registrationCategory' | 'gender' | 'ageCategory' | 'age' | 'notes'>,
+  category: RegistrationAuctionCategory,
+): boolean {
+  if (category === 'all') return true;
+  const text = `${row.registrationCategory || ''} ${row.notes || ''}`.toLowerCase();
+  if (category === 'mens') return isMensRegistrationRow(row);
+  if (category === 'womens') return text.includes('women');
+  return text.includes('boy') || text.includes('girl');
+}
+
+/** Players who belong in this auction. The boys auction does not include girls. */
+export function playerBelongsToAuctionCategory(
+  player: { registrationCategory?: string; notes?: string; gender?: string; category?: string },
+  category: 'MEN' | 'WOMEN' | 'KIDS',
+): boolean {
+  const text = `${player.registrationCategory || ''} ${player.notes || ''} ${player.gender || ''} ${player.category || ''}`.toLowerCase();
+  const isGirl = /\bgirls?\b/.test(text);
+  const isBoy = /\bboys?\b/.test(text);
+  const isWoman = /\bwomen\b/.test(text) || (/\bfemale\b/.test(text) && !isGirl);
+  const isMan = /\bmen\b/.test(text) || (/\bmale\b/.test(text) && !/\bfemale\b/.test(text));
+  if (category === 'WOMEN') return isWoman;
+  if (category === 'KIDS') return isBoy;
+  return isMan && !isWoman && !isBoy && !isGirl;
+}
+
 export function bundledJcpl4AsPlayers(
   prices: GradeBasePrices,
-  category: 'mens' | 'all' = 'mens',
+  category: RegistrationAuctionCategory = 'mens',
 ): Player[] {
-  const loadedRows = loadBundledJcpl4Registrations(prices);
-  
-  // Create lookup of loaded rows by normalized player name
-  const rowsByName = new Map<string, ParsedPlayerRow>();
-  for (const row of loadedRows) {
-    const key = playerNameKey(row.name);
-    if (!rowsByName.has(key)) {
-      rowsByName.set(key, row);
-    }
-  }
+  const loadedRows = loadBundledJcpl4Registrations(prices)
+    .filter((row) => isRegistrationForAuction(row, category));
 
-  // Strictly produce the 105 official players from the official report
-  const officialPlayers: Player[] = OFFICIAL_JCPL4_REPORT_PLAYERS.map((official, index) => {
-    const key = playerNameKey(official.name);
-    const existingRow = rowsByName.get(key);
-
-    if (existingRow) {
-      const p = parsedRowToPlayer({
-        ...existingRow,
-        grade: official.grade,
-        basePrice: 1000,
-      }, index);
-      return {
-        ...p,
-        name: official.name,
-        grade: official.grade,
-        basePrice: 1000,
-      };
-    }
-
-    // Missing from registration forms (5 players): build canonical entry
-    return {
-      id: `jcpl4-${100 + index}`,
-      name: official.name,
-      age: 28,
-      ageCategory: 'Above 15',
-      gender: 'Male',
-      category: 'Men (Age : 15+ years)',
-      experience: 1,
-      role: 'Batsman',
-      battingStyle: 'Right-hand bat',
-      bowlingStyle: 'Right-arm medium',
-      grade: official.grade,
+  return loadedRows.map((row, index) => {
+    const officialGrade = category === 'mens' ? getOfficialJcpl4Grade(row.name) : undefined;
+    return parsedRowToPlayer({
+      ...row,
+      grade: officialGrade || row.grade,
       basePrice: 1000,
-      description: `Official JCPL 4 Player (${official.grade} Grade)`,
-      status: 'upcoming',
-      auctionOrder: index + 1,
-      isCaptain: false,
-      isViceCaptain: false,
-      isSponsored: false,
-      notes: `JCPL 4 Official Player · Grade ${official.grade}`,
-      stats: {
-        matches: 0,
-        runs: 0,
-        average: 0,
-        strikeRate: 0,
-        highestScore: 0,
-        fifties: 0,
-        hundreds: 0,
-        wickets: 0,
-        bowlingAverage: 0,
-        economyRate: 0,
-        bestBowling: '',
-        catches: 0,
-        stumpings: 0,
-      },
+    }, index);
+  });
+}
+
+/** Use the latest registration list. Keep sold players already in a live auction. */
+export function syncPlayersWithRegistration(
+  players: Player[],
+  prices: GradeBasePrices,
+  category: RegistrationAuctionCategory = 'mens',
+  teams: Team[] = [],
+): Player[] {
+  const fresh = bundledJcpl4AsPlayers(prices, category);
+  if (!fresh.length) return players;
+  const freshNames = new Set(fresh.map((player) => playerNameKey(player.name)));
+  const squadIds = new Set(teams.flatMap((team) => team.squad || []));
+  const hasAllotment = teams.some((team) =>
+    (team.squad || []).length > 0 ||
+    Boolean(team.captain && !/tba/i.test(team.captain)) ||
+    Boolean(team.viceCaptain && !/tba/i.test(team.viceCaptain)),
+  );
+  const hasLiveLot = players.some((player) =>
+    player.status === 'sold' ||
+    player.status === 'in_auction' ||
+    player.isCaptain ||
+    player.isViceCaptain ||
+    squadIds.has(player.id),
+  );
+  if (!hasLiveLot && !hasAllotment) return fresh;
+  const kept = players.filter((player) =>
+    freshNames.has(playerNameKey(player.name)) ||
+    player.status === 'sold' ||
+    player.status === 'in_auction' ||
+    player.isCaptain ||
+    player.isViceCaptain ||
+    squadIds.has(player.id),
+  );
+  return mergeBundledCareerStats(kept, prices, category);
+}
+
+/** Sale prices that were stored on the old women's player records before the roster was replaced. */
+const RECOVERED_WOMENS_SOLD_PRICES: Record<string, number> = {
+  'khushboo behede': 5000,
+  'khushboo': 5000,
+  'akshita': 11000,
+  'pallavi vichare': 20000,
+  'priya narayanan': 20000,
+  'pradnya mahesh kulkarni': 12500,
+};
+
+function recoverSoldPrice(player: Player) {
+  if (player.soldPrice != null && player.soldPrice > 0) return;
+  const price = RECOVERED_WOMENS_SOLD_PRICES[playerNameKey(player.name)];
+  if (price != null) player.soldPrice = price;
+}
+
+export function alignPursesFromPlayers(
+  teams: Team[],
+  players: Player[],
+  transactions: Array<{ undone?: boolean; teamId: string; soldPrice?: number | null }> = [],
+): Team[] {
+  return teams.map((team) => {
+    const squadIds = new Set(team.squad || []);
+    const spentFromPlayers = players.reduce((sum, player) => {
+      const onTeam = player.teamId === team.id || squadIds.has(player.id);
+      if (!onTeam || player.status === 'upcoming' || player.status === 'unsold') return sum;
+      return sum + (Number(player.soldPrice) || 0);
+    }, 0);
+    const txSpent = transactions
+      .filter((tx) => !tx.undone && tx.teamId === team.id)
+      .reduce((sum, tx) => sum + (Number(tx.soldPrice) || 0), 0);
+    const spent = Math.max(spentFromPlayers, txSpent, team.totalSpent || 0);
+    const start = team.startingBudget || 0;
+    if (!start) return { ...team, totalSpent: spent };
+    return {
+      ...team,
+      totalSpent: spent,
+      remainingBudget: Math.max(0, start - spent),
+    };
+  });
+}
+
+function findAllottedPlayer(players: Player[], label: string): Player | undefined {
+  const key = playerNameKey(label);
+  if (!key) return undefined;
+  const exact = players.filter((player) => playerNameKey(player.name) === key);
+  if (exact.length === 1) return exact[0];
+  const first = key.split(' ')[0];
+  if (!first || first.length < 3) return undefined;
+  const byFirst = players.filter((player) => {
+    const nameKey = playerNameKey(player.name);
+    return nameKey === first || nameKey.startsWith(`${first} `);
+  });
+  return byFirst.length === 1 ? byFirst[0] : undefined;
+}
+
+function blankAllottedPlayer(id: string, name: string, teamId: string, role: 'captain' | 'vice', gender: string): Player {
+  return {
+    id,
+    name,
+    age: 24,
+    ageCategory: 'Above 15',
+    gender,
+    experience: 0,
+    role: 'Batsman',
+    battingStyle: 'Right-hand bat',
+    bowlingStyle: 'Right-arm medium',
+    grade: 'B',
+    basePrice: 1000,
+    status: 'sold',
+    teamId,
+    isCaptain: role === 'captain',
+    isViceCaptain: role === 'vice',
+    captainOfTeamId: role === 'captain' ? teamId : undefined,
+    viceCaptainOfTeamId: role === 'vice' ? teamId : undefined,
+    isPreAssignedCaptain: role === 'captain',
+    isPreAssignedViceCaptain: role === 'vice',
+    isSponsored: false,
+    auctionOrder: 0,
+    stats: {
+      matches: 0,
+      runs: 0,
+      average: 0,
+      strikeRate: 0,
+      highestScore: 0,
+      fifties: 0,
+      hundreds: 0,
+      wickets: 0,
+      bowlingAverage: 0,
+      economyRate: 0,
+      bestBowling: '',
+      catches: 0,
+      stumpings: 0,
+    },
+  };
+}
+
+/**
+ * Team squads can still name captains after the player list was replaced.
+ * Point those squads at the current players so the spectator view can show them.
+ */
+export function reattachAllottedSquads(
+  teams: Team[],
+  players: Player[],
+  category: RegistrationAuctionCategory = 'mens',
+): { teams: Team[]; players: Player[] } {
+  const nextPlayers = players.map((player) => ({ ...player }));
+  const byId = new Map(nextPlayers.map((player) => [player.id, player]));
+  const gender = category === 'womens' ? 'Female' : 'Male';
+
+  const mark = (player: Player, teamId: string, role: 'captain' | 'vice' | 'squad') => {
+    player.teamId = teamId;
+    if (player.status !== 'in_auction') player.status = 'sold';
+    recoverSoldPrice(player);
+    if (role === 'captain') {
+      player.isCaptain = true;
+      player.captainOfTeamId = teamId;
+      player.isPreAssignedCaptain = true;
+    } else if (role === 'vice') {
+      player.isViceCaptain = true;
+      player.viceCaptainOfTeamId = teamId;
+      player.isPreAssignedViceCaptain = true;
+    }
+  };
+
+  const nextTeams = teams.map((team) => {
+    const squad = [...(team.squad || [])];
+    const squadResolves = squad.length > 0 && squad.every((id) => byId.has(id));
+    if (squadResolves) {
+      for (const id of squad) {
+        const player = byId.get(id);
+        if (!player) continue;
+        const role = team.captain && playerNameKey(player.name) === playerNameKey(team.captain)
+          ? 'captain'
+          : team.viceCaptain && playerNameKey(player.name) === playerNameKey(team.viceCaptain)
+            ? 'vice'
+            : 'squad';
+        mark(player, team.id, role);
+      }
+      return team;
+    }
+
+    const assignments: Array<{ id?: string; name: string; role: 'captain' | 'vice' }> = [];
+    if (team.captain && !/tba/i.test(team.captain)) {
+      assignments.push({ id: squad[0], name: team.captain, role: 'captain' });
+    }
+    if (team.viceCaptain && !/tba/i.test(team.viceCaptain)) {
+      assignments.push({ id: squad[1], name: team.viceCaptain, role: 'vice' });
+    }
+    if (!assignments.length) return team;
+
+    const resolvedIds: string[] = [];
+    let captainPlayer: Player | undefined;
+    let vicePlayer: Player | undefined;
+    for (const assignment of assignments) {
+      let player = assignment.id ? byId.get(assignment.id) : undefined;
+      if (!player) player = findAllottedPlayer(nextPlayers, assignment.name);
+      if (!player) {
+        const id = assignment.id && !byId.has(assignment.id)
+          ? assignment.id
+          : `allotted-${team.id}-${assignment.role}`;
+        player = blankAllottedPlayer(id, assignment.name, team.id, assignment.role, gender);
+        nextPlayers.push(player);
+        byId.set(player.id, player);
+      }
+      mark(player, team.id, assignment.role);
+      if (assignment.role === 'captain') captainPlayer = player;
+      else vicePlayer = player;
+      if (!resolvedIds.includes(player.id)) resolvedIds.push(player.id);
+    }
+    for (const id of squad) {
+      const player = byId.get(id);
+      if (!player || resolvedIds.includes(player.id)) continue;
+      mark(player, team.id, 'squad');
+      resolvedIds.push(player.id);
+    }
+    return {
+      ...team,
+      captain: captainPlayer?.name || team.captain,
+      captainPlayerId: captainPlayer?.id || team.captainPlayerId,
+      viceCaptain: vicePlayer?.name || team.viceCaptain,
+      viceCaptainPlayerId: vicePlayer?.id || team.viceCaptainPlayerId,
+      squad: resolvedIds,
     };
   });
 
-  return officialPlayers;
+  return { teams: nextTeams, players: nextPlayers };
 }
 
 function playerNameKey(name: string): string {
-  return String(name || '')
+  const key = String(name || '')
     .toLowerCase()
+    .replace(/\((c|wk|vc)\)/g, ' ')
     .replace(/[^a-z0-9 ]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+  // The registration sheet spells her surname incorrectly as Byatti.
+  if (key === 'yoshita' || key === 'yoshita byatti') return 'yoshita bhatti';
+  return key;
 }
 
 function careerStatTotal(player: Pick<Player, 'stats'>): number {
@@ -553,7 +750,7 @@ export function regradeAuctionPlayers(players: Player[], prices: GradeBasePrices
 export function mergeBundledCareerStats(
   players: Player[],
   prices: GradeBasePrices,
-  category: 'mens' | 'all' = 'mens',
+  category: RegistrationAuctionCategory = 'mens',
 ): Player[] {
   const freshPlayers = bundledJcpl4AsPlayers(prices, category);
   if (!freshPlayers.length) return players;
@@ -565,12 +762,13 @@ export function mergeBundledCareerStats(
 
   for (const player of players) {
     const key = playerNameKey(player.name);
+    if (seen.has(key)) continue;
     const fresh = freshByName.get(key);
+    seen.add(key);
     if (!fresh) {
       merged.push(player);
       continue;
     }
-    seen.add(key);
     const nextPhoto = isDisplayablePhotoUrl(player.photo)
       ? player.photo
       : isDisplayablePhotoUrl(fresh.photo)
@@ -580,6 +778,7 @@ export function mergeBundledCareerStats(
     const hasFreshStats = careerStatTotal(fresh) > 0;
     merged.push({
       ...player,
+      name: fresh.name,
       photo: nextPhoto,
       role: player.role || fresh.role,
       category: player.category || fresh.category,

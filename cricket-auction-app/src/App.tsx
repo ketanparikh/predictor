@@ -57,6 +57,7 @@ class AdminErrorBoundary extends React.Component<
   }
 }
 
+<<<<<<< HEAD
 interface AppContentProps {
   onBackToSelection?: () => void;
   spectatorCategoryChosen: boolean;
@@ -74,6 +75,42 @@ const AppContent: React.FC<AppContentProps> = ({
 }) => {
   const { startAuctionForPlayer, category, isCvcAuthenticated, isCvcAuthLoading } = useAuction();
   const { isDark } = useTheme();
+=======
+if (typeof window !== 'undefined') {
+  try {
+    sessionStorage.removeItem('jcpl_public_spectator');
+  } catch {}
+}
+
+const AppContent: React.FC<{
+  onBackToSelection?: () => void;
+  onSelectCategory?: (category: AuctionCategory) => void;
+}> = ({ onBackToSelection, onSelectCategory }) => {
+  const { startAuctionForPlayer, category, isCvcAuthenticated, isCvcAuthLoading } = useAuction();
+  const { isDark } = useTheme();
+  const [publicSpectatorChosen, setPublicSpectatorChosen] = useState(() => {
+    try {
+      return sessionStorage.getItem('jcpl_public_spectator') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const choosePublicSpectator = () => {
+    try {
+      sessionStorage.setItem('jcpl_public_spectator', '1');
+    } catch {}
+    setPublicSpectatorChosen(true);
+  };
+  const openCaptainsView = () => {
+    window.location.hash = 'captain-view';
+    setViewMode('captain-view');
+  };
+  const openSpectatorView = () => {
+    choosePublicSpectator();
+    window.location.hash = 'spectator';
+    setViewMode('spectator');
+  };
+>>>>>>> c5c0e6bb0d3629ed78309fee981f7832fe6cb64e
   const shellClass = isDark
     ? 'auction-dark min-h-screen bg-slate-950 text-slate-100'
     : 'auction-studio min-h-screen text-indigo-950';
@@ -159,6 +196,7 @@ const AppContent: React.FC<AppContentProps> = ({
   }
 
   if (viewMode === 'spectator') {
+<<<<<<< HEAD
     return (
       <div className={shellClass}>
         <SpectatorView
@@ -171,6 +209,22 @@ const AppContent: React.FC<AppContentProps> = ({
             setViewMode('captain-view');
           }}
         />
+=======
+    if (!publicSpectatorChosen) {
+      return (
+        <div className={shellClass}>
+          <MensSpectatorAccessGate
+            initialMode="choose"
+            onEnterPublicSpectator={choosePublicSpectator}
+            onUnlockCvc={openCaptainsView}
+          />
+        </div>
+      );
+    }
+    return (
+      <div className={shellClass}>
+        <SpectatorView onSelectCategory={onSelectCategory} />
+>>>>>>> c5c0e6bb0d3629ed78309fee981f7832fe6cb64e
       </div>
     );
   }
@@ -181,7 +235,7 @@ const AppContent: React.FC<AppContentProps> = ({
         return (
           <div className={`${shellClass} flex items-center justify-center`}>
             <div className="text-sm font-mono text-amber-400 animate-pulse">
-              Verifying Men&apos;s C/VC authorization...
+              Verifying captain authorization...
             </div>
           </div>
         );
@@ -191,10 +245,14 @@ const AppContent: React.FC<AppContentProps> = ({
           <div className={shellClass}>
             <MensSpectatorAccessGate
               initialMode="password"
+<<<<<<< HEAD
               onEnterPublicSpectator={() => {
                 window.location.hash = 'spectator';
                 setViewMode('spectator');
               }}
+=======
+              onEnterPublicSpectator={openSpectatorView}
+>>>>>>> c5c0e6bb0d3629ed78309fee981f7832fe6cb64e
               onUnlockCvc={() => {
                 window.location.hash = 'captain-view';
                 setViewMode('captain-view');
@@ -369,10 +427,14 @@ export const App: React.FC = () => {
         <AuctionProvider key={selectedCategory} category={selectedCategory}>
           <AppContent
             onBackToSelection={handleBackToSelection}
+<<<<<<< HEAD
             spectatorCategoryChosen={spectatorCategoryChosen}
             onSelectSpectatorCategory={handleSelectSpectatorCategory}
             onResetSpectatorCategory={() => setSpectatorCategoryChosen(false)}
             onSwitchCategory={handleSwitchCategory}
+=======
+            onSelectCategory={handleSelectCategory}
+>>>>>>> c5c0e6bb0d3629ed78309fee981f7832fe6cb64e
           />
         </AuctionProvider>
       )}

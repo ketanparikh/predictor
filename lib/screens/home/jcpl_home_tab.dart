@@ -35,6 +35,7 @@ class _JcplHomeTabState extends State<JcplHomeTab> {
   void initState() {
     super.initState();
     _loadScheduleData();
+    _loadSeasonImages();
     _startAdAutoScroll();
     _startSponsorAutoScroll();
     _startCountdown();
@@ -414,140 +415,56 @@ class _JcplHomeTabState extends State<JcplHomeTab> {
     );
   }
 
-  // Registration Bar - Dynamic with animation
   Widget _buildRegistrationBar(BuildContext context) {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
+        gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [AppTheme.secondaryColor, AppTheme.accentColor],
+          colors: [AppTheme.secondaryColor, AppTheme.primaryColor],
         ),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withOpacity(0.3), width: 1),
         boxShadow: [
           BoxShadow(
-            color: AppTheme.accentColor.withOpacity(0.4),
-            blurRadius: 12,
+            color: AppTheme.secondaryColor.withValues(alpha: 0.28),
+            blurRadius: 10,
             offset: const Offset(0, 4),
-            spreadRadius: 1,
           ),
         ],
       ),
-      child: Stack(
-        children: [
-          // Decorative elements
-          Positioned(
-            left: -10,
-            top: -10,
-            child: Icon(
-              Icons.sports_cricket,
-              size: 50,
-              color: Colors.white.withOpacity(0.15),
-            ),
-          ),
-          Positioned(
-            right: 80,
-            bottom: -5,
-            child: Icon(
-              Icons.celebration,
-              size: 35,
-              color: Colors.white.withOpacity(0.15),
-            ),
-          ),
-          // Content
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: Row(
-              children: [
-                // Animated pulse dot
-                TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0.8, end: 1.2),
-                  duration: const Duration(milliseconds: 800),
-                  builder: (context, scale, child) {
-                    return Transform.scale(
-                      scale: scale,
-                      child: Container(
-                        width: 12,
-                        height: 12,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.white.withOpacity(0.8),
-                              blurRadius: 8,
-                              spreadRadius: 3,
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                  onEnd: () {},
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text(
-                        '🎉 REGISTRATIONS OPEN!',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Join the cricket action now!',
-                        style: TextStyle(
-                          color: Colors.white.withOpacity(0.9),
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                ElevatedButton(
-                  onPressed: () {
-                    html.window.open(
-                      'https://docs.google.com/forms/d/e/1FAIpQLSeBlMHdbsJVnpRTG3m48LT2IAyyRrJ9z0GriJSNbZFqfr6M2w/viewform',
-                      '_blank',
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: AppTheme.secondaryColor,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 18, vertical: 10),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(25),
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        child: Row(
+          children: [
+            Icon(Icons.lock_outline, color: Colors.white, size: 28),
+            SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Registration Closed',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
                     ),
-                    elevation: 4,
-                    shadowColor: Colors.black26,
                   ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.sports_cricket, size: 16),
-                      SizedBox(width: 6),
-                      Text(
-                        'JOIN',
-                        style: TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 14),
-                      ),
-                    ],
+                  SizedBox(height: 2),
+                  Text(
+                    'JCPL 4 player registration is now closed.',
+                    style: TextStyle(
+                      color: Color(0xE6FFFFFF),
+                      fontSize: 12,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -618,10 +535,40 @@ class _JcplHomeTabState extends State<JcplHomeTab> {
     );
   }
 
+  List<String> _season1Images = const [];
+  List<String> _season2Images = const [];
+  List<String> _season3Images = const [];
+
+  Future<void> _loadSeasonImages() async {
+    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+    List<String> fromFolder(String folder) {
+      return manifest
+          .listAssets()
+          .where((path) => path.startsWith(folder) && _isSeasonImage(path))
+          .toList()
+        ..sort();
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _season1Images = fromFolder('assets/images/JCPL1/');
+      _season2Images = fromFolder('assets/images/JCPL2/');
+      _season3Images = fromFolder('assets/images/JCPL3/');
+    });
+  }
+
+  bool _isSeasonImage(String path) {
+    final lower = path.toLowerCase();
+    return lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.png') ||
+        lower.endsWith('.webp');
+  }
+
   List<_GlimpseSeason> get _glimpseSeasons => [
-        const _GlimpseSeason(title: 'Season 1', images: []),
+        _GlimpseSeason(title: 'Season 1', images: _season1Images),
         _GlimpseSeason(title: 'Season 2', images: _season2Images),
-        const _GlimpseSeason(title: 'Season 3', images: []),
+        _GlimpseSeason(title: 'Season 3', images: _season3Images),
       ];
 
   void _showGlimpsesDialog(BuildContext context) {
@@ -802,60 +749,44 @@ class _JcplHomeTabState extends State<JcplHomeTab> {
                 ),
               ),
               Expanded(
-                child: GridView.builder(
-                  padding: const EdgeInsets.all(12),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
-                    childAspectRatio: 1.3,
-                  ),
-                  itemCount: season.images.isEmpty ? 4 : season.images.length,
-                  itemBuilder: (context, index) {
-                    if (season.images.isEmpty) {
-                      return _buildPhotoPlaceholder();
-                    }
-                    return GestureDetector(
-                      onTap: () => _showFullImage(context, season.images, index),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Image.asset(
-                          season.images[index],
-                          fit: BoxFit.cover,
+                child: season.images.isEmpty
+                    ? Center(
+                        child: Text(
+                          'Photos coming soon',
+                          style: TextStyle(
+                            color: Colors.grey.shade600,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
+                      )
+                    : GridView.builder(
+                        padding: const EdgeInsets.all(12),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          crossAxisSpacing: 10,
+                          mainAxisSpacing: 10,
+                          childAspectRatio: 1.3,
+                        ),
+                        itemCount: season.images.length,
+                        itemBuilder: (context, index) {
+                          return GestureDetector(
+                            onTap: () =>
+                                _showFullImage(context, season.images, index),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Image.asset(
+                                season.images[index],
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          );
+                        },
                       ),
-                    );
-                  },
-                ),
               ),
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildPhotoPlaceholder() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.grey.shade100,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade300, style: BorderStyle.solid),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.image_outlined, size: 36, color: Colors.grey.shade400),
-          const SizedBox(height: 8),
-          Text(
-            'Coming soon',
-            style: TextStyle(
-              color: Colors.grey.shade500,
-              fontWeight: FontWeight.w600,
-              fontSize: 13,
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -895,15 +826,6 @@ class _JcplHomeTabState extends State<JcplHomeTab> {
       ),
     );
   }
-
-  static const List<String> _season2Images = [
-    'assets/images/DSC_0063.jpg',
-    'assets/images/DSC_9814.jpg',
-    'assets/images/DSC_9835.jpg',
-    'assets/images/DSC_9847.jpg',
-    'assets/images/DSC_9950.jpg',
-    'assets/images/DSC_9984.jpg',
-  ];
 
   // Keep for future use - commented out
   Widget _buildUpcomingMatchesPreview(BuildContext context) {

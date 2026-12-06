@@ -40,12 +40,12 @@ class _AuctionStudioEmbedState extends State<AuctionStudioEmbed> {
   void _ensureIframe(String src) {
     if (_iframe == null) {
       _iframe = html.IFrameElement()
-        ..src = src
         ..allow = 'clipboard-read; clipboard-write'
         ..style.border = 'none'
         ..style.width = '100%'
         ..style.height = '100%';
     }
+    _iframe!.src = src;
     if (!_registered) {
       ui.platformViewRegistry.registerViewFactory(
         _viewType,

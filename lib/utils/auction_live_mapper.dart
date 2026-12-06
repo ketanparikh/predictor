@@ -270,6 +270,13 @@ class AuctionLiveMapper {
         lower == 'sponsor tba') {
       return null;
     }
-    return name;
+    return _capitalizeName(name);
+  }
+
+  static String _capitalizeName(String name) {
+    return name.replaceAllMapped(
+      RegExp(r'(^|[^A-Za-z0-9])([a-z])'),
+      (match) => '${match[1]}${match[2]!.toUpperCase()}',
+    );
   }
 }

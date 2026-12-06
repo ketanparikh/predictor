@@ -46,6 +46,9 @@ flutter:
 
   assets:
     - assets/images/
+    - assets/images/JCPL1/
+    - assets/images/JCPL2/
+    - assets/images/JCPL3/
     - assets/lottie/
     - assets/config/
     - assets/ACE_Prime.mp4.mp4

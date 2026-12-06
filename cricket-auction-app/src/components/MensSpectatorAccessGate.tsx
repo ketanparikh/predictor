@@ -70,7 +70,7 @@ export const MensSpectatorAccessGate: React.FC<MensSpectatorAccessGateProps> = (
           </div>
           <div>
             <h1 className="font-black text-white text-base sm:text-lg tracking-tight">
-              {tournament.name} — Men&apos;s Auction Access
+              {tournament.name} — Auction Access
             </h1>
             <p className={`text-xs font-mono ${isDark ? 'text-slate-400' : 'text-indigo-100'}`}>
               Select your viewing window
@@ -88,10 +88,10 @@ export const MensSpectatorAccessGate: React.FC<MensSpectatorAccessGateProps> = (
             <div className="text-center space-y-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 text-xs font-mono font-bold uppercase tracking-wider">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Men&apos;s Spectator Access</span>
+                <span>Spectator Access</span>
               </span>
               <h2 className={`text-2xl sm:text-3xl font-black tracking-tight ${isDark ? 'text-white' : 'text-indigo-950'}`}>
-                Choose Men&apos;s Viewing Portal
+                Choose a Viewing Portal
               </h2>
               <p className={`text-xs sm:text-sm max-w-xl mx-auto ${isDark ? 'text-slate-400' : 'text-indigo-700/80'}`}>
                 Public spectators can view teams, sold players, and rankings without a password. Captains &amp; Vice-Captains require authorization to view financial figures.
@@ -119,7 +119,7 @@ export const MensSpectatorAccessGate: React.FC<MensSpectatorAccessGateProps> = (
                       SPECTATOR WINDOW
                     </h3>
                     <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
-                      Public Men&apos;s Spectator Window showing participating teams, sold players, and purse rankings without numerical points or bid amounts.
+                      Public spectator window for the Men&apos;s, Women&apos;s, or Boys auction, with teams, sold players, and rankings, and no bid amounts.
                     </p>
                   </div>
                 </div>
@@ -155,7 +155,7 @@ export const MensSpectatorAccessGate: React.FC<MensSpectatorAccessGateProps> = (
                       CAPTAIN &amp; VICE-CAPTAIN WINDOW
                     </h3>
                     <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
-                      Authorized Men&apos;s C/VC portal with full team purse balances, live bidding feed with points, sold player prices, rankings, and read-only player database.
+                      Captain and vice-captain window for any auction, with purse balances, the live bidding feed, sold prices, and rankings.
                     </p>
                   </div>
                 </div>
@@ -194,10 +194,10 @@ export const MensSpectatorAccessGate: React.FC<MensSpectatorAccessGateProps> = (
                 <KeyRound className="w-7 h-7" />
               </div>
               <h2 className="text-xl font-black text-white">
-                Men&apos;s C/VC Authentication
+                Captain &amp; Vice-Captain Access
               </h2>
               <p className="text-xs text-slate-400">
-                Enter the authorized Captain &amp; Vice-Captain password to unlock the Men&apos;s C/VC Auction View.
+                Enter the captain and vice-captain password to open the captains view.
               </p>
             </div>
 

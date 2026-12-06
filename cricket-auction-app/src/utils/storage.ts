@@ -301,6 +301,14 @@ export function sanitizeSingleActiveAuctionPlayer(
   };
 }
 
+/** Capitalize the first letter of each word. Leaves the rest of the word as written. */
+export function capitalizePersonName(value: string | null | undefined): string {
+  return String(value ?? '').replace(
+    /(^|[^A-Za-z0-9])([a-z])/g,
+    (_, separator: string, letter: string) => separator + letter.toUpperCase(),
+  );
+}
+
 export function sanitizeAuctionState(state: AppStoredState, category: AuctionCategory = 'MEN'): AppStoredState {
   const rules = sanitizeAuctionRules(state.rules, category);
   const hasLeakedMensTeams =
@@ -327,16 +335,34 @@ export function sanitizeAuctionState(state: AppStoredState, category: AuctionCat
     rawTeams,
     rules.startingBudget || (category === 'MEN' ? TARGET_PURSE : WOMEN_KIDS_TARGET_PURSE),
     category
-  );
+  ).map((team) => ({
+    ...team,
+    name: capitalizePersonName(team.name),
+    captain: team.captain ? capitalizePersonName(team.captain) : team.captain,
+    viceCaptain: team.viceCaptain ? capitalizePersonName(team.viceCaptain) : team.viceCaptain,
+  }));
   const { sanitizedPlayers, sanitizedCurrentPlayerId } = sanitizeSingleActiveAuctionPlayer(
     state.players || [],
     state.currentPlayerId || null
   );
+  const tournament = state.tournament
+    ? {
+        ...state.tournament,
+        venue:
+          !state.tournament.venue || state.tournament.venue === 'Grand Arena Club & Sports Complex'
+            ? 'Jade Club House'
+            : state.tournament.venue,
+      }
+    : state.tournament;
   return {
     ...state,
+    tournament,
     rules,
     teams,
-    players: sanitizedPlayers,
+    players: sanitizedPlayers.map((player) => ({
+      ...player,
+      name: capitalizePersonName(player.name),
+    })),
     currentPlayerId: sanitizedCurrentPlayerId,
   };
 }
@@ -568,6 +594,16 @@ export const savePlayerOverride = (playerId: string, override: Partial<Player>, 
     }
   } catch (err) {
     console.error('Failed to save player override:', err);
+  }
+};
+
+export const replacePlayerOverrides = (overrides: Record<string, Partial<Player>>, category: AuctionCategory = 'MEN'): void => {
+  if (isReadOnlyClientWindow()) return;
+  const keys = getStorageKeys(category);
+  try {
+    localStorage.setItem(keys.PLAYER_OVERRIDES, JSON.stringify(overrides || {}));
+  } catch (err) {
+    console.error('Failed to replace player overrides:', err);
   }
 };
 

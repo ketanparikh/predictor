@@ -88,7 +88,7 @@ class _AuctionsTabState extends State<AuctionsTab> {
             color: AppTheme.primaryColor.withValues(alpha: 0.08),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                              child: Text(
+              child: Text(
                 'Live auction feed · read only',
                 style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
               ),

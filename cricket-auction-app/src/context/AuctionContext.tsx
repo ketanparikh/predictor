@@ -31,6 +31,7 @@ import {
   loadPlayerOverrides as _loadPlayerOverrides,
   savePlayerOverride as _savePlayerOverride,
   saveAllPlayerOverrides as _saveAllPlayerOverrides,
+  replacePlayerOverrides as _replacePlayerOverrides,
   applyPlayerOverrides,
   sanitizeAuctionState,
   sanitizeSingleActiveAuctionPlayer,
@@ -39,6 +40,7 @@ import {
   ensureAdminSession,
 } from '../utils/storage';
 import {
+  loadAuctionCloud,
   loadAuctionStateFromFirestore,
   pushAuctionStateToFirestore,
   pushPlayerStatsCatalogToFirestore,
@@ -48,10 +50,9 @@ import {
 import { soundFx } from '../utils/audio';
 import { triggerSoldConfetti } from '../utils/confetti';
 import { ParsedPlayerRow } from '../utils/excelParser';
-import { bundledJcpl4AsPlayers, mergeBundledCareerStats, parsedRowToPlayer, regradeAuctionPlayers, shouldReplaceWithMensRoster } from '../utils/jcpl4Registrations';
+import { alignPursesFromPlayers, bundledJcpl4AsPlayers, parsedRowToPlayer, reattachAllottedSquads, regradeAuctionPlayers, syncPlayersWithRegistration } from '../utils/jcpl4Registrations';
 import { validatePurchase, calculateMaxAllowableBidForPlayer, getTeamGradeMetrics, TeamGradeMetrics, captainFixedCost } from '../utils/auctionValidation';
 import { normalizeGrade, isGradeMatch, canonicalPlayerNameKey, deduplicatePlayers } from '../utils/gradeUtils';
-import { ENSURED_MENS_108_ADDITIONS } from '../data/ensuredMens108Additions';
 
 export interface LastAuctionResult {
   type: 'sold' | 'unsold';
@@ -68,6 +69,7 @@ export interface LastAuctionResult {
 interface AuctionContextType {
   category: AuctionCategory;
   hasGrades: boolean;
+  isLoaded: boolean;
   isCvcAuthenticated: boolean;
   isCvcAuthLoading: boolean;
   loginMensCvc: (password: string) => Promise<{ success: boolean; error?: string }>;
@@ -409,7 +411,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
         setIsCvcAuthenticated(true);
         return { success: true };
       }
-      return { success: false, error: 'Incorrect password. Access to Men\'s C/VC Window denied.' };
+      return { success: false, error: 'Incorrect password. Access to the captains view denied.' };
     } catch {
       return { success: false, error: 'Unable to verify password. Please try again.' };
     }
@@ -490,35 +492,20 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       soundFx.setEnabled(stored.rules?.soundEnabled);
     };
 
-    const withRoster = (state: AppStoredState): AppStoredState => {
-      const sanitized = sanitizeAuctionState(state, category);
-      if (category !== 'MEN') {
-        const deduplicated = deduplicatePlayers(sanitized.players || []);
-        const finalPlayers = applyPlayerOverrides(deduplicated, loadPlayerOverrides());
-        const { sanitizedPlayers, sanitizedCurrentPlayerId } = sanitizeSingleActiveAuctionPlayer(
-          deduplicatePlayers(finalPlayers),
-          sanitized.currentPlayerId ?? null
-        );
-        return {
-          ...sanitized,
-          players: sanitizedPlayers,
-          currentPlayerId: sanitizedCurrentPlayerId,
-          teams: sanitized.teams || [],
-        };
-      }
+    const rosterCategory = category === 'WOMEN' ? 'womens' : category === 'KIDS' ? 'kids' : 'mens';
 
+    const withRoster = (state: AppStoredState, sharedOverrides?: Record<string, Partial<Player>>): AppStoredState => {
+      const sanitized = sanitizeAuctionState(state, category);
+      const overrides = sharedOverrides ?? loadPlayerOverrides();
       const prices = sanitized.rules?.gradeBasePrices || initialAuctionRules.gradeBasePrices!;
-      const basePlayers = shouldReplaceWithMensRoster(sanitized.players || [])
-        ? bundledJcpl4AsPlayers(prices, 'mens')
-        : sanitized.players;
-      const deduplicated = deduplicatePlayers(basePlayers || []);
-      const players = regradeAuctionPlayers(
-        mergeBundledCareerStats(deduplicated, prices, 'mens'),
-        prices,
-        false, // preserve assigned grades!
-      );
-      // Ensure overrides are applied to the final roster so admin edits never revert
-      const finalPlayers = applyPlayerOverrides(players, loadPlayerOverrides());
+      const registered = syncPlayersWithRegistration(sanitized.players || [], prices, rosterCategory, sanitized.teams || []);
+      const linked = reattachAllottedSquads(sanitized.teams || [], registered, rosterCategory);
+      const deduplicated = deduplicatePlayers(linked.players);
+      sanitized.teams = alignPursesFromPlayers(linked.teams, deduplicated, sanitized.transactions || []);
+      const players = category === 'MEN'
+        ? regradeAuctionPlayers(deduplicated, prices, false)
+        : deduplicated;
+      const finalPlayers = applyPlayerOverrides(players, overrides);
       const { sanitizedPlayers, sanitizedCurrentPlayerId } = sanitizeSingleActiveAuctionPlayer(
         deduplicatePlayers(finalPlayers),
         sanitized.currentPlayerId ?? null
@@ -546,22 +533,32 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
     void (async () => {
       if (isMensCvcWindow) {
         if (!cvcToken) return;
+        let applied = false;
         try {
           const res = await fetch('/api/cvc-state?category=MEN', {
             headers: { Authorization: `Bearer ${cvcToken}` },
           });
-          if (res.status === 401) {
+          if (res.status === 401 && !String(cvcToken).startsWith('fb-cvc-')) {
             await logoutMensCvc();
             return;
           }
           if (res.ok) {
             const data = await res.json();
-            if (!cancelled && data) {
+            if (!cancelled && data?.players && data?.teams) {
               applyStored(withRoster(data));
               setIsLoaded(true);
+              applied = true;
             }
           }
         } catch {}
+        if (!applied) {
+          const cloud = await loadAuctionCloud('MEN');
+          if (cancelled) return;
+          if (cloud.state) {
+            applyStored(withRoster(cloud.state, cloud.playerOverrides));
+          }
+          setIsLoaded(true);
+        }
         return;
       }
 
@@ -615,7 +612,8 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
         }
       } catch {}
 
-      const remote = !isSpectatorHash && !isCvcHash ? await loadAuctionStateFromFirestore(category) : null;
+      const cloud = await loadAuctionCloud(category);
+      const remote = cloud.state;
       if (cancelled) return;
 
       // Merge server overrides with local storage overrides
@@ -651,21 +649,24 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       const getSavedMs = (s?: AppStoredState | null) => (s?.lastSaved ? Date.parse(s.lastSaved) || 0 : 0);
       const localMs = getSavedMs(sanitizedLocal);
       const serverMs = getSavedMs(sanitizedServer);
-      const remoteMs = getSavedMs(sanitizedRemote);
       const localIsValid = category !== 'MEN' || (sanitizedLocal.players?.length || 0) > 0;
 
-      // Prefer the most recently saved valid state on this device when timestamps are available,
-      // otherwise fall back to the richest state so stale empty caches never hide live data.
+      // The shared database is the auction every device and user sees.
+      // A newer copy in this browser must not replace it.
       let candidate: AppStoredState = sanitizedLocal;
+      let source: 'remote' | 'server' | 'local' = 'local';
       const serverIsValid = Boolean(sanitizedServer?.teams?.length && (category !== 'MEN' || sanitizedServer.players?.length));
       const remoteIsValid = Boolean(sanitizedRemote?.teams?.length && (category !== 'MEN' || sanitizedRemote.players?.length));
 
-      if (localIsValid && localMs > Math.max(serverMs, remoteMs)) {
-        candidate = sanitizedLocal;
-      } else if (serverIsValid && serverMs > Math.max(localMs, remoteMs)) {
-        candidate = sanitizedServer!;
-      } else if (remoteIsValid && remoteMs > Math.max(localMs, serverMs)) {
+      if (remoteIsValid) {
         candidate = sanitizedRemote!;
+        source = 'remote';
+      } else if (serverIsValid && (!localIsValid || serverMs >= localMs)) {
+        candidate = sanitizedServer!;
+        source = 'server';
+      } else if (localIsValid) {
+        candidate = sanitizedLocal;
+        source = 'local';
       } else {
         const candidates: AppStoredState[] = [sanitizedLocal];
         if (sanitizedServer?.teams?.length) candidates.push(sanitizedServer);
@@ -686,30 +687,10 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       // Always deduplicate player records across databases
       candidatePlayers = deduplicatePlayers(candidatePlayers);
 
-      // Always apply permanent player overrides so administrator edits never revert
-      candidatePlayers = applyPlayerOverrides(candidatePlayers, mergedOverrides);
-
-      // One-time migration: ensure the 3 added Men's players (adesh sharma, Akhil Madan, Satish Desai)
-      // are present even if a browser had a newer 105-player localStorage/Firestore snapshot.
-      if (category === 'MEN') {
-        let alreadyMigrated = false;
-        try {
-          alreadyMigrated = localStorage.getItem('jcpl_mens_108_migrated_v2') === '1';
-        } catch {}
-        if (!alreadyMigrated) {
-          const existingIds = new Set(candidatePlayers.map(p => p.id));
-          const existingNames = new Set(candidatePlayers.map(p => canonicalPlayerNameKey(p.name)));
-          const missingAdditions = ENSURED_MENS_108_ADDITIONS.filter(
-            add => !existingIds.has(add.id) && !existingNames.has(canonicalPlayerNameKey(add.name))
-          );
-          if (missingAdditions.length > 0) {
-            candidatePlayers = deduplicatePlayers([...candidatePlayers, ...missingAdditions]);
-          }
-          try {
-            localStorage.setItem('jcpl_mens_108_migrated_v2', '1');
-          } catch {}
-        }
-      }
+      // Shared overrides travel with the database. This browser's copy is only
+      // used when the database does not yet have an auction.
+      const sharedOverrides = source === 'remote' ? cloud.playerOverrides : mergedOverrides;
+      candidatePlayers = applyPlayerOverrides(candidatePlayers, sharedOverrides);
 
       // Ensure team purses strictly align with captain, vice-captain, and transaction expenditures
       const alignedTeams = candidateTeams.map(t => {
@@ -731,7 +712,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
           .filter(tx => !tx.undone && tx.teamId === t.id)
           .reduce((sum, tx) => sum + (tx.soldPrice || 0), 0);
 
-        const expectedSpent = leadershipCost + txSpent;
+        const expectedSpent = Math.max(leadershipCost + txSpent, t.totalSpent || 0);
         const startBudget = t.startingBudget || 100000;
         const expectedRemaining = Math.max(0, startBudget - expectedSpent);
 
@@ -747,20 +728,23 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
         ...candidate,
         teams: alignedTeams,
         players: candidatePlayers,
-      });
+      }, source === 'remote' ? cloud.playerOverrides : undefined);
 
       applyStored(next);
       if (!isSpectator) {
         saveStoredState(next);
-        if (localIsValid && localMs > remoteMs) {
+        if (source === 'remote') {
+          _replacePlayerOverrides(cloud.playerOverrides, category);
+        } else {
           void pushAuctionStateToFirestore(next, category);
         }
       }
 
-      // Merge save logs (server disk logs + local storage logs)
+      // Database logs win when this auction already lives in Firestore.
       const localLogs = loadSaveLogs();
+      const incomingLogs = source === 'remote' && cloud.saveLogs.length ? cloud.saveLogs : [...serverLogs, ...localLogs];
       const logMap = new Map<string, SaveLogEntry>();
-      [...serverLogs, ...localLogs].forEach(l => {
+      incomingLogs.forEach(l => {
         if (l && l.id && !logMap.has(l.id)) logMap.set(l.id, l);
       });
       const mergedLogs = Array.from(logMap.values()).sort(
@@ -858,13 +842,14 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       bidHistory,
       auctionOrderMode,
       customAuctionOrderIds,
+      activeAuctionSession,
       lastSaved: new Date().toISOString(),
     };
     saveStoredState(stateObj);
     broadcastState(stateObj);
     pushStateToServer(stateObj);
     setLastSavedTimestamp(new Date().toISOString());
-  }, [teams, players, transactions, rules, tournament, currentPlayerId, currentBid, currentBidderId, bidHistory, auctionOrderMode, customAuctionOrderIds, isLoaded, broadcastState, pushStateToServer, category]);
+  }, [teams, players, transactions, rules, tournament, currentPlayerId, currentBid, currentBidderId, bidHistory, auctionOrderMode, customAuctionOrderIds, activeAuctionSession, isLoaded, broadcastState, pushStateToServer, category]);
 
   // Network Real-Time Sync Listener (Live Spectator & Projector cross-device sync)
   useEffect(() => {
@@ -874,27 +859,20 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       if (!payload) return;
       if (category === 'MEN' && (!payload.teams?.length || !payload.players?.length)) return;
       payload = sanitizeAuctionState(payload, category);
-      if (category === 'MEN') {
-        const prices = payload.rules?.gradeBasePrices || initialAuctionRules.gradeBasePrices!;
-        if (shouldReplaceWithMensRoster(payload.players)) {
-          payload = { ...payload, players: bundledJcpl4AsPlayers(prices, 'mens') };
-        }
-        payload = {
-          ...payload,
-          players: deduplicatePlayers(
-            regradeAuctionPlayers(
-              mergeBundledCareerStats(deduplicatePlayers(payload.players || []), prices, 'mens'),
-              prices,
-              false,
-            )
-          ),
-        };
-      } else {
-        payload = {
-          ...payload,
-          players: deduplicatePlayers(payload.players || []),
-        };
-      }
+      const prices = payload.rules?.gradeBasePrices || initialAuctionRules.gradeBasePrices!;
+      const rosterCategory = category === 'WOMEN' ? 'womens' : category === 'KIDS' ? 'kids' : 'mens';
+      const registered = syncPlayersWithRegistration(payload.players || [], prices, rosterCategory, payload.teams || []);
+      const linked = reattachAllottedSquads(payload.teams || [], registered, rosterCategory);
+      const linkedPlayers = deduplicatePlayers(
+        category === 'MEN'
+          ? regradeAuctionPlayers(linked.players, prices, false)
+          : linked.players,
+      );
+      payload = {
+        ...payload,
+        teams: alignPursesFromPlayers(linked.teams, linkedPlayers, payload.transactions || []),
+        players: linkedPlayers,
+      };
       try {
         if (typeof window !== 'undefined' && checkIsSpectatorOrProjector()) {
           sessionStorage.setItem(`cricket_auction_spectator_fast_cache_${category}`, JSON.stringify(payload));
@@ -917,7 +895,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
           .filter(tx => !tx.undone && tx.teamId === t.id)
           .reduce((sum, tx) => sum + (tx.soldPrice || 0), 0);
 
-        const expectedSpent = leadershipCost + txSpent;
+        const expectedSpent = Math.max(leadershipCost + txSpent, t.totalSpent || 0);
         const startBudget = t.startingBudget || 100000;
         const expectedRemaining = Math.max(0, startBudget - expectedSpent);
 
@@ -964,20 +942,21 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
 
     const isFirebaseCvcSession = isMensCvcWindow && Boolean(cvcToken?.startsWith('fb-cvc-'));
 
-    const fetchLatestServerState = async () => {
-      // Only spectators and projectors sync from server; admin is the authoritative source
+    const fetchLatestServerState = async (includeCloud = false) => {
+      // Spectators, projectors, and captain windows follow the shared database.
       if (!checkIsSpectatorOrProjector()) return;
       const hashNow = window.location.hash.toLowerCase();
       const isSpectatorHash = hashNow === '#spectator';
       const isCvcHash = hashNow === '#captain-view';
       if (isMensCvcWindow && !cvcToken) return;
 
-      if (isFirebaseCvcSession) {
-        const fbState = await loadAuctionStateFromFirestore('MEN');
+      if (includeCloud) {
+        const fbState = await loadAuctionStateFromFirestore(category);
         if (fbState && checkIsSpectatorOrProjector()) {
           applyIncomingState(fbState);
+          return;
         }
-        return;
+        if (isFirebaseCvcSession) return;
       }
 
       let endpoint = `/api/auction-state?category=${category}`;
@@ -1014,14 +993,12 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
 
     // 1. Initial fetch from server (only for spectator, projector, or C/VC view)
     if (checkIsSpectatorOrProjector()) {
-      void fetchLatestServerState();
+      void fetchLatestServerState(true);
     }
 
-    const isSpectatorOnMount = window.location.hash.toLowerCase() === '#spectator';
-    const allowFirestoreSub = (!isMensCvcWindow || isFirebaseCvcSession) && !isSpectatorOnMount;
+    const allowFirestoreSub = !isMensCvcWindow || isFirebaseCvcSession;
     const unsubFirestore = allowFirestoreSub
       ? subscribeAuctionStateFromFirestore((data) => {
-          if (!checkIsSpectatorOrProjector()) return;
           try {
             const incoming = fingerprintState(data);
             if (incoming === lastPushedJsonRef.current) return;
@@ -3674,8 +3651,9 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       setTournament(initialTournamentInfo);
       setRules(initialAuctionRules);
     } else {
+      const prices = initialAuctionRules.gradeBasePrices!;
       setTeams(createEmptyCategoryTeams(category));
-      setPlayers([]);
+      setPlayers(bundledJcpl4AsPlayers(prices, category === 'WOMEN' ? 'womens' : 'kids'));
       setTournament({
         ...initialTournamentInfo,
         name: category === 'WOMEN' ? "JCPL 4 — Women's Auction" : "JCPL 4 — Kids' Auction",
@@ -3724,13 +3702,15 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
         },
       });
     }
-    setPlayers([]);
+    const prices = initialAuctionRules.gradeBasePrices!;
+    const rosterCategory = category === 'WOMEN' ? 'womens' : category === 'KIDS' ? 'kids' : 'mens';
+    setPlayers(bundledJcpl4AsPlayers(prices, rosterCategory));
     setTransactions([]);
     setCurrentPlayerId(null);
     setCurrentBid(0);
     setCurrentBidderId(null);
     setBidHistory([]);
-  }, []);
+  }, [category]);
 
   // IMPORT BACKUP JSON
   const importBackupJSON = useCallback((jsonString: string): boolean => {
@@ -3990,6 +3970,7 @@ export const AuctionProvider: React.FC<{ children: ReactNode; category?: Auction
       value={{
         category,
         hasGrades,
+        isLoaded,
         isCvcAuthenticated,
         isCvcAuthLoading,
         loginMensCvc,

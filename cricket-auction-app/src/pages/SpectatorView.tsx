@@ -1,13 +1,12 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuction } from '../context/AuctionContext';
 import { playerBelongsToAuctionCategory } from '../utils/jcpl4Registrations';
-import { AuctionCategory, PlayerRole } from '../types/auction';
+import type { AuctionCategory, Player, PlayerRole } from '../types/auction';
 import { useTheme } from '../context/ThemeContext';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { RoleBadge } from '../components/RoleBadge';
 import { GradeBadge } from '../components/GradeBadge';
 import { PlayerPhoto } from '../components/PlayerPhoto';
-import type { AuctionCategory, Player } from '../types/auction';
 import {
   Trophy,
   Shield,
@@ -31,7 +30,6 @@ import {
 type SpectatorSection = 'players' | 'teams' | 'players_sold' | 'purse_ranking';
 type MensLeadershipFilter = 'all' | 'captain' | 'vice_captain';
 
-<<<<<<< HEAD
 interface SpectatorViewProps {
   showCategoryScreen?: boolean;
   onSelectCategory?: (category: AuctionCategory) => void;
@@ -45,34 +43,18 @@ export const SpectatorView: React.FC<SpectatorViewProps> = ({
   onShowCategoryScreen,
   onOpenCvcWindow,
 }) => {
-=======
-const SPECTATOR_AUCTIONS: { id: AuctionCategory; label: string }[] = [
-  { id: 'MEN', label: "Men's" },
-  { id: 'WOMEN', label: "Women's" },
-  { id: 'KIDS', label: 'Boys' },
-];
-
-export const SpectatorView: React.FC<{
-  onSelectCategory?: (category: AuctionCategory) => void;
-}> = ({ onSelectCategory }) => {
->>>>>>> c5c0e6bb0d3629ed78309fee981f7832fe6cb64e
   const {
     category,
     tournament,
     currentPlayer,
-<<<<<<< HEAD
     currentBidder,
     bidHistory,
     transactions,
     teams,
     players,
     hasGrades,
-=======
-    teams,
-    players,
     isLoaded,
     getOrderedUpcomingPlayers,
->>>>>>> c5c0e6bb0d3629ed78309fee981f7832fe6cb64e
   } = useAuction();
   const categoryTitle =
     category === 'MEN'
@@ -88,7 +70,6 @@ export const SpectatorView: React.FC<{
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [selectedTeamFilter, setSelectedTeamFilter] = useState<string>('all');
 
-<<<<<<< HEAD
   // Reset Men's-specific filters when switching categories
   useEffect(() => {
     setMensFilter('all');
@@ -183,15 +164,7 @@ export const SpectatorView: React.FC<{
     return list;
   }, [players, category, mensFilter, playerSearch, teams, teamById]);
 
-  const soldPlayers = useMemo(
-    () => players.filter(p => Boolean(p.teamId) && (p.status === 'sold' || p.isCaptain || p.isViceCaptain)),
-    [players]
-=======
-  const auctionPlayers = useMemo(
-    () => players.filter(p => playerBelongsToAuctionCategory(p, category)),
-    [players, category]
->>>>>>> c5c0e6bb0d3629ed78309fee981f7832fe6cb64e
-  );
+  const auctionPlayers = players;
   const soldPlayers = useMemo(
     () => auctionPlayers.filter(p => Boolean(p.teamId) && (p.status === 'sold' || p.isCaptain || p.isViceCaptain)),
     [auctionPlayers]
@@ -376,7 +349,6 @@ export const SpectatorView: React.FC<{
         </div>
       </header>
 
-<<<<<<< HEAD
       {/* Category Selection Tabs (Kids, Men's, Women's, C and VC) */}
       {!showCategoryScreen && (
         <div className={`px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 ${
@@ -461,40 +433,6 @@ export const SpectatorView: React.FC<{
 
       {/* Broadcast Navigation Sub-bar: Sections */}
       {!showCategoryScreen && (
-=======
-      <div className={`px-4 sm:px-6 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar ${
-        isDark ? 'bg-slate-950 border-b border-slate-800' : 'bg-indigo-50 border-b border-violet-200'
-      }`}>
-        <span className={`text-[11px] font-black uppercase tracking-wider flex-shrink-0 ${isDark ? 'text-slate-400' : 'text-indigo-700'}`}>
-          Auction
-        </span>
-        {SPECTATOR_AUCTIONS.map((item) => {
-          const selected = category === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                if (!selected) onSelectCategory?.(item.id);
-              }}
-              className={`px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer flex-shrink-0 ${
-                selected
-                  ? isDark
-                    ? 'bg-amber-500 text-slate-950 shadow'
-                    : 'bg-indigo-600 text-white shadow'
-                  : isDark
-                    ? 'bg-slate-900 text-slate-300 border border-slate-700 hover:text-white'
-                    : 'bg-white text-indigo-700 border border-violet-200 hover:border-indigo-400'
-              }`}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Broadcast Navigation Sub-bar: 3 Main Sections */}
->>>>>>> c5c0e6bb0d3629ed78309fee981f7832fe6cb64e
       <div className={`backdrop-blur-md px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 overflow-x-auto no-scrollbar ${
         isDark ? 'bg-slate-950/80 border-b border-slate-800' : 'bg-white/80 border-b border-violet-200'
       }`}>
@@ -551,7 +489,6 @@ export const SpectatorView: React.FC<{
 
       {/* Main Content Area */}
       <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
-<<<<<<< HEAD
         {/* DEFAULT VIEW: 4-OPTION CATEGORY SELECTION SCREEN */}
         {showCategoryScreen ? (
           <div className="py-4 sm:py-8 space-y-8">
@@ -1029,59 +966,6 @@ export const SpectatorView: React.FC<{
                     </div>
                   );
                 })}
-=======
-        {(currentPlayer || soldNotice || nextPlayer) && (
-          <div className={`p-4 sm:p-5 rounded-3xl border-2 shadow-[0_0_30px_rgba(245,158,11,0.15)] relative overflow-hidden ${
-            soldNotice && !currentPlayer
-              ? 'bg-emerald-950/95 border-emerald-400/70'
-              : 'bg-slate-900/95 border-amber-500/50'
-          }`}>
-            {soldNotice && !currentPlayer ? (
-              <div className="flex items-center gap-4 min-w-0">
-                <PlayerPhoto
-                  src={soldNotice.photo}
-                  name={soldNotice.playerName}
-                  className="w-16 h-16 rounded-2xl bg-emerald-900 border-2 border-emerald-300/70 text-xl text-emerald-100 flex-shrink-0"
-                />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-400 text-emerald-950 font-mono font-black text-[10px] tracking-wider uppercase">
-                      Sold
-                    </span>
-                    <RoleBadge role={soldNotice.role} size="sm" />
-                  </div>
-                  <h2 className="text-xl sm:text-2xl font-black text-white truncate mt-1">
-                    {soldNotice.playerName}
-                  </h2>
-                  <p className="text-sm sm:text-base font-black text-emerald-300 mt-0.5">
-                    Sold to {soldNotice.teamName}
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="flex items-center gap-4 min-w-0">
-                <PlayerPhoto
-                  src={(currentPlayer || nextPlayer)?.photo}
-                  name={(currentPlayer || nextPlayer)?.name || ''}
-                  className="w-16 h-16 rounded-2xl bg-slate-800 border-2 border-amber-400/60 text-xl text-slate-200 flex-shrink-0"
-                />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className={`px-2 py-0.5 rounded-full font-mono font-black text-[10px] tracking-wider uppercase flex items-center gap-1 ${
-                      currentPlayer
-                        ? 'bg-rose-500/20 border border-rose-500/40 text-rose-300 animate-pulse'
-                        : 'bg-amber-500/20 border border-amber-500/40 text-amber-300'
-                    }`}>
-                      {currentPlayer && <span className="w-1.5 h-1.5 rounded-full bg-rose-400"></span>}
-                      {currentPlayer ? 'ON THE BLOCK' : 'NEXT ON THE BLOCK'}
-                    </span>
-                    <RoleBadge role={(currentPlayer || nextPlayer)!.role} size="sm" />
-                  </div>
-                  <h2 className="text-xl sm:text-2xl font-black text-white truncate mt-1">
-                    {(currentPlayer || nextPlayer)?.name}
-                  </h2>
-                </div>
->>>>>>> c5c0e6bb0d3629ed78309fee981f7832fe6cb64e
               </div>
             )}
           </div>

@@ -1,36 +1,45 @@
 [
   {
-    "id": "restart-1796218337233",
-    "timestamp": "2026-12-02T13:32:17.233Z",
-    "type": "restart",
-    "status": "success",
-    "description": "Auction restarted: 0 auction transactions reversed, 0 players returned to pool. Captain & Vice-Captain allotments preserved.",
-    "action": "Auction Restarted",
-    "modifiedBy": "Administrator",
-    "date": "2 December 2026",
-    "time": "07:02:17 pm",
-    "metadata": {
-      "reversedCount": 0,
-      "returnedCount": 0,
-      "captainVcPreserved": true,
-      "clearedDatabase": true
-    }
+    "newValue": "Status: Unsold",
+    "action": "Player Unsold",
+    "timestamp": "2026-12-05T19:33:11.152Z",
+    "description": "Player Unsold: Neeraj Varma (Grade A) marked unsold at base price ₹1,000",
+    "modifiedBy": "Auctioneer",
+    "playerId": "jcpl4-51",
+    "date": "6 December 2026",
+    "type": "unsold",
+    "id": "unsold-jcpl4-51-1796499191153",
+    "previousValue": "Status: In Auction",
+    "fieldChanged": "Status",
+    "playerName": "Neeraj Varma",
+    "time": "01:03:11 AM",
+    "status": "success"
   },
   {
-    "id": "restart-1796218337226",
-    "timestamp": "2026-12-02T13:32:17.226Z",
-    "type": "restart",
+    "playerName": "Neeraj Varma",
+    "action": "Auction Started",
+    "playerId": "jcpl4-51",
+    "fieldChanged": "Auction Status",
+    "timestamp": "2026-12-05T19:32:56.840Z",
     "status": "success",
-    "action": "Auction Restarted",
+    "time": "1:02:56 AM",
+    "description": "Started active bidding session for Neeraj Varma (Base Price: ₹1,000 pts, Session: session-1796499176839-x99pg)",
+    "modifiedBy": "Auctioneer",
+    "id": "start-auction-jcpl4-51-1796499176840",
+    "previousValue": "Upcoming (Lot #52)",
+    "type": "player_edit",
+    "newValue": "LIVE NOW (Lot #52)",
+    "date": "6/12/2026"
+  },
+  {
     "modifiedBy": "Administrator",
-    "date": "2 December 2026",
-    "time": "07:02:17 pm",
-    "description": "Auction reset: 3 sales cleared from local storage, server, and Firestore. 0 players returned to pool. Captain & Vice-Captain allotments preserved.",
-    "metadata": {
-      "reversedCount": 3,
-      "returnedCount": 0,
-      "captainVcPreserved": true,
-      "clearedDatabase": true
-    }
+    "status": "success",
+    "time": "01:02:18 AM",
+    "description": "Auction reset: 1 sales cleared from local storage, server, and Firestore. 1 players returned to pool. Captain & Vice-Captain allotments preserved.",
+    "timestamp": "2026-12-05T19:32:18.577Z",
+    "id": "restart-1796499138577",
+    "type": "restart",
+    "action": "Auction Restarted",
+    "date": "6 December 2026"
   }
 ]

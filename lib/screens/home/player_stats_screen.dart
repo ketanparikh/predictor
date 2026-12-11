@@ -25,7 +25,20 @@ class PlayerStatsScreen extends StatelessWidget {
         children: [
           _PlayerHeader(player: player),
           const SizedBox(height: 16),
-          if (!player.hasProfile) ...[
+          if (sourceNote.contains('live scores') &&
+              (player.matches ?? 0) == 0) ...[
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Text(
+                  'No Season 4 score yet. Stats appear here as the live score is updated.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.grey.shade600),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+          ] else if (!player.hasProfile) ...[
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(20),

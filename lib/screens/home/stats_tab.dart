@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../models/player_stats.dart';
+import '../../models/live_score.dart';
+import '../../services/live_score_service.dart';
 import '../../services/player_stats_service.dart';
+import '../../services/season_live_stats.dart';
 import '../../services/tournament_stats_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/game_page.dart';
@@ -102,6 +105,8 @@ class Season4StatsScreen extends StatelessWidget {
                     category.label,
                     '',
                   ).length,
+                  subtitle: 'Season stats from live scores',
+                  fromLiveScores: true,
                 ),
             ],
           );
@@ -267,11 +272,15 @@ class _StatsCategoryCard extends StatelessWidget {
   final StatsCategory category;
   final int? count;
   final String? title;
+  final String? subtitle;
+  final bool fromLiveScores;
 
   const _StatsCategoryCard({
     required this.category,
     this.count,
     this.title,
+    this.subtitle,
+    this.fromLiveScores = false,
   });
 
   @override
@@ -281,7 +290,10 @@ class _StatsCategoryCard extends StatelessWidget {
       child: InkWell(
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => StatsCategoryScreen(category: category),
+            builder: (_) => StatsCategoryScreen(
+              category: category,
+              fromLiveScores: fromLiveScores,
+            ),
           ),
         ),
         child: Padding(
@@ -314,8 +326,8 @@ class _StatsCategoryCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       count == null
-                          ? category.subtitle
-                          : '$count players · ${category.subtitle}',
+                          ? (subtitle ?? category.subtitle)
+                          : '$count players · ${subtitle ?? category.subtitle}',
                       style: TextStyle(
                         fontSize: 13,
                         color: Colors.grey.shade600,
@@ -335,8 +347,13 @@ class _StatsCategoryCard extends StatelessWidget {
 
 class StatsCategoryScreen extends StatefulWidget {
   final StatsCategory category;
+  final bool fromLiveScores;
 
-  const StatsCategoryScreen({super.key, required this.category});
+  const StatsCategoryScreen({
+    super.key,
+    required this.category,
+    this.fromLiveScores = false,
+  });
 
   @override
   State<StatsCategoryScreen> createState() => _StatsCategoryScreenState();
@@ -345,11 +362,13 @@ class StatsCategoryScreen extends StatefulWidget {
 class _StatsCategoryScreenState extends State<StatsCategoryScreen> {
   final _search = TextEditingController();
   late Future<List<PlayerStats>> _future;
+  late Stream<Map<String, LiveScore>> _scores;
 
   @override
   void initState() {
     super.initState();
     _future = PlayerStatsService.load();
+    _scores = LiveScoreService().watchScores();
   }
 
   @override
@@ -375,12 +394,42 @@ class _StatsCategoryScreenState extends State<StatsCategoryScreen> {
           if (snapshot.hasError) {
             return Center(child: Text('Could not load stats: ${snapshot.error}'));
           }
-          final players = PlayerStatsService.inCategory(
-            snapshot.data ?? const [],
-            widget.category.label,
-            _search.text,
+          final roster = snapshot.data ?? const <PlayerStats>[];
+          if (!widget.fromLiveScores) {
+            return _playerTable(
+              PlayerStatsService.inCategory(
+                roster,
+                widget.category.label,
+                _search.text,
+              ),
+            );
+          }
+          return StreamBuilder<Map<String, LiveScore>>(
+            stream: _scores,
+            builder: (context, scoreSnap) {
+              final season = SeasonLiveStats.apply(
+                roster,
+                scoreSnap.data?.values ?? const <LiveScore>[],
+              );
+              return _playerTable(
+                PlayerStatsService.inCategory(
+                  season,
+                  widget.category.label,
+                  _search.text,
+                ),
+              );
+            },
           );
-          return Column(
+        },
+      ),
+    );
+  }
+
+  Widget _playerTable(List<PlayerStats> players) {
+    final caption = widget.fromLiveScores
+        ? '${players.length} player${players.length == 1 ? '' : 's'} · A–Z · Season 4 stats from live scores'
+        : '${players.length} player${players.length == 1 ? '' : 's'} · A–Z · JCPL Seasons 1–3 stats only';
+    return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
@@ -407,7 +456,7 @@ class _StatsCategoryScreenState extends State<StatsCategoryScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                 child: Text(
-                  '${players.length} player${players.length == 1 ? '' : 's'} · A–Z · JCPL Seasons 1–3 stats only',
+                  caption,
                   style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                 ),
               ),
@@ -450,7 +499,11 @@ class _StatsCategoryScreenState extends State<StatsCategoryScreen> {
                                             MaterialPageRoute(
                                               builder: (_) =>
                                                   PlayerStatsScreen(
-                                                      player: player),
+                                                player: player,
+                                                sourceNote: widget.fromLiveScores
+                                                    ? 'Season 4 stats from live scores. Figures update as each match is scored.'
+                                                    : 'Source: JCPL Seasons 1–3 tournament stats only. Outside tournaments are excluded.',
+                                              ),
                                             ),
                                           ),
                                         );
@@ -465,9 +518,6 @@ class _StatsCategoryScreenState extends State<StatsCategoryScreen> {
                 ),
               ),
             ],
-          );
-        },
-      ),
     );
   }
 

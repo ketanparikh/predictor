@@ -39,6 +39,33 @@ class PlayerStats {
 
   bool get hasProfile => playerId != null;
 
+  PlayerStats withRecord({
+    required int? matches,
+    required BattingStats batting,
+    required BowlingStats bowling,
+    required FieldingStats fielding,
+  }) {
+    return PlayerStats(
+      category: category,
+      name: name,
+      age: age,
+      gender: gender,
+      skill: skill,
+      matchStatus: matchStatus,
+      playerId: playerId,
+      cricheroesName: cricheroesName,
+      city: city,
+      playingRole: playingRole,
+      battingHand: battingHand,
+      bowlingStyle: bowlingStyle,
+      profileUrl: profileUrl,
+      matches: matches,
+      batting: batting,
+      bowling: bowling,
+      fielding: fielding,
+    );
+  }
+
   String get roleLine {
     final parts = [
       if (city.isNotEmpty) city,

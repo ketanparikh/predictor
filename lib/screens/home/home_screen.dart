@@ -6,7 +6,7 @@ import '../auth/login_screen.dart';
 import 'jcpl_home_tab.dart';
 import 'teams_tab.dart';
 import 'stats_tab.dart';
-import 'auctions_tab.dart';
+import 'game_tab.dart';
 import 'live_scoring_tab.dart';
 import '../admin/outcome_admin_screen.dart';
 import '../../widgets/coming_soon_view.dart';
@@ -18,6 +18,8 @@ import 'dart:convert';
 import '../../models/tournament.dart';
 import '../../utils/app_reload.dart';
 
+enum _HomeTab { home, teams, games, schedule, live, stats }
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -26,9 +28,20 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  int _selectedIndex = 0;
-  int _previousIndex = 0;
+  _HomeTab _selected = _HomeTab.home;
+  _HomeTab _previous = _HomeTab.home;
   bool _questionsLoaded = false;
+
+  List<_HomeTab> _visibleTabs(bool isAdmin) {
+    return [
+      _HomeTab.home,
+      _HomeTab.teams,
+      _HomeTab.schedule,
+      _HomeTab.live,
+      if (isAdmin) _HomeTab.games,
+      _HomeTab.stats,
+    ];
+  }
 
   @override
   void initState() {
@@ -50,19 +63,22 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _goToPreviousTab() {
     setState(() {
-      _selectedIndex = _previousIndex;
-      _previousIndex = 0;
+      _selected = _previous;
+      _previous = _HomeTab.home;
     });
   }
 
   void _onItemTapped(int index) {
+    final isAdmin = Provider.of<AdminProvider>(context, listen: false).isAdmin;
+    final tabs = _visibleTabs(isAdmin);
+    final next = tabs[index];
     setState(() {
-      if (index != _selectedIndex) {
-        _previousIndex = _selectedIndex;
-        _selectedIndex = index;
+      if (next != _selected) {
+        _previous = _selected;
+        _selected = next;
       }
     });
-    if (index == 4) {
+    if (next == _HomeTab.live) {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
       final user = authProvider.user;
       if (user != null) {
@@ -72,41 +88,37 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  String _getAppBarTitle() {
-    switch (_selectedIndex) {
-      case 0:
+  String _getAppBarTitle(_HomeTab tab) {
+    switch (tab) {
+      case _HomeTab.home:
         return 'JCPL-4';
-      case 1:
+      case _HomeTab.teams:
         return 'Teams';
-      case 2:
-        return 'Auction';
-      case 3:
+      case _HomeTab.games:
+        return 'Games';
+      case _HomeTab.schedule:
         return 'Schedule';
-      case 4:
+      case _HomeTab.live:
         return 'Live';
-      case 5:
+      case _HomeTab.stats:
         return 'Stats';
-      default:
-        return 'JCPL-4';
     }
   }
 
-  IconData _getAppBarIcon() {
-    switch (_selectedIndex) {
-      case 0:
+  IconData _getAppBarIcon(_HomeTab tab) {
+    switch (tab) {
+      case _HomeTab.home:
         return Icons.home;
-      case 1:
+      case _HomeTab.teams:
         return Icons.groups_rounded;
-      case 2:
-        return Icons.gavel;
-      case 3:
+      case _HomeTab.games:
+        return Icons.sports_esports;
+      case _HomeTab.schedule:
         return Icons.calendar_month;
-      case 4:
+      case _HomeTab.live:
         return Icons.scoreboard;
-      case 5:
+      case _HomeTab.stats:
         return Icons.bar_chart;
-      default:
-        return Icons.home;
     }
   }
 
@@ -529,25 +541,25 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Widget _buildBody() {
+  Widget _buildBody(_HomeTab tab) {
     if (!_questionsLoaded) {
       return const Center(child: CircularProgressIndicator());
     }
 
-    switch (_selectedIndex) {
-      case 0:
+    switch (tab) {
+      case _HomeTab.home:
         return JcplHomeTab(onNavigateToTab: _onItemTapped);
-      case 1:
+      case _HomeTab.teams:
         return const TeamsTab();
-      case 2:
-        return const AuctionsTab();
-      case 3:
+      case _HomeTab.games:
+        return const GameTab();
+      case _HomeTab.schedule:
         return const ComingSoonView(
           title: 'Coming Soon',
           message: 'Fixtures and the points table will be published shortly.',
           icon: Icons.calendar_month,
         );
-      case 4:
+      case _HomeTab.live:
         final adminProvider = Provider.of<AdminProvider>(context);
         if (adminProvider.loading) {
           return const Center(child: CircularProgressIndicator());
@@ -560,10 +572,8 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         }
         return const LiveScoringTab();
-      case 5:
+      case _HomeTab.stats:
         return const StatsTab();
-      default:
-        return JcplHomeTab(onNavigateToTab: _onItemTapped);
     }
   }
 
@@ -580,11 +590,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final isMobile = MediaQuery.of(context).size.width < 600;
     final isSmallMobile = MediaQuery.of(context).size.width < 400;
+    final showGames = !adminProvider.loading && adminProvider.isAdmin;
+    final tabs = _visibleTabs(showGames);
+    final active = tabs.contains(_selected) ? _selected : _HomeTab.home;
+    final selectedIndex = tabs.indexOf(active);
 
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        leading: _selectedIndex == 0
+        leading: active == _HomeTab.home
             ? null
             : IconButton(
                 icon: const Icon(Icons.arrow_back, color: Colors.white),
@@ -617,7 +631,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
-                  _getAppBarIcon(),
+                  _getAppBarIcon(active),
                   size: isMobile ? 18 : 22,
                   color: Colors.white,
                 ),
@@ -626,7 +640,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 SizedBox(width: isMobile ? 6 : 10),
                 Flexible(
                   child: Text(
-                    _getAppBarTitle(),
+                    _getAppBarTitle(active),
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: isMobile ? 14 : 18,
@@ -1049,7 +1063,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   onPressed: () {
                     setState(() {
-                      _selectedIndex = 0;
+                      _selected = _HomeTab.home;
                     });
                   },
                 ),
@@ -1162,42 +1176,45 @@ class _HomeScreenState extends State<HomeScreen> {
         elevation: 0,
         scrolledUnderElevation: 4,
       ),
-      body: _buildBody(),
+      body: _buildBody(active),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
+        selectedIndex: selectedIndex,
         onDestinationSelected: _onItemTapped,
         labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'Home',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.groups_outlined),
-            selectedIcon: Icon(Icons.groups),
-            label: 'Teams',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.gavel_outlined),
-            selectedIcon: Icon(Icons.gavel),
-            label: 'Auction',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.calendar_month_outlined),
-            selectedIcon: Icon(Icons.calendar_month),
-            label: 'Schedule',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.scoreboard_outlined),
-            selectedIcon: Icon(Icons.scoreboard),
-            label: 'Live',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.bar_chart_outlined),
-            selectedIcon: Icon(Icons.bar_chart),
-            label: 'Stats',
-          ),
+        destinations: [
+          for (final tab in tabs)
+            switch (tab) {
+              _HomeTab.home => const NavigationDestination(
+                  icon: Icon(Icons.home_outlined),
+                  selectedIcon: Icon(Icons.home),
+                  label: 'Home',
+                ),
+              _HomeTab.teams => const NavigationDestination(
+                  icon: Icon(Icons.groups_outlined),
+                  selectedIcon: Icon(Icons.groups),
+                  label: 'Teams',
+                ),
+              _HomeTab.games => const NavigationDestination(
+                  icon: Icon(Icons.sports_esports_outlined),
+                  selectedIcon: Icon(Icons.sports_esports),
+                  label: 'Games',
+                ),
+              _HomeTab.schedule => const NavigationDestination(
+                  icon: Icon(Icons.calendar_month_outlined),
+                  selectedIcon: Icon(Icons.calendar_month),
+                  label: 'Schedule',
+                ),
+              _HomeTab.live => const NavigationDestination(
+                  icon: Icon(Icons.scoreboard_outlined),
+                  selectedIcon: Icon(Icons.scoreboard),
+                  label: 'Live',
+                ),
+              _HomeTab.stats => const NavigationDestination(
+                  icon: Icon(Icons.bar_chart_outlined),
+                  selectedIcon: Icon(Icons.bar_chart),
+                  label: 'Stats',
+                ),
+            },
         ],
       ),
     );

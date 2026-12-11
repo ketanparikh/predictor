@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../models/player_stats.dart';
 import '../../services/player_stats_service.dart';
+import '../../services/tournament_stats_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/game_page.dart';
 import 'player_stats_screen.dart';
@@ -35,39 +36,229 @@ class StatsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<PlayerStats>>(
-      future: PlayerStatsService.load(),
-      builder: (context, snapshot) {
-        final players = snapshot.data ?? const <PlayerStats>[];
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 12),
-              child: Text(
-                'STATS',
-                style: GoogleFonts.barlowCondensed(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1,
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 12),
+          child: Text(
+            'STATS',
+            style: GoogleFonts.barlowCondensed(
+              fontSize: 28,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1,
+              color: AppTheme.primaryColor,
+            ),
+          ),
+        ),
+        _HubCard(
+          title: 'JCPL Season 4',
+          subtitle: 'Mens, Womens, Boys and Girls',
+          icon: Icons.emoji_events,
+          color: AppTheme.primaryColor,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const Season4StatsScreen()),
+          ),
+        ),
+        _HubCard(
+          title: 'Past JCPL Tournaments',
+          subtitle: 'Season 1, Season 2, Season 3 and Season 1–3',
+          icon: Icons.history,
+          color: AppTheme.secondaryColor,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const PastTournamentsScreen()),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class Season4StatsScreen extends StatelessWidget {
+  const Season4StatsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: const GameAppBar(title: 'JCPL Season 4'),
+      body: FutureBuilder<List<PlayerStats>>(
+        future: PlayerStatsService.load(),
+        builder: (context, snapshot) {
+          final players = snapshot.data ?? const <PlayerStats>[];
+          final categories = [
+            StatsCategory.mens,
+            StatsCategory.womens,
+            StatsCategory.boys,
+            StatsCategory.girls,
+          ];
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              for (final category in categories)
+                _StatsCategoryCard(
+                  category: category,
+                  count: PlayerStatsService.inCategory(
+                    players,
+                    category.label,
+                    '',
+                  ).length,
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class PastTournamentsScreen extends StatelessWidget {
+  const PastTournamentsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: const GameAppBar(title: 'Past JCPL Tournaments'),
+      body: FutureBuilder(
+        future: TournamentStatsService.loadCatalog(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(
+              child: Text('Could not load seasons: ${snapshot.error}'),
+            );
+          }
+          final seasons = snapshot.data!.seasons
+              .where((season) => season.id != '4')
+              .toList();
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              for (final season in seasons)
+                _HubCard(
+                  title: season.label,
+                  subtitle: season.subtitle,
+                  icon: Icons.emoji_events,
                   color: AppTheme.primaryColor,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => TournamentSeasonScreen(season: season),
+                    ),
+                  ),
+                ),
+              _HubCard(
+                title: 'Season 1–3',
+                subtitle: 'Combined JCPL stats from Season 1, 2 and 3',
+                icon: Icons.stacked_bar_chart,
+                color: AppTheme.electricBlue,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const SeasonOneToThreeScreen(),
+                  ),
                 ),
               ),
-            ),
-            for (final category in StatsCategory.values)
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class SeasonOneToThreeScreen extends StatelessWidget {
+  const SeasonOneToThreeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: const GameAppBar(title: 'Season 1–3'),
+      body: FutureBuilder<List<PlayerStats>>(
+        future: PlayerStatsService.load(),
+        builder: (context, snapshot) {
+          final count = PlayerStatsService.inCategory(
+            snapshot.data ?? const <PlayerStats>[],
+            StatsCategory.all.label,
+            '',
+          ).length;
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
               _StatsCategoryCard(
-                category: category,
-                count: category == StatsCategory.tournament
-                    ? null
-                    : PlayerStatsService.inCategory(
-                        players,
-                        category.label,
-                        '',
-                      ).length,
+                category: StatsCategory.all,
+                count: count,
+                title: 'All Stats',
               ),
-          ],
-        );
-      },
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _HubCard extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _HubCard({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.15),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: color, size: 30),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: GoogleFonts.barlowCondensed(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, color: Colors.grey.shade500),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -75,8 +266,13 @@ class StatsTab extends StatelessWidget {
 class _StatsCategoryCard extends StatelessWidget {
   final StatsCategory category;
   final int? count;
+  final String? title;
 
-  const _StatsCategoryCard({required this.category, this.count});
+  const _StatsCategoryCard({
+    required this.category,
+    this.count,
+    this.title,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -108,7 +304,7 @@ class _StatsCategoryCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      category.label,
+                      title ?? category.label,
                       style: GoogleFonts.barlowCondensed(
                         fontSize: 22,
                         fontWeight: FontWeight.w800,

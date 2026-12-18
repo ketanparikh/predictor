@@ -8,6 +8,7 @@ import 'teams_tab.dart';
 import 'stats_tab.dart';
 import 'game_tab.dart';
 import 'live_scoring_tab.dart';
+import 'schedule_tab.dart';
 import '../admin/outcome_admin_screen.dart';
 import '../../widgets/coming_soon_view.dart';
 import '../../theme/app_theme.dart';
@@ -554,11 +555,7 @@ class _HomeScreenState extends State<HomeScreen> {
       case _HomeTab.games:
         return const GameTab();
       case _HomeTab.schedule:
-        return const ComingSoonView(
-          title: 'Coming Soon',
-          message: 'Fixtures and the points table will be published shortly.',
-          icon: Icons.calendar_month,
-        );
+        return ScheduleTab(onNavigateToTab: _onItemTapped);
       case _HomeTab.live:
         final adminProvider = Provider.of<AdminProvider>(context);
         if (adminProvider.loading) {

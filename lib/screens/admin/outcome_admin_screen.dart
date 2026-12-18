@@ -22,11 +22,59 @@ class _OutcomeAdminScreenState extends State<OutcomeAdminScreen> {
   Set<String> _playableTournamentIds = {};
   bool _loadingPlayable = true;
   bool _savingPlayable = false;
+  bool _schedulePublished = false;
+  bool _loadingScheduleFlag = true;
+  bool _savingScheduleFlag = false;
 
   @override
   void initState() {
     super.initState();
     _loadPlayableConfig();
+    _loadScheduleFlag();
+  }
+
+  Future<void> _loadScheduleFlag() async {
+    try {
+      final published = await _configService.fetchSchedulePublished();
+      if (!mounted) return;
+      setState(() {
+        _schedulePublished = published;
+        _loadingScheduleFlag = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingScheduleFlag = false);
+    }
+  }
+
+  Future<void> _setSchedulePublished(bool published) async {
+    setState(() {
+      _schedulePublished = published;
+      _savingScheduleFlag = true;
+    });
+    try {
+      await _configService.setSchedulePublished(published);
+      if (!mounted) return;
+      setState(() => _savingScheduleFlag = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            published
+                ? 'Schedule published for everyone'
+                : 'Schedule hidden. Players will see Coming Soon.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _schedulePublished = !published;
+        _savingScheduleFlag = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update schedule visibility: $e')),
+      );
+    }
   }
 
   Future<void> _loadPlayableConfig() async {
@@ -128,6 +176,39 @@ class _OutcomeAdminScreenState extends State<OutcomeAdminScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Card(
+                    elevation: 2,
+                    child: _loadingScheduleFlag
+                        ? const Padding(
+                            padding: EdgeInsets.all(20),
+                            child: Center(
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          )
+                        : SwitchListTile(
+                            secondary: Icon(
+                              Icons.calendar_month,
+                              color: theme.colorScheme.primary,
+                            ),
+                            title: const Text(
+                              'Publish schedule',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 16,
+                              ),
+                            ),
+                            subtitle: Text(
+                              _schedulePublished
+                                  ? 'Players can see the JCPL-4 fixture list.'
+                                  : 'Hidden. Players see Coming Soon until you turn this on.',
+                            ),
+                            value: _schedulePublished,
+                            onChanged: _savingScheduleFlag
+                                ? null
+                                : _setSchedulePublished,
+                          ),
+                  ),
+                  const SizedBox(height: 16),
                   // Admin control: which days (tournaments) are playable
                   Card(
                     elevation: 2,

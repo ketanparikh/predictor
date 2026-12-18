@@ -42,6 +42,34 @@ class GameConfigService {
       rethrow; // Re-throw so caller knows save failed
     }
   }
+
+  /// Whether the JCPL schedule is visible to everyone.
+  /// Missing or unreadable config stays unpublished.
+  Future<bool> fetchSchedulePublished() async {
+    try {
+      final doc = await _firestore.collection(_collection).doc(_docId).get();
+      return doc.data()?['schedulePublished'] == true;
+    } catch (e) {
+      print('Error fetching schedulePublished: $e');
+      return false;
+    }
+  }
+
+  Stream<bool> watchSchedulePublished() {
+    return _firestore.collection(_collection).doc(_docId).snapshots().map(
+          (doc) => doc.data()?['schedulePublished'] == true,
+        );
+  }
+
+  Future<void> setSchedulePublished(bool published) async {
+    await _firestore.collection(_collection).doc(_docId).set(
+      {
+        'schedulePublished': published,
+        'scheduleUpdatedAt': FieldValue.serverTimestamp(),
+      },
+      SetOptions(merge: true),
+    );
+  }
 }
 
 

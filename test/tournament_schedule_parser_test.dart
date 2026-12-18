@@ -22,15 +22,30 @@ void main() {
     expect(schedule.teams.where((t) => t.category == 'boys'), hasLength(4));
     expect(schedule.teams.map((t) => t.name), isNot(contains('Team 1')));
 
-    expect(schedule.fixtures, hasLength(55));
+    expect(schedule.teams.map((t) => t.name), contains('AP 47'));
+    expect(schedule.teams.map((t) => t.name), isNot(contains('AK 47')));
+
+    expect(schedule.fixtures, hasLength(56));
+    expect(
+      schedule.fixtures.where((f) => f.category == 'mens'),
+      hasLength(33),
+    );
 
     final opener = schedule.fixtures.firstWhere(
-      (f) => f.team1 == 'The Incredibles' && f.team2 == 'AK 47',
+      (f) => f.team1 == 'The Incredibles' && f.team2 == 'AP 47',
     );
     expect(opener.date, '2027-01-09');
     expect(opener.time, '7–8 AM');
     expect(opener.venue, 'Ground A');
     expect(opener.category, 'mens');
+
+    final added = schedule.fixtures.firstWhere(
+      (f) => f.team1 == 'LD Clinic Jade Jaguars' && f.team2 == 'AP 47',
+    );
+    expect(added.date, '2027-01-09');
+    expect(added.time, '10–11 PM');
+    expect(added.venue, 'Ground A');
+    expect(added.category, 'mens');
 
     final fridayBoys = schedule.fixtures.firstWhere(
       (f) => f.date == '2027-01-08' && f.category == 'boys',

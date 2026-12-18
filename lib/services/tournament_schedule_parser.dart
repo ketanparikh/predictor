@@ -80,6 +80,17 @@ class TournamentScheduleParser {
         teams.addAll(_parseTeams(sheet));
       }
     }
+    // The fixture grid was updated to AP 47 while the directory still says AK 47.
+    for (var i = 0; i < teams.length; i++) {
+      if (_TeamDirectory.keyOf(teams[i].name) == 'ak47') {
+        teams[i] = ScheduleTeam(
+          code: teams[i].code,
+          name: 'AP 47',
+          category: teams[i].category,
+          group: teams[i].group,
+        );
+      }
+    }
 
     final directory = _TeamDirectory(teams);
     final fixtures = <ScheduleFixture>[];
@@ -440,8 +451,10 @@ class _TeamDirectory {
     return find(left)?.category ?? find(right)?.category;
   }
 
+  static String keyOf(String raw) => _key(raw);
+
   ScheduleTeam? find(String raw) {
-    final key = _key(raw);
+    final key = _aliases[_key(raw)] ?? _key(raw);
     if (key.isEmpty) return null;
     final direct = _byKey[key];
     if (direct != null) return direct;
@@ -451,6 +464,8 @@ class _TeamDirectory {
     }
     return null;
   }
+
+  static const _aliases = {'ak47': 'ap47'};
 
   static String _cleanName(String raw) =>
       raw.replaceAll(RegExp(r'\s+'), ' ').trim();

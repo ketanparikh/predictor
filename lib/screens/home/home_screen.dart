@@ -32,6 +32,8 @@ class _HomeScreenState extends State<HomeScreen> {
   _HomeTab _selected = _HomeTab.home;
   _HomeTab _previous = _HomeTab.home;
   bool _questionsLoaded = false;
+  String? _openTeamName;
+  String? _openTeamCategory;
 
   List<_HomeTab> _visibleTabs(bool isAdmin) {
     return [
@@ -66,6 +68,17 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _selected = _previous;
       _previous = _HomeTab.home;
+    });
+  }
+
+  void _openTeam(String category, String teamName) {
+    final name = teamName.trim();
+    if (name.isEmpty || name.toUpperCase() == 'TBD') return;
+    setState(() {
+      _previous = _selected;
+      _selected = _HomeTab.teams;
+      _openTeamCategory = category;
+      _openTeamName = name;
     });
   }
 
@@ -551,11 +564,24 @@ class _HomeScreenState extends State<HomeScreen> {
       case _HomeTab.home:
         return JcplHomeTab(onNavigateToTab: _onItemTapped);
       case _HomeTab.teams:
-        return const TeamsTab();
+        return TeamsTab(
+          openTeamName: _openTeamName,
+          openTeamCategory: _openTeamCategory,
+          onOpenedTeam: () {
+            if (_openTeamName == null) return;
+            setState(() {
+              _openTeamName = null;
+              _openTeamCategory = null;
+            });
+          },
+        );
       case _HomeTab.games:
         return const GameTab();
       case _HomeTab.schedule:
-        return ScheduleTab(onNavigateToTab: _onItemTapped);
+        return ScheduleTab(
+          onNavigateToTab: _onItemTapped,
+          onOpenTeam: _openTeam,
+        );
       case _HomeTab.live:
         final adminProvider = Provider.of<AdminProvider>(context);
         if (adminProvider.loading) {

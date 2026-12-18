@@ -6,9 +6,19 @@ import 'package:provider/provider.dart';
 import '../../providers/auction_provider.dart';
 import '../../models/team.dart';
 import '../../widgets/coming_soon_view.dart';
+import '../../utils/jcpl_team_names.dart';
 
 class TeamsTab extends StatefulWidget {
-  const TeamsTab({super.key});
+  final String? openTeamName;
+  final String? openTeamCategory;
+  final VoidCallback? onOpenedTeam;
+
+  const TeamsTab({
+    super.key,
+    this.openTeamName,
+    this.openTeamCategory,
+    this.onOpenedTeam,
+  });
 
   @override
   State<TeamsTab> createState() => _TeamsTabState();
@@ -18,6 +28,8 @@ class _TeamsTabState extends State<TeamsTab> {
   String _selectedCategory = 'mens';
   final Map<String, Stream<List<Team>>> _teamStreams = {};
   List<Map<String, dynamic>> _teamsData = [];
+  String? _pendingTeamName;
+  bool _openingTeam = false;
 
   final Map<String, Map<String, dynamic>> _categories = {
     'mens': {
@@ -45,11 +57,74 @@ class _TeamsTabState extends State<TeamsTab> {
   @override
   void initState() {
     super.initState();
+    _applyOpenRequest();
     _loadTeamsData();
     // Load teams when tab is opened
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Provider.of<AuctionProvider>(context, listen: false).loadTeams();
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant TeamsTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.openTeamName != oldWidget.openTeamName ||
+        widget.openTeamCategory != oldWidget.openTeamCategory) {
+      _applyOpenRequest();
+    }
+  }
+
+  void _applyOpenRequest() {
+    final category = widget.openTeamCategory;
+    final name = widget.openTeamName?.trim();
+    if (name == null || name.isEmpty) return;
+    if (category != null && _categories.containsKey(category)) {
+      _selectedCategory = category;
+    }
+    _pendingTeamName = name;
+    _openingTeam = false;
+  }
+
+  void _openPendingTeam(List<Team> teams) {
+    final wanted = _pendingTeamName;
+    if (wanted == null || _openingTeam) return;
+    Team? match;
+    for (final team in teams) {
+      if (JcplTeamNames.same(team.name, wanted)) {
+        match = team;
+        break;
+      }
+    }
+    if (match == null) return;
+    _openingTeam = true;
+    _pendingTeamName = null;
+    final team = match;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final teamData =
+          _selectedCategory == 'mens' ? _getTeamData(team.id) : null;
+      _showTeamDetails(context, team, teamData, _colorsFor(team));
+      widget.onOpenedTeam?.call();
+    });
+  }
+
+  List<Color> _colorsFor(Team team) {
+    final teamIndex = int.tryParse(team.id.replaceAll(RegExp(r'[^0-9]'), '')) ?? 1;
+    const colors = [
+      [Color(0xFF6366F1), Color(0xFF8B5CF6)],
+      [Color(0xFFEC4899), Color(0xFFF43F5E)],
+      [Color(0xFF10B981), Color(0xFF059669)],
+      [Color(0xFF3B82F6), Color(0xFF2563EB)],
+      [Color(0xFFF59E0B), Color(0xFFD97706)],
+      [Color(0xFFEF4444), Color(0xFFDC2626)],
+      [Color(0xFF8B5CF6), Color(0xFF7C3AED)],
+      [Color(0xFF06B6D4), Color(0xFF0891B2)],
+      [Color(0xFF84CC16), Color(0xFF65A30D)],
+      [Color(0xFFF97316), Color(0xFFEA580C)],
+      [Color(0xFF9333EA), Color(0xFF7E22CE)],
+      [Color(0xFF14B8A6), Color(0xFF0D9488)],
+    ];
+    return colors[(teamIndex - 1) % colors.length];
   }
 
   Future<void> _loadTeamsData() async {
@@ -243,6 +318,9 @@ class _TeamsTabState extends State<TeamsTab> {
         }
 
         final teams = snapshot.data ?? [];
+        if (teams.isNotEmpty) {
+          _openPendingTeam(teams);
+        }
         if (teams.isEmpty) {
           if (_selectedCategory == 'girls') {
             return const ComingSoonView(
@@ -394,22 +472,8 @@ class _TeamsTabState extends State<TeamsTab> {
 
   Widget _buildTeamCard(BuildContext context, Team team, ThemeData theme) {
     // Generate a unique color for each team based on index - 12 distinct color pairs
-    final teamIndex = int.tryParse(team.id.replaceAll('team_', '')) ?? 1;
-    final colors = [
-      [const Color(0xFF6366F1), const Color(0xFF8B5CF6)], // 1. Indigo-Purple
-      [const Color(0xFFEC4899), const Color(0xFFF43F5E)], // 2. Pink-Red
-      [const Color(0xFF10B981), const Color(0xFF059669)], // 3. Green
-      [const Color(0xFF3B82F6), const Color(0xFF2563EB)], // 4. Blue
-      [const Color(0xFFF59E0B), const Color(0xFFD97706)], // 5. Amber
-      [const Color(0xFFEF4444), const Color(0xFFDC2626)], // 6. Red
-      [const Color(0xFF8B5CF6), const Color(0xFF7C3AED)], // 7. Purple
-      [const Color(0xFF06B6D4), const Color(0xFF0891B2)], // 8. Cyan
-      [const Color(0xFF84CC16), const Color(0xFF65A30D)], // 9. Lime
-      [const Color(0xFFF97316), const Color(0xFFEA580C)], // 10. Orange
-      [const Color(0xFF9333EA), const Color(0xFF7E22CE)], // 11. Violet
-      [const Color(0xFF14B8A6), const Color(0xFF0D9488)], // 12. Teal
-    ];
-    final teamColors = colors[(teamIndex - 1) % colors.length];
+    final teamIndex = int.tryParse(team.id.replaceAll(RegExp(r'[^0-9]'), '')) ?? 1;
+    final teamColors = _colorsFor(team);
     // Prefer live auction leadership, then static teams.json
     final teamData = _selectedCategory == 'mens' ? _getTeamData(team.id) : null;
     final captain = _displayName(team.captain, teamData?['captain'] as String?);

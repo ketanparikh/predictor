@@ -35,7 +35,7 @@ void main() {
     expect(teams.map((t) => t.id), ['team_1', 'team_2']);
 
     final amol = teams.firstWhere((t) => t.id == 'team_1');
-    expect(amol.name, 'Team Amol');
+    expect(amol.name, 'AP 47');
     expect(amol.captain, 'Amol Captain');
     expect(amol.viceCaptain, 'Amol VC');
     expect(amol.sponsor, 'Amol');
@@ -159,7 +159,7 @@ void main() {
       json,
       audience: AuctionRosterAudience.boys,
     );
-    expect(boys.map((t) => t.name), ['Team Prasad']);
+    expect(boys.map((t) => t.name), ['Jade Titans']);
     expect(boys.single.players, ['Hridhaan Parikh']);
     expect(boys.single.captain, isNull);
   });

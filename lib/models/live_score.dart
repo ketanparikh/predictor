@@ -1,3 +1,5 @@
+import '../utils/jcpl_team_names.dart';
+
 String cricketOvers(int legalBalls) =>
     '${legalBalls ~/ 6}.${legalBalls % 6}';
 
@@ -307,8 +309,8 @@ class Innings {
 
   factory Innings.fromMap(Map<String, dynamic> map) => Innings(
         number: (map['number'] as num?)?.toInt() ?? 1,
-        battingTeam: map['battingTeam'] as String? ?? '',
-        bowlingTeam: map['bowlingTeam'] as String? ?? '',
+        battingTeam: JcplTeamNames.display(map['battingTeam'] as String?),
+        bowlingTeam: JcplTeamNames.display(map['bowlingTeam'] as String?),
         openingStriker: map['openingStriker'] as String? ?? '',
         openingNonStriker: map['openingNonStriker'] as String? ?? '',
         openingBowler: map['openingBowler'] as String? ?? '',
@@ -499,8 +501,8 @@ class LiveScore {
   factory LiveScore.fromMap(String matchId, Map<String, dynamic> map) {
     return LiveScore(
       matchId: matchId,
-      team1: map['team1'] as String? ?? 'Team 1',
-      team2: map['team2'] as String? ?? 'Team 2',
+      team1: JcplTeamNames.display(map['team1'] as String? ?? 'Team 1'),
+      team2: JcplTeamNames.display(map['team2'] as String? ?? 'Team 2'),
       battingSide: (map['battingSide'] as num?)?.toInt() ?? 1,
       team1Runs: (map['team1Runs'] as num?)?.toInt() ?? 0,
       team1Wickets: (map['team1Wickets'] as num?)?.toInt() ?? 0,
@@ -515,7 +517,9 @@ class LiveScore {
       maxOvers: (map['maxOvers'] as num?)?.toInt() ?? 20,
       maxWickets: (map['maxWickets'] as num?)?.toInt() ?? 10,
       currentInnings: (map['currentInnings'] as num?)?.toInt() ?? 1,
-      tossWinner: map['tossWinner'] as String?,
+      tossWinner: map['tossWinner'] == null
+          ? null
+          : JcplTeamNames.display(map['tossWinner'] as String?),
       tossDecision: map['tossDecision'] as String?,
       team1Squad: _stringList(map['team1Squad']),
       team2Squad: _stringList(map['team2Squad']),

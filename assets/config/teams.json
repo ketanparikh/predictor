@@ -2,21 +2,21 @@
   "teams": [
     {
       "id": "team_1",
-      "name": "Team Amol",
+      "name": "AP 47",
       "sponsor": "Reliance Sports Ltd",
       "captain": "Amol Pawar",
       "viceCaptain": "Pankaj"
     },
     {
       "id": "team_2",
-      "name": "Team Rehet",
+      "name": "Mobisoft Panthers",
       "sponsor": "India Cements Guild",
       "captain": "Rehet Kalsi",
       "viceCaptain": "Vedant Rathi"
     },
     {
       "id": "team_3",
-      "name": "Team Chetan",
+      "name": "Career Builders",
       "sponsor": "United Spirits Club",
       "captain": "Chetan Sharma",
       "viceCaptain": "Vicky Sharma"
@@ -30,56 +30,56 @@
     },
     {
       "id": "team_5",
-      "name": "Team Akshay",
+      "name": "MIOnicks",
       "sponsor": "JSW & GMR Consortium",
       "captain": "Akshay",
       "viceCaptain": "Mahesh A Kulkarni"
     },
     {
       "id": "team_6",
-      "name": "Team Dhurv",
+      "name": "TripHobo Titans",
       "sponsor": "Emerging Media UK",
       "captain": "Dhruv Jhalani",
       "viceCaptain": "Sachin Jain"
     },
     {
       "id": "team_7",
-      "name": "Team Amit",
+      "name": "Inergy Strikers",
       "sponsor": "Sun TV Network",
       "captain": "Amit Gupta",
       "viceCaptain": "Hrishikesh Baradkar"
     },
     {
       "id": "team_8",
-      "name": "Team Avinash",
+      "name": "Jade Jawans",
       "sponsor": "CVC Capital Partners",
       "captain": "Avinash Gupta",
       "viceCaptain": "Dipal Panchal"
     },
     {
       "id": "team_9",
-      "name": "Team Prasad",
+      "name": "Jade Titans",
       "sponsor": "RPSG Group",
       "captain": "Prasad Wagh",
       "viceCaptain": "Ketan Parikh"
     },
     {
       "id": "team_10",
-      "name": "Team Gurmeet",
+      "name": "LD Clinic Jade Jaguars",
       "sponsor": "KPH Dream Cricket",
       "captain": "Gurmeet Singh Kalsi",
       "viceCaptain": "Ashish Singh"
     },
     {
       "id": "team_11",
-      "name": "Team Gaurav",
+      "name": "Swing Trading Bulls",
       "sponsor": "Sahara Sports Venture",
       "captain": "Gaurav Kad",
       "viceCaptain": "Bhushan Patkar"
     },
     {
       "id": "team_12",
-      "name": "Team Tanmay",
+      "name": "The Incredibles",
       "sponsor": "Torrent Sports Group",
       "captain": "Tanmay Shahane",
       "viceCaptain": "Divit Khanna"

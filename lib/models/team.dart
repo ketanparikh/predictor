@@ -1,3 +1,5 @@
+import '../utils/jcpl_team_names.dart';
+
 class Team {
   final String id;
   final String name;
@@ -29,7 +31,7 @@ class Team {
   factory Team.fromMap(Map<String, dynamic> map) {
     return Team(
       id: map['id'] as String,
-      name: map['name'] as String,
+      name: JcplTeamNames.display(map['name'] as String?),
       players: List<String>.from(map['players'] as List? ?? []),
       captain: map['captain'] as String?,
       viceCaptain: map['viceCaptain'] as String?,

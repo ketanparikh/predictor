@@ -31,8 +31,9 @@ const _categories = <_CategoryStyle>[
 
 class ScheduleTab extends StatefulWidget {
   final Function(int)? onNavigateToTab;
+  final void Function(String category, String teamName)? onOpenTeam;
 
-  const ScheduleTab({super.key, this.onNavigateToTab});
+  const ScheduleTab({super.key, this.onNavigateToTab, this.onOpenTeam});
 
   @override
   State<ScheduleTab> createState() => _ScheduleScreenState();
@@ -197,16 +198,18 @@ class _ScheduleScreenState extends State<ScheduleTab> {
               children: [
                 _GroupsView(
                   teams: schedule.teams,
-                  onOpenTeams: widget.onNavigateToTab == null
-                      ? null
-                      : () => widget.onNavigateToTab!(1),
+                  onOpenTeam: widget.onOpenTeam,
                 ),
                 _PointsView(
                   categories: pointsCategories,
                   seed: _seedPoints(schedule.teams),
                   liveScores: _liveScores,
                 ),
-                _FixturesView(categories: fixtureCategories, schedule: schedule),
+                _FixturesView(
+                  categories: fixtureCategories,
+                  schedule: schedule,
+                  onOpenTeam: widget.onOpenTeam,
+                ),
               ],
             ),
           ),
@@ -348,9 +351,9 @@ class _PublishBar extends StatelessWidget {
 
 class _GroupsView extends StatelessWidget {
   final List<ScheduleTeam> teams;
-  final VoidCallback? onOpenTeams;
+  final void Function(String category, String teamName)? onOpenTeam;
 
-  const _GroupsView({required this.teams, this.onOpenTeams});
+  const _GroupsView({required this.teams, this.onOpenTeam});
 
   @override
   Widget build(BuildContext context) {
@@ -391,7 +394,7 @@ class _GroupsView extends StatelessWidget {
       children: [
         for (var i = 0; i < sections.length; i++) ...[
           if (i > 0) const SizedBox(height: 20),
-          _GroupSection(data: sections[i], onOpenTeams: onOpenTeams),
+          _GroupSection(data: sections[i], onOpenTeam: onOpenTeam),
         ],
       ],
     );
@@ -408,9 +411,9 @@ class _GroupSectionData {
 
 class _GroupSection extends StatelessWidget {
   final _GroupSectionData data;
-  final VoidCallback? onOpenTeams;
+  final void Function(String category, String teamName)? onOpenTeam;
 
-  const _GroupSection({required this.data, this.onOpenTeams});
+  const _GroupSection({required this.data, this.onOpenTeam});
 
   @override
   Widget build(BuildContext context) {
@@ -482,7 +485,9 @@ class _GroupSection extends StatelessWidget {
                       borderRadius: BorderRadius.circular(14),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(14),
-                        onTap: onOpenTeams,
+                        onTap: onOpenTeam == null
+                            ? null
+                            : () => onOpenTeam!(team.category, team.name),
                         child: Container(
                           width: double.infinity,
                           padding: const EdgeInsets.symmetric(
@@ -676,8 +681,13 @@ class _PointsTable extends StatelessWidget {
 class _FixturesView extends StatelessWidget {
   final List<_CategoryStyle> categories;
   final TournamentSchedule schedule;
+  final void Function(String category, String teamName)? onOpenTeam;
 
-  const _FixturesView({required this.categories, required this.schedule});
+  const _FixturesView({
+    required this.categories,
+    required this.schedule,
+    this.onOpenTeam,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -707,6 +717,7 @@ class _FixturesView extends StatelessWidget {
                   _FixtureList(
                     color: cat.color,
                     fixtures: schedule.fixturesFor(cat.id),
+                    onOpenTeam: onOpenTeam,
                   ),
               ],
             ),
@@ -720,8 +731,13 @@ class _FixturesView extends StatelessWidget {
 class _FixtureList extends StatelessWidget {
   final Color color;
   final List<ScheduleFixture> fixtures;
+  final void Function(String category, String teamName)? onOpenTeam;
 
-  const _FixtureList({required this.color, required this.fixtures});
+  const _FixtureList({
+    required this.color,
+    required this.fixtures,
+    this.onOpenTeam,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -740,7 +756,11 @@ class _FixtureList extends StatelessWidget {
           ),
         ));
       }
-      children.add(_FixtureCard(fixture: fixture, color: color));
+      children.add(_FixtureCard(
+        fixture: fixture,
+        color: color,
+        onOpenTeam: onOpenTeam,
+      ));
     }
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -760,8 +780,24 @@ class _FixtureList extends StatelessWidget {
 class _FixtureCard extends StatelessWidget {
   final ScheduleFixture fixture;
   final Color color;
+  final void Function(String category, String teamName)? onOpenTeam;
 
-  const _FixtureCard({required this.fixture, required this.color});
+  const _FixtureCard({
+    required this.fixture,
+    required this.color,
+    this.onOpenTeam,
+  });
+
+  bool _canOpen(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || trimmed.toUpperCase() == 'TBD') return false;
+    return onOpenTeam != null && !fixture.isCeremony;
+  }
+
+  void _open(String name) {
+    if (!_canOpen(name)) return;
+    onOpenTeam!(fixture.category, name);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -841,7 +877,15 @@ class _FixtureCard extends StatelessWidget {
                 else
                   Row(
                     children: [
-                      Expanded(child: _TeamChip(name: fixture.team1, color: color)),
+                      Expanded(
+                        child: _TeamChip(
+                          name: fixture.team1,
+                          color: color,
+                          onTap: _canOpen(fixture.team1)
+                              ? () => _open(fixture.team1)
+                              : null,
+                        ),
+                      ),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                         child: Text(
@@ -852,7 +896,15 @@ class _FixtureCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                      Expanded(child: _TeamChip(name: fixture.team2, color: color)),
+                      Expanded(
+                        child: _TeamChip(
+                          name: fixture.team2,
+                          color: color,
+                          onTap: _canOpen(fixture.team2)
+                              ? () => _open(fixture.team2)
+                              : null,
+                        ),
+                      ),
                     ],
                   ),
                 const SizedBox(height: 10),
@@ -882,13 +934,14 @@ class _FixtureCard extends StatelessWidget {
 class _TeamChip extends StatelessWidget {
   final String name;
   final Color color;
+  final VoidCallback? onTap;
 
-  const _TeamChip({required this.name, required this.color});
+  const _TeamChip({required this.name, required this.color, this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final initial = name.trim().isEmpty ? 'T' : name.trim()[0].toUpperCase();
-    return Container(
+    final chip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -914,6 +967,15 @@ class _TeamChip extends StatelessWidget {
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
           ),
         ],
+      ),
+    );
+    if (onTap == null) return chip;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: chip,
       ),
     );
   }

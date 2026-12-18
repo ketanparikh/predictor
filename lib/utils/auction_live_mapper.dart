@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../models/team.dart';
+import 'jcpl_team_names.dart';
 
 enum AuctionRosterAudience { boys, girls }
 
@@ -121,7 +122,7 @@ class AuctionLiveMapper {
 
       teams.add(Team(
         id: flutterId,
-        name: _cleanName(team['name']) ?? 'Team ${i + 1}',
+        name: JcplTeamNames.display(_cleanName(team['name']) ?? 'Team ${i + 1}'),
         players: ordered,
         captain: shownCaptain,
         viceCaptain: shownVice,

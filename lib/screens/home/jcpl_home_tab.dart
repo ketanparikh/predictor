@@ -5,7 +5,10 @@ import 'dart:async';
 import 'dart:html' as html;
 import 'dart:ui_web' as ui;
 
+import '../../services/game_config_service.dart';
 import '../../theme/app_theme.dart';
+import 'home_wish_carousel.dart';
+import 'schedule_declared_carousel.dart';
 
 class JcplHomeTab extends StatefulWidget {
   final Function(int) onNavigateToTab;
@@ -26,6 +29,7 @@ class _JcplHomeTabState extends State<JcplHomeTab> {
   Timer? _adTimer;
   Timer? _sponsorTimer;
   Timer? _countdownTimer;
+  late final Stream<bool> _schedulePublished;
 
   // Tournament start date - 9th Jan 2027
   final DateTime _tournamentDate = DateTime(2027, 1, 9, 7, 0, 0);
@@ -34,6 +38,7 @@ class _JcplHomeTabState extends State<JcplHomeTab> {
   @override
   void initState() {
     super.initState();
+    _schedulePublished = GameConfigService().watchSchedulePublished();
     _loadScheduleData();
     _loadSeasonImages();
     _startAdAutoScroll();
@@ -123,6 +128,8 @@ class _JcplHomeTabState extends State<JcplHomeTab> {
       return const Center(child: CircularProgressIndicator());
     }
 
+    final today = DateTime.now();
+    final wish = homeWishFor(today);
     return RefreshIndicator(
       onRefresh: _loadScheduleData,
       child: SingleChildScrollView(
@@ -131,6 +138,23 @@ class _JcplHomeTabState extends State<JcplHomeTab> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildCountdownSection(context),
+            StreamBuilder<bool>(
+              stream: _schedulePublished,
+              builder: (context, snapshot) {
+                if (snapshot.hasError || snapshot.data != true) {
+                  return const SizedBox.shrink();
+                }
+                return ScheduleDeclaredCarousel(
+                  onOpenSchedule: () => widget.onNavigateToTab(2),
+                );
+              },
+            ),
+            if (wish != null)
+              HomeWishCarousel(
+                key: ValueKey(wish),
+                wish: wish,
+                year: today.year,
+              ),
             _buildHeroCarousel(context),
             _buildRegistrationBar(context),
             _buildGlimpsesSection(context),

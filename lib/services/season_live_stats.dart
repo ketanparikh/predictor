@@ -6,6 +6,9 @@ import '../models/player_stats.dart';
 class SeasonLiveStats {
   SeasonLiveStats._();
 
+  /// Live scores before this date are earlier seasons, not JCPL 4.
+  static final DateTime seasonStarts = DateTime.utc(2026, 12, 1);
+
   static List<PlayerStats> apply(
     List<PlayerStats> roster,
     Iterable<LiveScore> scores,
@@ -43,7 +46,7 @@ class SeasonLiveStats {
     }
 
     for (final score in scores) {
-      if (!score.hasStarted) continue;
+      if (!score.hasStarted || !countsForSeason(score)) continue;
       final seen = <PlayerStats>{};
       void mark(PlayerStats? player) {
         if (player == null || !seen.add(player)) return;
@@ -205,6 +208,61 @@ class SeasonLiveStats {
   }
 
   static num _round(num value) => (value * 100).round() / 100;
+
+  /// Dated fixtures before [seasonStarts] stay out. A score with no match date
+  /// still counts, so a new weekend or CricHeroes card is included.
+  static bool countsForSeason(LiveScore score) {
+    final date = _matchDate(score);
+    if (date == null) return true;
+    return !date.isBefore(seasonStarts);
+  }
+
+  static DateTime? _matchDate(LiveScore score) {
+    final fromId = RegExp(r'match_(\d{4})_(\d{2})_(\d{2})').firstMatch(score.matchId);
+    if (fromId != null) {
+      return DateTime.utc(
+        int.parse(fromId.group(1)!),
+        int.parse(fromId.group(2)!),
+        int.parse(fromId.group(3)!),
+      );
+    }
+    return _parseDay(score.dayName);
+  }
+
+  static DateTime? _parseDay(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    final iso = RegExp(r'(\d{4})-(\d{2})-(\d{2})').firstMatch(raw);
+    if (iso != null) {
+      return DateTime.utc(
+        int.parse(iso.group(1)!),
+        int.parse(iso.group(2)!),
+        int.parse(iso.group(3)!),
+      );
+    }
+    final named = RegExp(r'([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})').firstMatch(raw);
+    if (named == null) return null;
+    const months = {
+      'jan': 1,
+      'feb': 2,
+      'mar': 3,
+      'apr': 4,
+      'may': 5,
+      'jun': 6,
+      'jul': 7,
+      'aug': 8,
+      'sep': 9,
+      'oct': 10,
+      'nov': 11,
+      'dec': 12,
+    };
+    final month = months[named.group(1)!.toLowerCase().substring(0, 3)];
+    if (month == null) return null;
+    return DateTime.utc(
+      int.parse(named.group(3)!),
+      month,
+      int.parse(named.group(2)!),
+    );
+  }
 }
 
 class _Acc {

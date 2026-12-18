@@ -131,4 +131,59 @@ void main() {
     expect(player.fielding.catches, 1);
     expect(player.batting.runs, isNot(99));
   });
+
+  test('january 2026 scorecards are not season 4', () {
+    final roster = [_player('Ketan Parikh'), _player('Paras Bheda')];
+    final scored = SeasonLiveStats.apply(roster, [
+      LiveScore(
+        matchId: 'match_2026_01_10_2',
+        team1: 'Dalnex Dominator',
+        team2: 'Fiery Sun Warriors',
+        status: 'completed',
+        dayName: 'Jan 10, 2026',
+        team1Squad: const ['Ketan Parikh'],
+        innings: const [
+          Innings(
+            number: 1,
+            battingTeam: 'Dalnex Dominator',
+            bowlingTeam: 'Fiery Sun Warriors',
+            openingStriker: 'Ketan Parikh',
+            openingNonStriker: 'Other',
+            openingBowler: 'Bowler',
+            batters: [
+              BatterInnings(name: 'Ketan Parikh', runs: 15, balls: 10, out: true),
+            ],
+          ),
+        ],
+      ),
+      LiveScore(
+        matchId: 'match_2026_12_20_1',
+        team1: 'Team Prasad',
+        team2: 'Team Amol',
+        status: 'completed',
+        dayName: 'Dec 20, 2026',
+        team1Squad: const ['Paras Bheda'],
+        innings: const [
+          Innings(
+            number: 1,
+            battingTeam: 'Team Prasad',
+            bowlingTeam: 'Team Amol',
+            openingStriker: 'Paras Bheda',
+            openingNonStriker: 'Other',
+            openingBowler: 'Bowler',
+            batters: [
+              BatterInnings(name: 'Paras Bheda', runs: 22, balls: 12, out: true),
+            ],
+          ),
+        ],
+      ),
+    ]);
+
+    final ketan = scored.firstWhere((p) => p.name == 'Ketan Parikh');
+    final paras = scored.firstWhere((p) => p.name == 'Paras Bheda');
+    expect(ketan.matches, 0);
+    expect(ketan.batting.runs, 0);
+    expect(paras.matches, 1);
+    expect(paras.batting.runs, 22);
+  });
 }

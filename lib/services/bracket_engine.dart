@@ -344,6 +344,7 @@ class BracketEngine {
     required Map<String, List<String>> ranks,
     required Iterable<LiveScore> scores,
     required Map<String, String> adminWinners,
+    List<BracketMatch> matches = const [],
   }) {
     final winners = <String, String>{};
     for (final slot in layout.slots) {
@@ -359,6 +360,9 @@ class BracketEngine {
         if (!matchHasTeams(score.team1, score.team2, sides[0], sides[1])) {
           continue;
         }
+        final leagueGame = matches.any((match) =>
+            matchHasTeams(match.team1, match.team2, score.team1, score.team2));
+        if (leagueGame) continue;
         if (chosen == null ||
             (chosen.winnerName == null && score.winnerName != null)) {
           chosen = score;
@@ -407,6 +411,11 @@ class BracketEngine {
       );
     }
 
+    final knockoutPicks = pruneWinners(
+      picks.winners,
+      officialRankMap,
+      layout,
+    );
     for (final slot in layout.slots) {
       final sides = sidesFor(slot, officialRankMap, officialWinnerMap);
       final duplicate = matches.any((match) =>
@@ -414,7 +423,7 @@ class BracketEngine {
           sides[1].isNotEmpty &&
           matchHasTeams(match.team1, match.team2, sides[0], sides[1]));
       if (duplicate) continue;
-      scorePick(picks.winners[slot.id], officialWinnerMap[slot.id]);
+      scorePick(knockoutPicks[slot.id], officialWinnerMap[slot.id]);
     }
 
     return BracketScore(

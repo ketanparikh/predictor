@@ -32,6 +32,8 @@ class BracketLayout {
   });
 
   bool get grouped => groups.length > 1;
+  bool get hasKnockout => slots.isNotEmpty;
+  bool get hasSemis => slots.any((slot) => slot.round == 'sf');
 
   static const categories = [
     BracketLayout(
@@ -70,69 +72,21 @@ class BracketLayout {
       categoryId: 'womens',
       name: "Women's",
       groups: ['all'],
-      qualifyCount: 4,
+      qualifyCount: 2,
       slots: [
-        BracketSlot(
-          id: 'sf1',
-          round: 'sf',
-          title: 'Semi-final 1',
-          points: 20,
-          homeKey: 'all1',
-          awayKey: 'all4',
-        ),
-        BracketSlot(
-          id: 'sf2',
-          round: 'sf',
-          title: 'Semi-final 2',
-          points: 20,
-          homeKey: 'all2',
-          awayKey: 'all3',
-        ),
         BracketSlot(
           id: 'final',
           round: 'final',
           title: 'Final',
           points: 40,
-          homeKey: 'sf1',
-          awayKey: 'sf2',
+          homeKey: 'all1',
+          awayKey: 'all2',
         ),
       ],
     ),
     BracketLayout(
       categoryId: 'boys',
       name: 'Boys',
-      groups: ['all'],
-      qualifyCount: 4,
-      slots: [
-        BracketSlot(
-          id: 'sf1',
-          round: 'sf',
-          title: 'Semi-final 1',
-          points: 20,
-          homeKey: 'all1',
-          awayKey: 'all4',
-        ),
-        BracketSlot(
-          id: 'sf2',
-          round: 'sf',
-          title: 'Semi-final 2',
-          points: 20,
-          homeKey: 'all2',
-          awayKey: 'all3',
-        ),
-        BracketSlot(
-          id: 'final',
-          round: 'final',
-          title: 'Final',
-          points: 40,
-          homeKey: 'sf1',
-          awayKey: 'sf2',
-        ),
-      ],
-    ),
-    BracketLayout(
-      categoryId: 'girls',
-      name: 'Girls',
       groups: ['all'],
       qualifyCount: 2,
       slots: [
@@ -145,6 +99,13 @@ class BracketLayout {
           awayKey: 'all2',
         ),
       ],
+    ),
+    BracketLayout(
+      categoryId: 'girls',
+      name: 'Girls',
+      groups: ['all'],
+      qualifyCount: 0,
+      slots: [],
     ),
   ];
 

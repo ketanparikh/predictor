@@ -10,6 +10,7 @@ import '../../../services/bracket_seed.dart';
 import '../../../services/bracket_service.dart';
 import '../../../services/live_score_service.dart';
 import '../../../services/points_table_calculator.dart';
+import '../../../theme/app_theme.dart';
 import '../../../utils/match_teams.dart';
 
 class BracketPlayScreen extends StatefulWidget {
@@ -31,6 +32,7 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
   bool _dirty = false;
   bool _saving = false;
   String? _hydratedUserId;
+  String _view = 'all';
 
   BracketLayout get _layout => BracketLayout.forId(widget.categoryId);
 
@@ -144,37 +146,28 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
                   picks: picks.matchWinners,
                   scores: scores,
                 );
-                final predictedStandings = BracketEngine.predictedTable(
-                  categoryId: _layout.categoryId,
-                  seed: seed,
-                  matches: league,
-                  matchWinners: effectiveWinners,
-                );
-                final predictedRanks = BracketEngine.officialRanks(
+                final officialRanks = BracketEngine.officialRanks(
                   _layout,
-                  predictedStandings,
+                  officialStandings,
                 );
                 final displayPicks = picks.copyWith(
                   matchWinners: {
                     ...picks.matchWinners,
                     ...effectiveWinners,
                   },
-                  ranks: predictedRanks,
+                  ranks: officialRanks,
                   winners: BracketEngine.pruneWinners(
                     picks.winners,
-                    predictedRanks,
+                    officialRanks,
                     _layout,
                   ),
-                );
-                final officialRanks = BracketEngine.officialRanks(
-                  _layout,
-                  officialStandings,
                 );
                 final officialWinners = BracketEngine.officialWinners(
                   layout: _layout,
                   ranks: officialRanks,
                   scores: scores.values,
                   adminWinners: config.winners,
+                  matches: schedule,
                 );
                 final myScore = BracketEngine.scorePicks(
                   layout: _layout,
@@ -194,10 +187,33 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
                 }
 
                 String? lastDate;
+                final pickedCount = schedule
+                    .where((match) =>
+                        (picks.matchWinners[match.id] ?? '').isNotEmpty)
+                    .length;
+                final visible = schedule.where((match) {
+                  final official = BracketEngine.officialMatchWinner(
+                    match,
+                    scores,
+                    matches: schedule,
+                  );
+                  final picked =
+                      (picks.matchWinners[match.id] ?? '').isNotEmpty;
+                  if (_view == 'open') return official == null && !picked;
+                  if (_view == 'picked') return picked && official == null;
+                  if (_view == 'done') return official != null;
+                  return true;
+                }).toList();
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
                   children: [
-                    _ScoreBanner(score: myScore, locked: config.locked),
+                    _ScoreBanner(
+                      score: myScore,
+                      locked: config.locked,
+                      category: _layout.name,
+                      picked: pickedCount,
+                      total: schedule.length,
+                    ),
                     if (_saving)
                       const Padding(
                         padding: EdgeInsets.only(top: 8),
@@ -211,16 +227,43 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
                         onChanged: (value) =>
                             _service.setLocked(widget.categoryId, value),
                       ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 18),
                     Text(
-                      'Schedule',
+                      'Match schedule',
                       style: theme.textTheme.titleLarge
                           ?.copyWith(fontWeight: FontWeight.w800),
                     ),
                     Text(
-                      'Tap a chip to pick the winner. Correct +10, wrong −5.',
+                      'Tap a team to pick the winner. Correct +10, wrong −5.',
                       style: theme.textTheme.bodySmall
                           ?.copyWith(color: Colors.grey[600]),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        _ViewChip(
+                          label: 'All',
+                          selected: _view == 'all',
+                          onTap: () => setState(() => _view = 'all'),
+                        ),
+                        _ViewChip(
+                          label: 'To pick',
+                          selected: _view == 'open',
+                          onTap: () => setState(() => _view = 'open'),
+                        ),
+                        _ViewChip(
+                          label: 'Picked',
+                          selected: _view == 'picked',
+                          onTap: () => setState(() => _view = 'picked'),
+                        ),
+                        _ViewChip(
+                          label: 'Results',
+                          selected: _view == 'done',
+                          onTap: () => setState(() => _view = 'done'),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 8),
                     if (schedule.isEmpty)
@@ -228,8 +271,16 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
                         'No scheduled matches found for this category yet.',
                         style: TextStyle(color: Colors.grey[600]),
                       )
+                    else if (visible.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        child: Text(
+                          'No matches in this view.',
+                          style: TextStyle(color: Colors.grey[600]),
+                        ),
+                      )
                     else
-                      ...schedule.map((match) {
+                      ...visible.map((match) {
                         final header = match.date != lastDate;
                         lastDate = match.date;
                         final official = BracketEngine.officialMatchWinner(
@@ -242,14 +293,8 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
                           children: [
                             if (header && match.date != null)
                               Padding(
-                                padding: const EdgeInsets.only(top: 12, bottom: 6),
-                                child: Text(
-                                  match.date!,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 14,
-                                  ),
-                                ),
+                                padding: const EdgeInsets.only(top: 14, bottom: 8),
+                                child: _DateHeader(date: match.date!),
                               ),
                             _LeagueMatchTile(
                               match: match,
@@ -271,38 +316,40 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
                           ],
                         );
                       }),
-                    const SizedBox(height: 20),
-                    Text(
-                      'Knock Out Round',
-                      style: theme.textTheme.titleLarge
-                          ?.copyWith(fontWeight: FontWeight.w800),
-                    ),
-                    Text(
-                      _layout.grouped
-                          ? 'Top 2 from each group: A1 vs B2 and B1 vs A2.'
-                          : 'Pick winners on the bracket. Finalists appear after the semis.',
-                      style: theme.textTheme.bodySmall
-                          ?.copyWith(color: Colors.grey[600]),
-                    ),
-                    const SizedBox(height: 12),
-                    _KnockoutBracket(
-                      layout: _layout,
-                      picks: displayPicks,
-                      officialWinners: officialWinners,
-                      locked: config.locked,
-                      onPick: (slot, team) {
-                        apply(BracketEngine.setWinner(
-                          picks.copyWith(
-                            ranks: predictedRanks,
-                            winners: displayPicks.winners,
-                          ),
-                          _layout,
-                          slot.id,
-                          team,
-                          ranks: predictedRanks,
-                        ));
-                      },
-                    ),
+                    if (_layout.hasKnockout) ...[
+                      const SizedBox(height: 24),
+                      Text(
+                        'Knockout',
+                        style: theme.textTheme.titleLarge
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                      Text(
+                        _layout.hasSemis
+                            ? 'Semi-finalists come from the Schedule points table: A1 vs B2 and B1 vs A2.'
+                            : 'Finalists are the top 2 teams on the Schedule points table.',
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: Colors.grey[600]),
+                      ),
+                      const SizedBox(height: 12),
+                      _KnockoutBracket(
+                        layout: _layout,
+                        picks: displayPicks,
+                        officialWinners: officialWinners,
+                        locked: config.locked,
+                        onPick: (slot, team) {
+                          apply(BracketEngine.setWinner(
+                            picks.copyWith(
+                              ranks: officialRanks,
+                              winners: displayPicks.winners,
+                            ),
+                            _layout,
+                            slot.id,
+                            team,
+                            ranks: officialRanks,
+                          ));
+                        },
+                      ),
+                    ],
                   ],
                 );
               },
@@ -317,53 +364,211 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
 class _ScoreBanner extends StatelessWidget {
   final BracketScore score;
   final bool locked;
-  const _ScoreBanner({required this.score, required this.locked});
+  final String category;
+  final int picked;
+  final int total;
+
+  const _ScoreBanner({
+    required this.score,
+    required this.locked,
+    required this.category,
+    required this.picked,
+    required this.total,
+  });
 
   @override
   Widget build(BuildContext context) {
     final sign = score.points > 0 ? '+' : '';
+    final progress = total == 0 ? 0.0 : picked / total;
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Colors.indigo.shade600, Colors.blue.shade400],
-        ),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.account_tree, color: Colors.white, size: 32),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  locked ? 'LOCKED' : 'YOUR POINTS',
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1,
-                  ),
-                ),
-                Text(
-                  '$sign${score.points}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                Text(
-                  '${score.correct} correct • ${score.wrong} wrong • ${score.pending} pending',
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
-                ),
-              ],
-            ),
+        gradient: AppTheme.stadiumGradient,
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [
+          BoxShadow(
+            color: AppTheme.midnight.withValues(alpha: 0.18),
+            blurRadius: 16,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(Icons.account_tree, color: Colors.white, size: 26),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      locked ? '$category  •  LOCKED' : category.toUpperCase(),
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1.1,
+                      ),
+                    ),
+                    Text(
+                      '$sign${score.points} pts',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 28,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              _StatPill(label: 'Correct', value: '${score.correct}', color: AppTheme.pitch),
+              const SizedBox(width: 8),
+              _StatPill(label: 'Wrong', value: '${score.wrong}', color: const Color(0xFFFF8A80)),
+              const SizedBox(width: 8),
+              _StatPill(label: 'Pending', value: '${score.pending}', color: const Color(0xFFFFD54F)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 8,
+                    backgroundColor: Colors.white24,
+                    color: AppTheme.pitch,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                '$picked / $total picked',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatPill extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color color;
+
+  const _StatPill({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          children: [
+            Text(
+              value,
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.w800,
+                fontSize: 16,
+              ),
+            ),
+            Text(
+              label,
+              style: const TextStyle(color: Colors.white70, fontSize: 11),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ViewChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _ViewChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onTap(),
+      selectedColor: AppTheme.primaryColor,
+      labelStyle: TextStyle(
+        fontWeight: FontWeight.w700,
+        color: selected ? Colors.white : AppTheme.ink,
+      ),
+      showCheckmark: false,
+    );
+  }
+}
+
+class _DateHeader extends StatelessWidget {
+  final String date;
+  const _DateHeader({required this.date});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: const BoxDecoration(
+            color: AppTheme.cricketOrange,
+            shape: BoxShape.circle,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          date,
+          style: const TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: 15,
+          ),
+        ),
+        const SizedBox(width: 10),
+        const Expanded(child: Divider()),
+      ],
     );
   }
 }
@@ -385,71 +590,174 @@ class _LeagueMatchTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-        child: Column(
-          children: [
-            if (match.time != null)
-              Align(
-                alignment: Alignment.centerRight,
-                child: Text(
-                  match.time!,
-                  style: TextStyle(color: Colors.grey[600], fontSize: 11),
-                ),
-              ),
-            Row(
-              children: [
-                Expanded(child: _chip(match.team1)),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
+    final picked = (selected ?? '').isNotEmpty;
+    final status = official != null
+        ? (picked && sameTeam(selected!, official!)
+            ? 'Correct  +10'
+            : picked
+                ? 'Missed  −5'
+                : 'Result in')
+        : picked
+            ? 'Your pick is in'
+            : locked
+                ? 'Locked'
+                : 'Tap a team';
+    final statusColor = official != null
+        ? (picked && sameTeam(selected!, official!)
+            ? Colors.green.shade700
+            : picked
+                ? Colors.red.shade700
+                : Colors.indigo.shade700)
+        : picked
+            ? AppTheme.cricketOrange
+            : Colors.grey.shade600;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: official != null
+              ? Colors.indigo.shade100
+              : picked
+                  ? AppTheme.cricketOrange.withValues(alpha: 0.45)
+                  : Colors.grey.shade200,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppTheme.midnight.withValues(alpha: 0.06),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              if (match.group.isNotEmpty)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryColor.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                   child: Text(
-                    'vs',
-                    style: TextStyle(
+                    'Group ${match.group}',
+                    style: const TextStyle(
+                      fontSize: 11,
                       fontWeight: FontWeight.w800,
-                      color: Colors.grey[600],
+                      color: AppTheme.primaryColor,
                     ),
                   ),
                 ),
-                Expanded(child: _chip(match.team2)),
-              ],
+              const Spacer(),
+              if (match.time != null)
+                Text(
+                  match.time!,
+                  style: TextStyle(
+                    color: Colors.grey[600],
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(child: _teamButton(match.team1)),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppTheme.midnight,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Text(
+                    'VS',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(child: _teamButton(match.team2)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              status,
+              style: TextStyle(
+                color: statusColor,
+                fontWeight: FontWeight.w800,
+                fontSize: 12,
+              ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _chip(String team) {
+  Widget _teamButton(String team) {
     final isSelected = selected != null && sameTeam(selected!, team);
     final won = official != null && sameTeam(official!, team);
     final wrong = official != null && isSelected && !won;
-    return FilterChip(
-      selected: isSelected,
-      showCheckmark: false,
-      avatar: Icon(
-        isSelected ? Icons.check_circle : Icons.circle_outlined,
-        size: 16,
-        color: isSelected ? Colors.white : Colors.grey,
+    final fill = won
+        ? Colors.green.shade600
+        : wrong
+            ? Colors.red.shade600
+            : isSelected
+                ? AppTheme.cricketOrange
+                : const Color(0xFFF4F1FF);
+    final textColor = won || wrong || isSelected ? Colors.white : AppTheme.ink;
+    return Material(
+      color: fill,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: locked ? null : () => onPick(team),
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+          child: Row(
+            children: [
+              Icon(
+                won
+                    ? Icons.emoji_events
+                    : isSelected
+                        ? Icons.check_circle
+                        : Icons.circle_outlined,
+                size: 16,
+                color: textColor,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  team,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                    color: textColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
-      label: Text(
-        team,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      labelStyle: TextStyle(
-        fontWeight: FontWeight.w700,
-        fontSize: 12,
-        color: isSelected ? Colors.white : Colors.black87,
-      ),
-      selectedColor: won
-          ? Colors.green.shade600
-          : wrong
-              ? Colors.red.shade600
-              : Colors.deepOrange,
-      backgroundColor: Colors.grey.shade100,
-      onSelected: locked ? null : (_) => onPick(team),
     );
   }
 }
@@ -479,83 +787,131 @@ class _KnockoutBracket extends StatelessWidget {
             .where((name) => name.isNotEmpty)
             .toList();
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (finalists.length == 2)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              'Finalists: ${finalists[0]}  vs  ${finalists[1]}',
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF1e40af),
+    final champion = finals.isEmpty ? null : picks.winners[finals.first.id];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 16),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF120B3A), Color(0xFF1E1B4B)],
+        ),
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (champion != null && champion.isNotEmpty)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFD54F).withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFFFD54F)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.emoji_events, color: Color(0xFFFFD54F)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Your champion: $champion',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else if (finalists.length == 2)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                'Finalists: ${finalists[0]}  vs  ${finalists[1]}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFFFFD54F),
+                ),
               ),
             ),
-          ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              if (semis.isNotEmpty)
-                SizedBox(
-                  width: 220,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text(
-                        'Semi-finals',
-                        style: TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 8),
-                      for (final slot in semis) ...[
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                if (semis.isNotEmpty)
+                  SizedBox(
+                    width: 230,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          'SEMI-FINALS',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white70,
+                            letterSpacing: 1,
+                            fontSize: 12,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        for (final slot in semis) ...[
+                          _BracketMatchCard(
+                            slot: slot,
+                            picks: picks,
+                            official: officialWinners[slot.id],
+                            locked: locked,
+                            onPick: onPick,
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+                      ],
+                    ),
+                  ),
+                if (semis.isNotEmpty && finals.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: CustomPaint(
+                      size: const Size(28, 220),
+                      painter: _BracketLinesPainter(count: semis.length),
+                    ),
+                  ),
+                if (finals.isNotEmpty)
+                  SizedBox(
+                    width: 230,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          'FINAL',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFFFFD54F),
+                            letterSpacing: 1,
+                            fontSize: 12,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        if (semis.length >= 2) const SizedBox(height: 48),
                         _BracketMatchCard(
-                          slot: slot,
+                          slot: finals.first,
                           picks: picks,
-                          official: officialWinners[slot.id],
+                          official: officialWinners[finals.first.id],
                           locked: locked,
                           onPick: onPick,
                         ),
-                        const SizedBox(height: 16),
                       ],
-                    ],
+                    ),
                   ),
-                ),
-              if (semis.isNotEmpty && finals.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: CustomPaint(
-                    size: const Size(28, 220),
-                    painter: _BracketLinesPainter(count: semis.length),
-                  ),
-                ),
-              if (finals.isNotEmpty)
-                SizedBox(
-                  width: 220,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text(
-                        'Final',
-                        style: TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 8),
-                      if (semis.length >= 2) const SizedBox(height: 48),
-                      _BracketMatchCard(
-                        slot: finals.first,
-                        picks: picks,
-                        official: officialWinners[finals.first.id],
-                        locked: locked,
-                        onPick: onPick,
-                      ),
-                    ],
-                  ),
-                ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -567,7 +923,7 @@ class _BracketLinesPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = const Color(0xFF94A3B8)
+      ..color = const Color(0xFFFFD54F)
       ..strokeWidth = 2
       ..style = PaintingStyle.stroke;
     if (count < 2) {
@@ -614,17 +970,17 @@ class _BracketMatchCard extends StatelessWidget {
     final sides = BracketEngine.sidesFor(slot, picks.ranks, picks.winners);
     final pick = picks.winners[slot.id];
     return Container(
-      width: 220,
-      padding: const EdgeInsets.all(10),
+      width: 230,
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.indigo.shade100, width: 1.5),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0x33FFD54F), width: 1.5),
         boxShadow: [
           BoxShadow(
-            color: Colors.indigo.withValues(alpha: 0.08),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
+            color: Colors.black.withValues(alpha: 0.18),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -632,33 +988,36 @@ class _BracketMatchCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            slot.title,
-            style: TextStyle(
+            slot.title.toUpperCase(),
+            style: const TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w800,
-              color: Colors.indigo.shade700,
+              color: AppTheme.primaryColor,
+              letterSpacing: 0.6,
             ),
           ),
           const SizedBox(height: 8),
-          _seedChip(slot, sides[0], slot.homeKey, pick),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Text(
-              'vs',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                color: Colors.grey[500],
+          _seedButton(slot, sides[0], slot.homeKey, pick),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 6),
+            child: Center(
+              child: Text(
+                'VS',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.midnight,
+                ),
               ),
             ),
           ),
-          _seedChip(slot, sides[1], slot.awayKey, pick),
+          _seedButton(slot, sides[1], slot.awayKey, pick),
         ],
       ),
     );
   }
 
-  Widget _seedChip(
+  Widget _seedButton(
     BracketSlot slot,
     String team,
     String seed,
@@ -667,28 +1026,49 @@ class _BracketMatchCard extends StatelessWidget {
     final hasTeam = team.isNotEmpty;
     final selected = hasTeam && pick != null && sameTeam(team, pick);
     final won = hasTeam && official != null && sameTeam(official!, team);
-    return SizedBox(
-      width: double.infinity,
-      child: FilterChip(
-        selected: selected,
-        showCheckmark: false,
-        label: Text(
-          hasTeam ? team : seed,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+    final fill = won
+        ? Colors.green.shade600
+        : selected
+            ? AppTheme.primaryColor
+            : hasTeam
+                ? const Color(0xFFEEF2FF)
+                : Colors.grey.shade100;
+    final textColor = won || selected ? Colors.white : (hasTeam ? AppTheme.ink : Colors.grey);
+    return Material(
+      color: fill,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: !hasTeam || locked ? null : () => onPick(slot, team),
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          child: Row(
+            children: [
+              Icon(
+                won
+                    ? Icons.emoji_events
+                    : selected
+                        ? Icons.check_circle
+                        : Icons.circle_outlined,
+                size: 16,
+                color: textColor,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  hasTeam ? team : seed,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                    color: textColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
-        labelStyle: TextStyle(
-          fontWeight: FontWeight.w700,
-          fontSize: 12,
-          color: selected
-              ? Colors.white
-              : hasTeam
-                  ? Colors.black87
-                  : Colors.grey,
-        ),
-        selectedColor: won ? Colors.green.shade600 : Colors.indigo,
-        backgroundColor: hasTeam ? Colors.indigo.shade50 : Colors.grey.shade100,
-        onSelected: !hasTeam || locked ? null : (_) => onPick(slot, team),
       ),
     );
   }

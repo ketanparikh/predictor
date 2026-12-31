@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import '../../../models/bracket.dart';
 import '../../../models/live_score.dart';
 import '../../../providers/auth_provider.dart';
-import '../../../providers/game_provider.dart';
 import '../../../services/bracket_engine.dart';
 import '../../../services/bracket_seed.dart';
 import '../../../services/bracket_service.dart';
@@ -23,6 +22,7 @@ class _BracketLeaderboardScreenState extends State<BracketLeaderboardScreen> {
   final _service = BracketService();
   final _scores = LiveScoreService();
   Map<String, List<Map<String, dynamic>>> _seed = {};
+  Map<String, List<BracketMatch>> _matches = {};
   bool _loading = true;
 
   @override
@@ -32,12 +32,10 @@ class _BracketLeaderboardScreenState extends State<BracketLeaderboardScreen> {
   }
 
   Future<void> _boot() async {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final game = Provider.of<GameProvider>(context, listen: false);
-      if (!game.tournamentsLoaded) game.loadTournaments();
-    });
     try {
-      _seed = await loadBracketSeed();
+      final schedule = await loadBracketSchedule();
+      _seed = schedule.seed;
+      _matches = schedule.matches;
     } catch (_) {}
     if (mounted) setState(() => _loading = false);
   }
@@ -45,7 +43,6 @@ class _BracketLeaderboardScreenState extends State<BracketLeaderboardScreen> {
   List<_BoardRow> _rows({
     required Map<String, List<BracketPicks>> byCategory,
     required Map<String, LiveScore> scores,
-    required GameProvider game,
   }) {
     final live = PointsTableCalculator.merge(
       seedByCategory: _seed,
@@ -55,11 +52,7 @@ class _BracketLeaderboardScreenState extends State<BracketLeaderboardScreen> {
 
     for (final layout in BracketLayout.categories) {
       final seed = _seed[layout.categoryId] ?? [];
-      final matches = BracketEngine.categoryMatches(
-        layout: layout,
-        seed: seed,
-        tournaments: game.tournaments,
-      );
+      final matches = _matches[layout.categoryId] ?? const <BracketMatch>[];
       final officialRanks = BracketEngine.officialRanks(
         layout,
         live[layout.categoryId] ?? seed,
@@ -105,9 +98,7 @@ class _BracketLeaderboardScreenState extends State<BracketLeaderboardScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final auth = Provider.of<AuthProvider>(context);
-    final game = Provider.of<GameProvider>(context);
-
-    if (_loading || !game.tournamentsLoaded) {
+    if (_loading) {
       return const Center(child: CircularProgressIndicator());
     }
 
@@ -121,7 +112,6 @@ class _BracketLeaderboardScreenState extends State<BracketLeaderboardScreen> {
             final rows = _rows(
               byCategory: picksSnap.data ?? const {},
               scores: scores,
-              game: game,
             );
             if (rows.isEmpty) {
               return Center(
@@ -141,7 +131,7 @@ class _BracketLeaderboardScreenState extends State<BracketLeaderboardScreen> {
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: Text(
-                      'Correct pick +10 • Wrong pick −5\nTotals include Men’s, Women’s, Boys and Girls.',
+                      'Correct pick +10 • Wrong pick −5\nTotals include Men’s, Women’s, Boys and Girls.\nUpdates as soon as a Live tab match is completed.',
                       style: theme.textTheme.bodyMedium
                           ?.copyWith(color: Colors.grey[700]),
                     ),

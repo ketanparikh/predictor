@@ -59,21 +59,7 @@ class GameProvider with ChangeNotifier {
       notifyListeners();
     } catch (e) {
       // ignore: avoid_print
-      print('Error loading tournaments from Excel: $e');
-      // Fallback to static JSON config if Excel loading fails
-      try {
-        final String response =
-            await rootBundle.loadString('assets/config/tournaments.json');
-        final data = json.decode(response);
-        _tournaments = (data['tournaments'] as List)
-            .map((t) => Tournament.fromJson(t))
-            .toList();
-        _tournamentsLoaded = true;
-        notifyListeners();
-      } catch (e2) {
-        // ignore: avoid_print
-        print('Error loading tournaments from JSON fallback: $e2');
-      }
+      print('Error loading JCPL 4 tournaments: $e');
     }
   }
 

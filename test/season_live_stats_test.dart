@@ -157,7 +157,7 @@ void main() {
         ],
       ),
       LiveScore(
-        matchId: 'match_2026_12_20_1',
+        matchId: 'weekend-2026-12-20',
         team1: 'Team Prasad',
         team2: 'Team Amol',
         status: 'completed',

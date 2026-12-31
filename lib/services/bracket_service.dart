@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/bracket.dart';
+import '../utils/jcpl_match_ids.dart';
 
 class BracketService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
@@ -27,7 +28,10 @@ class BracketService {
         if (submitted is Timestamp) {
           data['submittedAt'] = submitted.toDate().toIso8601String();
         }
-        return BracketPicks.fromMap({...data, 'userId': doc.id});
+        final picks = BracketPicks.fromMap({...data, 'userId': doc.id});
+        return picks.copyWith(
+          matchWinners: withoutLegacyJcpl3MatchIds(picks.matchWinners),
+        );
       }).toList();
     });
   }

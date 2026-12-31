@@ -8,7 +8,10 @@ import '../../models/tournament.dart';
 import '../../providers/admin_provider.dart';
 import '../../providers/game_provider.dart';
 import '../../services/cricheroes_live_service.dart';
+import '../../services/live_match_linker.dart';
 import '../../services/live_score_service.dart';
+import '../../utils/jcpl_match_ids.dart';
+import '../../utils/match_teams.dart';
 import 'cricheroes_match_search.dart';
 import 'scoreboard/match_scoreboard_screen.dart';
 
@@ -102,6 +105,7 @@ class _LiveScoringTabState extends State<LiveScoringTab> {
       }
     }
     for (final score in scores.values) {
+      if (isLegacyJcpl3MatchId(score.matchId)) continue;
       if (!score.isWeekendMatch || seen.contains(score.matchId)) continue;
       matches.add(
         _LiveMatch(
@@ -124,13 +128,46 @@ class _LiveScoringTabState extends State<LiveScoringTab> {
     return matches;
   }
 
-  LiveScore _scoreFor(_LiveMatch item, Map<String, LiveScore> scores) {
-    final existing = scores[item.match.id];
+  Map<String, LiveScore> _linkedScores(
+    List<_LiveMatch> matches,
+    Map<String, LiveScore> scores,
+  ) {
+    return linkLiveScores(
+      [
+        for (final item in matches)
+          LiveFixtureRef(
+            id: item.match.id,
+            team1: _teamsOf(item.match).$1,
+            team2: _teamsOf(item.match).$2,
+            date: item.match.date,
+            time: item.match.time,
+          ),
+      ],
+      scores,
+    );
+  }
+
+  (String, String) _teamsOf(MatchInfo match) {
+    final parts = splitMatchTeams(match.name);
+    final team1 = parts.isNotEmpty
+        ? parts.first.replaceAll(RegExp(r'\s*\(.*$'), '').trim()
+        : match.name;
+    final team2 = parts.length > 1
+        ? parts[1].replaceAll(RegExp(r'\s*\(.*$'), '').trim()
+        : 'TBD';
+    return (team1, team2);
+  }
+
+  LiveScore _scoreFor(
+    _LiveMatch item,
+    Map<String, LiveScore> scores, {
+    Map<String, LiveScore>? linked,
+  }) {
+    final existing = linked?[item.match.id] ?? scores[item.match.id];
     if (existing != null) return existing;
-    final parts =
-        item.match.name.split(RegExp(r'\s+vs\s+', caseSensitive: false));
-    final team1 = parts.isNotEmpty ? parts.first.replaceAll(RegExp(r'\s*\(.*$'), '').trim() : item.match.name;
-    final team2 = parts.length > 1 ? parts[1].replaceAll(RegExp(r'\s*\(.*$'), '').trim() : 'TBD';
+    final teams = _teamsOf(item.match);
+    final team1 = teams.$1;
+    final team2 = teams.$2;
     final isCricHeroes = item.match.id.startsWith('ch-');
     return LiveScore(
       matchId: item.match.id,
@@ -165,9 +202,13 @@ class _LiveScoringTabState extends State<LiveScoringTab> {
 
   void _ensureCricHeroesMatches(
     List<_LiveMatch> matches,
-    Map<String, LiveScore> scores,
-  ) {
-    final seenIds = matches.map((item) => item.match.id).toSet();
+    Map<String, LiveScore> scores, {
+    Map<String, LiveScore> linked = const {},
+  }) {
+    final seenIds = {
+      ...matches.map((item) => item.match.id),
+      ...linked.values.map((score) => score.matchId),
+    };
     final feed = _testFeed;
     if (feed != null && !seenIds.contains(feed.matchId)) {
       final score = scores[feed.matchId] ??
@@ -192,6 +233,7 @@ class _LiveScoringTabState extends State<LiveScoringTab> {
       seenIds.add(feed.matchId);
     }
     for (final score in scores.values) {
+      if (isLegacyJcpl3MatchId(score.matchId)) continue;
       if (!score.isCricHeroes || seenIds.contains(score.matchId)) continue;
       seenIds.add(score.matchId);
       matches.add(_matchFromScore(score));
@@ -302,10 +344,20 @@ class _LiveScoringTabState extends State<LiveScoringTab> {
   }
 
   void _openMatch(_LiveMatch item, LiveScore score) {
+    final match = score.matchId == item.match.id
+        ? item.match
+        : MatchInfo(
+            id: score.matchId,
+            name: item.match.name,
+            date: item.match.date,
+            questionFile: item.match.questionFile,
+            time: item.match.time,
+            category: item.match.category,
+          );
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => MatchScoreboardScreen(
-          match: item.match,
+          match: match,
           dayName: score.dayName ?? item.day.name,
           initial: score,
         ),
@@ -331,21 +383,20 @@ class _LiveScoringTabState extends State<LiveScoringTab> {
         if (localFeed != null) {
           scores[localFeed.matchId] = localFeed;
         }
-        final sourceMatches = _liveConfig.includeAppFixtures
-            ? _allMatches(game.tournaments, scores)
-            : _allMatches(const [], scores);
+        final sourceMatches = _allMatches(game.tournaments, scores);
+        final linked = _linkedScores(sourceMatches, scores);
         final matches = sourceMatches.where((item) {
-          final score = _scoreFor(item, scores);
+          final score = _scoreFor(item, scores, linked: linked);
           if (score.isWeekendMatch && !isAdmin) return false;
           if (_filter == 'all') return true;
           return score.status == _filter;
         }).toList();
 
-        _ensureCricHeroesMatches(matches, scores);
+        _ensureCricHeroesMatches(matches, scores, linked: linked);
 
         matches.sort((a, b) {
-          final aScore = _scoreFor(a, scores);
-          final bScore = _scoreFor(b, scores);
+          final aScore = _scoreFor(a, scores, linked: linked);
+          final bScore = _scoreFor(b, scores, linked: linked);
           const order = {'live': 0, 'upcoming': 1, 'completed': 2};
           final as = order[aScore.status] ?? 3;
           final bs = order[bScore.status] ?? 3;
@@ -409,6 +460,7 @@ class _LiveScoringTabState extends State<LiveScoringTab> {
                 isAdmin: isAdmin,
                 matches: matches,
                 scores: scores,
+                linked: linked,
               ),
             ),
           ],
@@ -422,6 +474,7 @@ class _LiveScoringTabState extends State<LiveScoringTab> {
     required bool isAdmin,
     required List<_LiveMatch> matches,
     required Map<String, LiveScore> scores,
+    required Map<String, LiveScore> linked,
   }) {
     if (matches.isEmpty) {
       return Center(
@@ -436,7 +489,7 @@ class _LiveScoringTabState extends State<LiveScoringTab> {
       itemCount: matches.length,
       itemBuilder: (context, index) {
         final item = matches[index];
-        final score = _scoreFor(item, scores);
+        final score = _scoreFor(item, scores, linked: linked);
         return _ScoreCard(
           dayName: item.day.name,
           match: item.match,

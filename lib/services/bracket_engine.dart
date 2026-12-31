@@ -2,6 +2,7 @@ import '../models/bracket.dart';
 import '../models/live_score.dart';
 import '../models/tournament.dart';
 import '../utils/match_teams.dart';
+import 'live_match_linker.dart';
 import 'points_table_calculator.dart';
 
 class BracketEngine {
@@ -116,25 +117,42 @@ class BracketEngine {
     return matches;
   }
 
-  static LiveScore? scoreFor(
-    BracketMatch match,
+  static Map<String, LiveScore> assignedScores(
+    List<BracketMatch> matches,
     Map<String, LiveScore> scores,
   ) {
-    final direct = scores[match.id];
-    if (direct != null) return direct;
-    for (final score in scores.values) {
-      if (matchHasTeams(score.team1, score.team2, match.team1, match.team2)) {
-        return score;
-      }
+    return linkLiveScores(
+      [
+        for (final match in matches)
+          LiveFixtureRef(
+            id: match.id,
+            team1: match.team1,
+            team2: match.team2,
+            date: match.date,
+            time: match.time,
+          ),
+      ],
+      scores,
+    );
+  }
+
+  static LiveScore? scoreFor(
+    BracketMatch match,
+    Map<String, LiveScore> scores, {
+    List<BracketMatch> matches = const [],
+  }) {
+    if (matches.isNotEmpty) {
+      return assignedScores(matches, scores)[match.id];
     }
-    return null;
+    return assignedScores([match], scores)[match.id];
   }
 
   static String? officialMatchWinner(
     BracketMatch match,
-    Map<String, LiveScore> scores,
-  ) {
-    final score = scoreFor(match, scores);
+    Map<String, LiveScore> scores, {
+    List<BracketMatch> matches = const [],
+  }) {
+    final score = scoreFor(match, scores, matches: matches);
     if (score == null || !score.isComplete) return null;
     final winner = score.winnerName;
     if (winner == null || winner.isEmpty) return null;
@@ -151,7 +169,7 @@ class BracketEngine {
   }) {
     final winners = Map<String, String>.from(picks);
     for (final match in matches) {
-      final official = officialMatchWinner(match, scores);
+      final official = officialMatchWinner(match, scores, matches: matches);
       if (official != null) winners[match.id] = official;
     }
     return winners;
@@ -335,16 +353,20 @@ class BracketEngine {
       }
       final sides = sidesFor(slot, ranks, winners);
       if (sides[0].isEmpty || sides[1].isEmpty) continue;
+      LiveScore? chosen;
       for (final score in scores) {
         if (!score.isComplete) continue;
         if (!matchHasTeams(score.team1, score.team2, sides[0], sides[1])) {
           continue;
         }
-        final winner = score.winnerName;
-        if (winner != null && winner.isNotEmpty) {
-          winners[slot.id] = winner;
+        if (chosen == null ||
+            (chosen.winnerName == null && score.winnerName != null)) {
+          chosen = score;
         }
-        break;
+      }
+      final winner = chosen?.winnerName;
+      if (winner != null && winner.isNotEmpty) {
+        winners[slot.id] = winner;
       }
     }
     return winners;
@@ -381,7 +403,7 @@ class BracketEngine {
     for (final match in matches) {
       scorePick(
         picks.matchWinners[match.id],
-        officialMatchWinner(match, scores),
+        officialMatchWinner(match, scores, matches: matches),
       );
     }
 

@@ -1,5 +1,6 @@
 import '../models/live_score.dart';
 import '../models/player_stats.dart';
+import '../utils/jcpl_match_ids.dart';
 
 /// Season totals taken only from live scorecards. Prior-season numbers on the
 /// registration roster are cleared until a match records them.
@@ -212,20 +213,13 @@ class SeasonLiveStats {
   /// Dated fixtures before [seasonStarts] stay out. A score with no match date
   /// still counts, so a new weekend or CricHeroes card is included.
   static bool countsForSeason(LiveScore score) {
+    if (isLegacyJcpl3MatchId(score.matchId)) return false;
     final date = _matchDate(score);
     if (date == null) return true;
     return !date.isBefore(seasonStarts);
   }
 
   static DateTime? _matchDate(LiveScore score) {
-    final fromId = RegExp(r'match_(\d{4})_(\d{2})_(\d{2})').firstMatch(score.matchId);
-    if (fromId != null) {
-      return DateTime.utc(
-        int.parse(fromId.group(1)!),
-        int.parse(fromId.group(2)!),
-        int.parse(fromId.group(3)!),
-      );
-    }
     return _parseDay(score.dayName);
   }
 

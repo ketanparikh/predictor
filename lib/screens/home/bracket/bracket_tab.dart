@@ -30,7 +30,7 @@ class BracketTab extends StatelessWidget {
         _HubTile(
           icon: Icons.sports_cricket,
           title: "Men's",
-          subtitle: 'League matches, group table and knockout',
+          subtitle: 'Scheduled matches and knockout',
           colors: const [Color(0xFF1565C0), Color(0xFF0D47A1)],
           onTap: () => _open(
             context,

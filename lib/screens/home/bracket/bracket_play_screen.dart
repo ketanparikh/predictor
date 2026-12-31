@@ -5,7 +5,6 @@ import '../../../models/bracket.dart';
 import '../../../models/live_score.dart';
 import '../../../providers/admin_provider.dart';
 import '../../../providers/auth_provider.dart';
-import '../../../providers/game_provider.dart';
 import '../../../services/bracket_engine.dart';
 import '../../../services/bracket_seed.dart';
 import '../../../services/bracket_service.dart';
@@ -25,10 +24,13 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
   final _service = BracketService();
   final _scores = LiveScoreService();
   Map<String, List<Map<String, dynamic>>> _seed = {};
+  Map<String, List<BracketMatch>> _matches = {};
   bool _loading = true;
   BracketPicks? _draft;
   bool _hydrated = false;
+  bool _dirty = false;
   bool _saving = false;
+  String? _hydratedUserId;
 
   BracketLayout get _layout => BracketLayout.forId(widget.categoryId);
 
@@ -39,12 +41,10 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
   }
 
   Future<void> _boot() async {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final game = Provider.of<GameProvider>(context, listen: false);
-      if (!game.tournamentsLoaded) game.loadTournaments();
-    });
     try {
-      _seed = await loadBracketSeed();
+      final schedule = await loadBracketSchedule();
+      _seed = schedule.seed;
+      _matches = schedule.matches;
     } catch (_) {}
     if (mounted) setState(() => _loading = false);
   }
@@ -69,9 +69,7 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
     final theme = Theme.of(context);
     final auth = Provider.of<AuthProvider>(context);
     final isAdmin = Provider.of<AdminProvider>(context).isAdmin;
-    final game = Provider.of<GameProvider>(context);
-
-    if (_loading || !game.tournamentsLoaded) {
+    if (_loading) {
       return const Center(child: CircularProgressIndicator());
     }
 
@@ -80,16 +78,8 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
       builder: (context, scoreSnap) {
         final scores = scoreSnap.data ?? {};
         final seed = _seed[widget.categoryId] ?? [];
-        final schedule = BracketEngine.categoryMatches(
-          layout: _layout,
-          seed: seed,
-          tournaments: game.tournaments,
-        );
-        final league = BracketEngine.leagueMatches(
-          layout: _layout,
-          seed: seed,
-          tournaments: game.tournaments,
-        );
+        final schedule = _matches[widget.categoryId] ?? const <BracketMatch>[];
+        final league = schedule;
         final live = PointsTableCalculator.merge(
           seedByCategory: _seed,
           scores: scores.values,
@@ -103,28 +93,46 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
             return StreamBuilder<List<BracketPicks>>(
               stream: _service.watchPicks(widget.categoryId),
               builder: (context, picksSnap) {
+                final uid = auth.user?.uid ?? '';
+                if (uid.isEmpty) {
+                  return const Center(child: CircularProgressIndicator());
+                }
                 if (picksSnap.connectionState == ConnectionState.waiting &&
-                    !_hydrated) {
+                    picksSnap.data == null) {
                   return const Center(child: CircularProgressIndicator());
                 }
                 final allPicks = picksSnap.data ?? [];
                 BracketPicks? saved;
                 for (final pick in allPicks) {
-                  if (pick.userId == auth.user?.uid) saved = pick;
+                  if (pick.userId == uid) saved = pick;
                 }
-                if (!_hydrated) {
+                final restored = saved ??
+                    BracketPicks(
+                      userId: uid,
+                      userName: auth.sessionDisplayName,
+                    );
+                if (!_hydrated || _hydratedUserId != uid) {
                   WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (!mounted || _hydrated) return;
+                    if (!mounted) return;
+                    if (_hydrated && _hydratedUserId == uid) return;
                     setState(() {
                       _hydrated = true;
-                      _draft = saved ??
-                          BracketPicks(
-                            userId: auth.user?.uid ?? '',
-                            userName: auth.sessionDisplayName,
-                          );
+                      _dirty = false;
+                      _hydratedUserId = uid;
+                      _draft = restored;
                     });
                   });
                   return const Center(child: CircularProgressIndicator());
+                }
+                if (!_dirty &&
+                    saved != null &&
+                    (_draft == null ||
+                        (_draft!.matchWinners.isEmpty &&
+                            saved.matchWinners.isNotEmpty))) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted || _dirty || saved == null) return;
+                    setState(() => _draft = saved);
+                  });
                 }
                 final picks = _draft ??
                     BracketPicks(
@@ -170,7 +178,7 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
                 );
                 final myScore = BracketEngine.scorePicks(
                   layout: _layout,
-                  picks: displayPicks,
+                  picks: picks,
                   officialRankMap: officialRanks,
                   officialWinnerMap: officialWinners,
                   matches: schedule,
@@ -178,14 +186,11 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
                 );
 
                 Future<void> apply(BracketPicks next) async {
-                  setState(() => _draft = next);
-                  await _persist(next.copyWith(
-                    matchWinners: BracketEngine.effectiveMatchWinners(
-                      matches: schedule,
-                      picks: next.matchWinners,
-                      scores: scores,
-                    ),
-                  ));
+                  setState(() {
+                    _dirty = true;
+                    _draft = next;
+                  });
+                  await _persist(next);
                 }
 
                 String? lastDate;
@@ -230,6 +235,7 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
                         final official = BracketEngine.officialMatchWinner(
                           match,
                           scores,
+                          matches: schedule,
                         );
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -247,13 +253,12 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
                               ),
                             _LeagueMatchTile(
                               match: match,
-                              selected: displayPicks.matchWinners[match.id] ??
-                                  effectiveWinners[match.id],
+                              selected: picks.matchWinners[match.id],
                               official: official,
                               locked: config.locked || official != null,
                               onPick: (team) {
                                 apply(BracketEngine.setMatchWinner(
-                                  picks: displayPicks,
+                                  picks: picks,
                                   layout: _layout,
                                   seed: seed,
                                   matches: league,
@@ -266,35 +271,6 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
                           ],
                         );
                       }),
-                    const SizedBox(height: 20),
-                    Text(
-                      'League table',
-                      style: theme.textTheme.titleLarge
-                          ?.copyWith(fontWeight: FontWeight.w800),
-                    ),
-                    ..._layout.groups.map((group) {
-                      final groupTable = predictedStandings.where((team) {
-                        if (group == 'all') return true;
-                        return '${team['group'] ?? ''}'.toUpperCase() == group;
-                      }).toList();
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (_layout.grouped)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 12, bottom: 6),
-                              child: Text(
-                                'Group $group',
-                                style: const TextStyle(fontWeight: FontWeight.w700),
-                              ),
-                            ),
-                          _StandingsTable(
-                            teams: groupTable,
-                            qualifyCount: _layout.qualifyCount,
-                          ),
-                        ],
-                      );
-                    }),
                     const SizedBox(height: 20),
                     Text(
                       'Knock Out Round',
@@ -316,7 +292,10 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
                       locked: config.locked,
                       onPick: (slot, team) {
                         apply(BracketEngine.setWinner(
-                          displayPicks,
+                          picks.copyWith(
+                            ranks: predictedRanks,
+                            winners: displayPicks.winners,
+                          ),
                           _layout,
                           slot.id,
                           team,
@@ -388,106 +367,6 @@ class _ScoreBanner extends StatelessWidget {
     );
   }
 }
-
-class _StandingsTable extends StatelessWidget {
-  final List<Map<String, dynamic>> teams;
-  final int qualifyCount;
-  const _StandingsTable({required this.teams, required this.qualifyCount});
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-        child: Column(
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(8, 0, 8, 6),
-              child: Row(
-                children: [
-                  SizedBox(width: 28, child: Text('#', style: _head)),
-                  Expanded(child: Text('Team', style: _head)),
-                  SizedBox(width: 28, child: Text('P', style: _head)),
-                  SizedBox(width: 28, child: Text('W', style: _head)),
-                  SizedBox(width: 28, child: Text('L', style: _head)),
-                  SizedBox(width: 36, child: Text('Pts', style: _head)),
-                ],
-              ),
-            ),
-            ...teams.asMap().entries.map((entry) {
-              final team = entry.value;
-              final showQ = qualifyCount < teams.length && entry.key < qualifyCount;
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 28,
-                      child: Text(
-                        '${entry.key + 1}',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              '${team['name']}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w600),
-                            ),
-                          ),
-                          if (showQ) ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: Colors.green.shade100,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                'Q${entry.key + 1}',
-                                style: TextStyle(
-                                  color: Colors.green.shade800,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    SizedBox(width: 28, child: Text('${team['played'] ?? 0}')),
-                    SizedBox(width: 28, child: Text('${team['won'] ?? 0}')),
-                    SizedBox(width: 28, child: Text('${team['lost'] ?? 0}')),
-                    SizedBox(
-                      width: 36,
-                      child: Text(
-                        '${team['points'] ?? 0}',
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-const _head = TextStyle(
-  fontSize: 11,
-  fontWeight: FontWeight.w700,
-  color: Colors.blueGrey,
-);
 
 class _LeagueMatchTile extends StatelessWidget {
   final BracketMatch match;

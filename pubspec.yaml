@@ -52,6 +52,5 @@ flutter:
     - assets/lottie/
     - assets/config/
     - assets/ACE_Prime.mp4.mp4
-    - assets/JCPL 3 Schedule V3 (1).xlsx
     - assets/tournament_schedule_with_full_team_names.xlsx
 

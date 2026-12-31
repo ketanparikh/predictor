@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/live_score.dart';
+import '../utils/jcpl_match_ids.dart';
 import 'scoring_engine.dart';
 
 class LiveScoreService {
@@ -14,6 +15,7 @@ class LiveScoreService {
     return _db.collection(_collection).snapshots().map((snapshot) {
       final scores = <String, LiveScore>{};
       for (final doc in snapshot.docs) {
+        if (isLegacyJcpl3MatchId(doc.id)) continue;
         scores[doc.id] = _fromDoc(doc.id, doc.data());
       }
       return scores;

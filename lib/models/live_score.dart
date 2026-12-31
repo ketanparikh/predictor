@@ -415,9 +415,54 @@ class LiveScore {
     if (!isComplete) return null;
     final first = inningsNumber(1);
     final second = inningsNumber(2);
-    if (first == null || second == null) return null;
-    if (second.runs > first.runs) return second.battingTeam;
-    if (second.runs < first.runs) return first.battingTeam;
+    if (first != null && second != null) {
+      if (second.runs > first.runs) return _publishedSide(second.battingTeam);
+      if (second.runs < first.runs) return _publishedSide(first.battingTeam);
+      return null;
+    }
+    return _winnerFromCompletedResult();
+  }
+
+  String _publishedSide(String battingTeam) {
+    if (JcplTeamNames.same(battingTeam, team1)) return team1;
+    if (JcplTeamNames.same(battingTeam, team2)) return team2;
+    return battingTeam;
+  }
+
+  String? _winnerFromCompletedResult() {
+    final text = (result ?? '').trim();
+    final lower = text.toLowerCase();
+    if (lower.contains('tied') || RegExp(r'\btie\b').hasMatch(lower)) {
+      return null;
+    }
+    final named = RegExp(
+      r'^(.+?)\s+(won|beat|defeated)\b',
+      caseSensitive: false,
+    ).firstMatch(text);
+    if (named != null) {
+      final winner = named.group(1)!.trim();
+      if (JcplTeamNames.same(winner, team1) ||
+          winner.toLowerCase() == team1.toLowerCase()) {
+        return team1;
+      }
+      if (JcplTeamNames.same(winner, team2) ||
+          winner.toLowerCase() == team2.toLowerCase()) {
+        return team2;
+      }
+    }
+    if (text.isNotEmpty) {
+      final mentionsTeam1 = team1.trim().isNotEmpty &&
+          lower.contains(team1.trim().toLowerCase());
+      final mentionsTeam2 = team2.trim().isNotEmpty &&
+          lower.contains(team2.trim().toLowerCase());
+      if (mentionsTeam1 && !mentionsTeam2) return team1;
+      if (mentionsTeam2 && !mentionsTeam1) return team2;
+    }
+    final played =
+        team1Runs > 0 || team2Runs > 0 || team1Overs > 0 || team2Overs > 0;
+    if (played && team1Runs != team2Runs) {
+      return team1Runs > team2Runs ? team1 : team2;
+    }
     return null;
   }
 

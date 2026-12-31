@@ -141,21 +141,21 @@ class _JcplHomeTabState extends State<JcplHomeTab> {
             StreamBuilder<bool>(
               stream: _schedulePublished,
               builder: (context, snapshot) {
-                if (snapshot.hasError || snapshot.data != true) {
-                  return const SizedBox.shrink();
+                if (snapshot.data == true) {
+                  return ScheduleDeclaredCarousel(
+                    onOpenSchedule: () => widget.onNavigateToTab(2),
+                  );
                 }
-                return ScheduleDeclaredCarousel(
-                  onOpenSchedule: () => widget.onNavigateToTab(2),
-                );
+                if (wish != null) {
+                  return HomeWishCarousel(
+                    key: ValueKey(wish),
+                    wish: wish,
+                    year: today.year,
+                  );
+                }
+                return _buildHeroCarousel(context);
               },
             ),
-            if (wish != null)
-              HomeWishCarousel(
-                key: ValueKey(wish),
-                wish: wish,
-                year: today.year,
-              ),
-            _buildHeroCarousel(context),
             _buildRegistrationBar(context),
             _buildGlimpsesSection(context),
             const SizedBox(height: 24),

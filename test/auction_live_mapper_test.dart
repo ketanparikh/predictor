@@ -170,7 +170,7 @@ void main() {
   "teams": [
     {
       "id": "women-team-3",
-      "name": "Team kanika",
+      "name": "team alpha",
       "captain": "kanika",
       "viceCaptain": "Pallavi Vichare",
       "squad": ["p1"]
@@ -182,7 +182,7 @@ void main() {
 }
 ''';
     final team = AuctionLiveMapper.fromStateJson(json).single;
-    expect(team.name, 'Team Kanika');
+    expect(team.name, 'Team Alpha');
     expect(team.captain, 'Kanika');
     expect(team.viceCaptain, 'Pallavi Vichare');
     expect(team.players, ['Kanika', 'Pallavi Vichare']);

@@ -229,10 +229,8 @@ class _TeamsTabState extends State<TeamsTab> {
                   ),
                 ],
               ),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: _categories.entries.map((entry) {
+              child: Row(
+                children: _categories.entries.map((entry) {
                   final categoryId = entry.key;
                   final categoryData = entry.value;
                   final isSelected = _selectedCategory == categoryId;
@@ -247,7 +245,7 @@ class _TeamsTabState extends State<TeamsTab> {
                       },
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
+                          horizontal: 8,
                           vertical: 12,
                         ),
                         decoration: BoxDecoration(
@@ -263,28 +261,24 @@ class _TeamsTabState extends State<TeamsTab> {
                           color: isSelected ? null : Colors.transparent,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-                            Text(
-                              categoryData['name'] as String,
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: isSelected
-                                    ? FontWeight.bold
-                                    : FontWeight.w500,
-                                color: isSelected
-                                    ? Colors.white
-                                    : Colors.grey.shade700,
-                              ),
-                            ),
-                          ],
+                        child: Text(
+                          categoryData['name'] as String,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight:
+                                isSelected ? FontWeight.bold : FontWeight.w500,
+                            color: isSelected
+                                ? Colors.white
+                                : Colors.grey.shade700,
+                          ),
                         ),
                       ),
                     ),
                   );
                 }).toList(),
-                ),
               ),
             ),
           ),
@@ -419,7 +413,9 @@ class _TeamsTabState extends State<TeamsTab> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Updates live as players are sold in auction',
+                            _selectedCategory == 'girls'
+                                ? 'Registered squad for each team'
+                                : 'Updates live as players are sold in auction',
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: Colors.grey.shade600,
                               fontWeight: FontWeight.w500,

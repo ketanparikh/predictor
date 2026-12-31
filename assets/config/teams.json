@@ -23,21 +23,21 @@
     },
     {
       "id": "team_4",
-      "name": "Team Paras",
+      "name": "Global Mavericks",
       "sponsor": "Red Chillies Sports",
       "captain": "Paras Bheda",
       "viceCaptain": "Anthony Michael"
     },
     {
       "id": "team_5",
-      "name": "MIOnicks",
+      "name": "HOY Blitzers",
       "sponsor": "JSW & GMR Consortium",
       "captain": "Akshay",
       "viceCaptain": "Mahesh A Kulkarni"
     },
     {
       "id": "team_6",
-      "name": "TripHobo Titans",
+      "name": "TripHobo Tigers",
       "sponsor": "Emerging Media UK",
       "captain": "Dhruv Jhalani",
       "viceCaptain": "Sachin Jain"
@@ -208,28 +208,36 @@
   "girlsTeams": [
     {
       "id": "girls_team_1",
-      "name": "Girls Team 1",
+      "name": "Wicket Warriors",
+      "captain": "Gauri Kulkarni",
+      "viceCaptain": "Vridhi Goyal",
       "players": [
-        "Player 1",
-        "Player 2",
-        "Player 3",
-        "Player 4",
-        "Player 5",
-        "Player 6",
-        "Player 7"
+        "Gauri Kulkarni",
+        "Vridhi Goyal",
+        "Ananya Gaikwad",
+        "Arya Gupta",
+        "Tanisha Kaur Arora",
+        "Riana Sahoo",
+        "Swara Wagh",
+        "Anvee Mekha",
+        "Sanavi Charpe"
       ]
     },
     {
       "id": "girls_team_2",
-      "name": "Girls Team 2",
+      "name": "Star Forge",
+      "captain": "Aarvi Behede",
+      "viceCaptain": "Sanvi Gaikwad",
       "players": [
-        "Player 1",
-        "Player 2",
-        "Player 3",
-        "Player 4",
-        "Player 5",
-        "Player 6",
-        "Player 7"
+        "Aarvi Behede",
+        "Sanvi Gaikwad",
+        "Siddhie Khanna",
+        "Vishika Goyal",
+        "Jisha Nadkarni",
+        "Avisha Singhal",
+        "Amaira Madan",
+        "Gargi Newaskar",
+        "Kiara Magar"
       ]
     }
   ]

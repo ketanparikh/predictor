@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/services.dart';
 import '../models/team.dart';
 import '../utils/auction_live_mapper.dart';
+import '../utils/jcpl_team_names.dart';
 
 class AuctionService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -37,7 +40,7 @@ class AuctionService {
   Stream<List<Team>> getTeamsStream() => watchCategory('mens');
 
   /// Live franchise roster for a Teams-tab category.
-  /// The kids auction is boys only. Girls stay on the registration list.
+  /// The kids auction is boys only. Girls use the registered squads.
   Stream<List<Team>> watchCategory(String category) {
     switch (category) {
       case 'womens':
@@ -47,12 +50,59 @@ class AuctionService {
           'kids',
           audience: AuctionRosterAudience.boys,
           requireAllotted: true,
-        );
+        ).map(_withJadeSyndicateAddition);
       case 'girls':
-        return Stream.value(const <Team>[]);
+        return Stream.fromFuture(_girlsTeams());
       default:
         return _watchMens();
     }
+  }
+
+  Future<List<Team>> _girlsTeams() async {
+    try {
+      final raw = await rootBundle.loadString('assets/config/teams.json');
+      final data = json.decode(raw) as Map<String, dynamic>;
+      final teams = <Team>[];
+      for (final item in data['girlsTeams'] as List? ?? const []) {
+        if (item is! Map) continue;
+        final map = Map<String, dynamic>.from(item);
+        final name = '${map['name'] ?? ''}'.trim();
+        if (name.isEmpty) continue;
+        teams.add(Team(
+          id: '${map['id'] ?? ''}'.trim(),
+          name: name,
+          captain: '${map['captain'] ?? ''}'.trim().isEmpty
+              ? null
+              : '${map['captain']}'.trim(),
+          viceCaptain: '${map['viceCaptain'] ?? ''}'.trim().isEmpty
+              ? null
+              : '${map['viceCaptain']}'.trim(),
+          players: ((map['players'] as List?) ?? const [])
+              .map((player) => '$player'.trim())
+              .where((player) => player.isNotEmpty)
+              .toList(),
+        ));
+      }
+      return teams;
+    } catch (e) {
+      print('Error loading girls teams: $e');
+      return const <Team>[];
+    }
+  }
+
+  /// Reyansh Jadhao was added to Jade Syndicate after the kids auction.
+  List<Team> _withJadeSyndicateAddition(List<Team> teams) {
+    const player = 'Reyansh Jadhao';
+    return [
+      for (final team in teams)
+        if (JcplTeamNames.same(team.name, 'Jade Syndicate') &&
+            !team.players.any(
+              (name) => name.trim().toLowerCase() == player.toLowerCase(),
+            ))
+          team.copyWith(players: [...team.players, player])
+        else
+          team,
+    ];
   }
 
   Stream<List<Team>> _watchDoc(

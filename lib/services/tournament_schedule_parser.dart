@@ -266,6 +266,7 @@ class TournamentScheduleParser {
       final right = directory.canonical(vs.group(2)!);
       final category = directory.categoryFor(left, right) ??
           _mapCategory(text) ??
+          _girlsCategory(left, right) ??
           'events';
       return ScheduleFixture(
         id: '',
@@ -278,22 +279,6 @@ class TournamentScheduleParser {
         venue: venue,
         status: 'upcoming',
         stage: null,
-        sortMinutes: sortMinutes,
-      );
-    }
-
-    if (lower.contains('ceremony')) {
-      return ScheduleFixture(
-        id: '',
-        category: 'events',
-        matchNumber: 0,
-        team1: text,
-        team2: '',
-        date: dateStr,
-        time: timeLabel,
-        venue: venue,
-        status: 'upcoming',
-        stage: text,
         sortMinutes: sortMinutes,
       );
     }
@@ -311,8 +296,8 @@ class TournamentScheduleParser {
       id: '',
       category: category,
       matchNumber: 0,
-      team1: 'TBD',
-      team2: 'TBD',
+      team1: text,
+      team2: '',
       date: dateStr,
       time: timeLabel,
       venue: venue,
@@ -328,6 +313,14 @@ class TournamentScheduleParser {
     if (v.contains('boy')) return 'boys';
     if (v.contains('women')) return 'womens';
     if (v.contains('men')) return 'mens';
+    return null;
+  }
+
+  static String? _girlsCategory(String left, String right) {
+    const girls = {'wicketwarriors', 'starforge'};
+    bool isGirls(String name) =>
+        girls.contains(name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ''));
+    if (isGirls(left) || isGirls(right)) return 'girls';
     return null;
   }
 

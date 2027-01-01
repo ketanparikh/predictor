@@ -38,9 +38,7 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
     }
     
     final match = gameProvider.selectedMatch;
-    if (match != null &&
-        gameProvider.isMatchLocked(match) &&
-        !gameProvider.isMatchCompleted(match.id)) {
+    if (match != null && gameProvider.isMatchLocked(match)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('This match is locked after the first ball.'),
@@ -562,8 +560,8 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
               _buildRuleItem(
                 context,
                 Icons.block,
-                'No Revisions',
-                'Once you submit your predictions for a match, you cannot change or revert your answers. Make sure to review all your selections before submitting.',
+                'Edit until lock',
+                'You can change a submitted prediction until the first ball of that match. After the first ball, the entry is locked.',
                 Colors.red,
               ),
               const SizedBox(height: 16),
@@ -721,7 +719,7 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Time to submit for next day',
+                      'Next match starts in',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: Colors.white.withOpacity(0.9),
                         fontSize: 12,
@@ -787,7 +785,8 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
           return const SizedBox.shrink();
         }
         
-        final hours = difference.inHours;
+        final days = difference.inDays;
+        final hours = difference.inHours % 24;
         final minutes = difference.inMinutes % 60;
         final seconds = difference.inSeconds % 60;
         
@@ -808,7 +807,9 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
               ),
               const SizedBox(width: 6),
               Text(
-                '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}',
+                days > 0
+                    ? '${days}d ${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}'
+                    : '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}',
                 style: TextStyle(
                   color: Colors.orange.shade700,
                   fontSize: 12,
@@ -1521,9 +1522,12 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
                             Padding(
                               padding: const EdgeInsets.only(bottom: 16),
                               child: Text(
-                                gameProvider.officialScoreFor(match.id) == null
-                                    ? 'Your predictions are saved and will stay after login. Official score updates when results are entered.'
-                                    : 'Official score: ${gameProvider.officialScoreFor(match.id)} points',
+                                gameProvider.isMatchLocked(match)
+                                    ? (gameProvider.officialScoreFor(match.id) ==
+                                            null
+                                        ? 'Your predictions are saved and locked after the first ball.'
+                                        : 'Official score: ${gameProvider.officialScoreFor(match.id)} points')
+                                    : 'Your predictions are saved. You can edit them until the first ball.',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   color: Colors.green.shade700,
@@ -1566,15 +1570,21 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
                             ),
                           ElevatedButton.icon(
                             onPressed: gameProvider.questions.isEmpty ||
-                                    gameProvider.isMatchCompleted(match.id) ||
                                     gameProvider.isMatchLocked(match)
                                 ? null
                                 : () => _startGame(context),
-                            icon: const Icon(Icons.play_arrow, size: 28),
-                            label: const Text(
-                              'Start Game',
-                              style:
-                                  TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                            icon: Icon(
+                              gameProvider.isMatchCompleted(match.id)
+                                  ? Icons.edit
+                                  : Icons.play_arrow,
+                              size: 28,
+                            ),
+                            label: Text(
+                              gameProvider.isMatchCompleted(match.id)
+                                  ? 'Edit predictions'
+                                  : 'Start Game',
+                              style: const TextStyle(
+                                  fontSize: 18, fontWeight: FontWeight.bold),
                             ),
                             style: ElevatedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(
@@ -2126,20 +2136,29 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
                         // Final question answered: attempt to save predictions and mark match complete
                         final saved =
                             await _submitScore(context, gameProvider.totalScore);
+                        final gp =
+                            Provider.of<GameProvider>(context, listen: false);
                         if (saved && auth.user != null) {
-                          final gp =
-                              Provider.of<GameProvider>(context, listen: false);
                           // Turn off any test-unblock override so completion is respected
                           gp.setTestUnblock(false);
                           await gp.markCurrentMatchCompletedForUser(auth.user!.uid);
                         }
                         if (saved) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Responses submitted.')),
+                            const SnackBar(
+                              content: Text(
+                                'Responses submitted. You can edit them until the first ball.',
+                              ),
+                            ),
                           );
                           gameProvider.resetGame();
-                          Provider.of<GameProvider>(context, listen: false)
-                              .clearTournamentSelection();
+                          final match = gp.selectedMatch;
+                          if (auth.user != null && match != null) {
+                            await gp.restoreSavedPrediction(
+                              userId: auth.user!.uid,
+                              match: match,
+                            );
+                          }
                         } else {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(

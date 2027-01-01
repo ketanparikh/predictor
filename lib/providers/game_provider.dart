@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 import '../models/question.dart';
 import '../models/tournament.dart';
 import '../models/live_score.dart';
@@ -399,7 +398,6 @@ class GameProvider with ChangeNotifier {
 
   void startGame() {
     _currentQuestionIndex = 0;
-    _userAnswers = {};
     _gameStarted = true;
     _gameCompleted = false;
     notifyListeners();
@@ -483,37 +481,16 @@ class GameProvider with ChangeNotifier {
   DateTime? getNextAvailableTournamentTime() {
     final now = DateTime.now();
     DateTime? nextMatchTime;
-    
-    for (final tournament in _tournaments) {
-      // Skip if tournament is not playable
-      if (!isTournamentPlayable(tournament)) {
-        continue;
-      }
-      
-      // Skip if tournament's first match has already passed
-      if (isTournamentFirstMatchPast(tournament)) {
-        continue;
-      }
-      
-      // Find the earliest match time for this tournament
+
+    for (final tournament in predictorCategories) {
       for (final match in tournament.matches) {
-        try {
-          final matchDate = DateTime.parse(match.date);
-          DateTime matchDateTime;
-          if (match.time != null && match.time!.isNotEmpty && match.time != 'TBD') {
-            matchDateTime = _parseMatchDateTime(matchDate, match.time!);
-          } else {
-            matchDateTime = DateTime(matchDate.year, matchDate.month, matchDate.day, 9, 0);
+        if (isMatchLocked(match)) continue;
+        final matchDateTime = PredictorEngine.matchStart(match.date, match.time);
+        if (matchDateTime == null) continue;
+        if (matchDateTime.isAfter(now)) {
+          if (nextMatchTime == null || matchDateTime.isBefore(nextMatchTime)) {
+            nextMatchTime = matchDateTime;
           }
-          
-          // Check if this is in the future and earlier than current nextMatchTime
-          if (matchDateTime.isAfter(now)) {
-            if (nextMatchTime == null || matchDateTime.isBefore(nextMatchTime)) {
-              nextMatchTime = matchDateTime;
-            }
-          }
-        } catch (e) {
-          continue;
         }
       }
     }
@@ -641,19 +618,10 @@ class GameProvider with ChangeNotifier {
     
     DateTime? firstMatchTime;
     for (final match in tournament.matches) {
-      try {
-        final matchDate = DateTime.parse(match.date);
-        DateTime matchDateTime;
-        if (match.time != null && match.time!.isNotEmpty && match.time != 'TBD') {
-          matchDateTime = _parseMatchDateTime(matchDate, match.time!);
-        } else {
-          matchDateTime = DateTime(matchDate.year, matchDate.month, matchDate.day, 9, 0);
-        }
-        if (firstMatchTime == null || matchDateTime.isBefore(firstMatchTime)) {
-          firstMatchTime = matchDateTime;
-        }
-      } catch (e) {
-        continue;
+      final matchDateTime = PredictorEngine.matchStart(match.date, match.time);
+      if (matchDateTime == null) continue;
+      if (firstMatchTime == null || matchDateTime.isBefore(firstMatchTime)) {
+        firstMatchTime = matchDateTime;
       }
     }
     return firstMatchTime;
@@ -661,66 +629,10 @@ class GameProvider with ChangeNotifier {
 
   /// Parses a time string (e.g., "09:00 AM", "14:30", "07AM - 08AM", "03:30PM – 04PM") and combines with date.
   DateTime _parseMatchDateTime(DateTime date, String timeStr) {
-    try {
-      // Handle time range format like "07AM - 08AM" or "03:30PM – 04PM" - extract start time
-      // Support both regular hyphen "-" and en-dash "–"
-      String timeToParse = timeStr;
-      if (timeStr.contains(' - ') || timeStr.contains(' – ')) {
-        final parts = timeStr.split(RegExp(r'\s*[-–]\s*'));
-        if (parts.isNotEmpty) {
-          timeToParse = parts[0].trim();
-        }
-      }
-      
-      // Handle formats like "03:30PM" or "3:30PM" (with colon and AM/PM)
-      final colonTimeMatch = RegExp(r'^(\d{1,2}):(\d{2})(AM|PM)$', caseSensitive: false).firstMatch(timeToParse);
-      if (colonTimeMatch != null) {
-        final hour = int.tryParse(colonTimeMatch.group(1) ?? '');
-        final minute = int.tryParse(colonTimeMatch.group(2) ?? '');
-        final amPm = colonTimeMatch.group(3)?.toUpperCase() ?? '';
-        if (hour != null && minute != null) {
-          timeToParse = '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')} $amPm';
-        }
-      } else {
-        // Convert formats like "07AM" to "07:00 AM" for parsing
-        final simpleTimeMatch = RegExp(r'^(\d{1,2})(AM|PM)$', caseSensitive: false).firstMatch(timeToParse);
-        if (simpleTimeMatch != null) {
-          final hour = int.tryParse(simpleTimeMatch.group(1) ?? '');
-          final amPm = simpleTimeMatch.group(2)?.toUpperCase() ?? '';
-          if (hour != null) {
-            timeToParse = '${hour.toString().padLeft(2, '0')}:00 $amPm';
-          }
-        }
-      }
-
-      // Try common time formats
-      final timePatterns = [
-        'hh:mm a', // 09:00 AM
-        'h:mm a',  // 9:00 AM
-        'HH:mm',   // 09:00
-        'H:mm',    // 9:00
-      ];
-
-      for (final pattern in timePatterns) {
-        try {
-          final time = DateFormat(pattern).parse(timeToParse);
-          return DateTime(
-            date.year,
-            date.month,
-            date.day,
-            time.hour,
-            time.minute,
-          );
-        } catch (_) {
-          continue;
-        }
-      }
-
-      // If parsing fails, default to 9:00 AM
-      return DateTime(date.year, date.month, date.day, 9, 0);
-    } catch (_) {
-      // Default to 9:00 AM if all parsing fails
-      return DateTime(date.year, date.month, date.day, 9, 0);
-    }
+    return PredictorEngine.matchStart(
+          '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
+          timeStr,
+        ) ??
+        DateTime(date.year, date.month, date.day, 9, 0);
   }
 }

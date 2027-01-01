@@ -32,8 +32,46 @@ void main() {
     final other = PredictorEngine.pickForMatch(bank, 'match_womens_1');
 
     expect(first, hasLength(5));
+    expect(first.map((q) => q.id).toSet(), hasLength(5));
     expect(first.map((q) => q.id), second.map((q) => q.id));
     expect(other, hasLength(5));
+    expect(
+      first.map(PredictorEngine.relatedGroup).toSet(),
+      hasLength(5),
+    );
+  });
+
+  test('every schedule match gets 5 unique unrelated questions', () {
+    final schedule = TournamentScheduleParser.parse(
+      File('assets/tournament_schedule_with_full_team_names.xlsx')
+          .readAsBytesSync(),
+    );
+    final days = FixtureTournamentService.tournamentsFromSchedule(schedule);
+    for (final match in days.expand((day) => day.matches)) {
+      final picks = PredictorEngine.pickForMatch(bank, match.id);
+      expect(picks, hasLength(5), reason: match.id);
+      expect(picks.map((q) => q.id).toSet(), hasLength(5), reason: match.id);
+      expect(
+        picks.map(PredictorEngine.relatedGroup).toSet(),
+        hasLength(5),
+        reason: match.id,
+      );
+    }
+  });
+
+  test('schedule slot labels parse to the real start time', () {
+    expect(
+      PredictorEngine.matchStart('2027-01-09', '7–8 AM'),
+      DateTime(2027, 1, 9, 7),
+    );
+    expect(
+      PredictorEngine.matchStart('2027-01-09', '4–5 PM'),
+      DateTime(2027, 1, 9, 16),
+    );
+    expect(
+      PredictorEngine.matchStart('2027-01-16', '11 AM–12 PM'),
+      DateTime(2027, 1, 16, 11),
+    );
   });
 
   test('predictor maps every schedule match into its category', () {
@@ -85,6 +123,23 @@ void main() {
       ],
     );
 
+    expect(PredictorEngine.firstBallBowled(upcoming), isFalse);
+    expect(PredictorEngine.firstBallBowled(started), isTrue);
+  });
+
+  test('submitted picks stay editable until the first live ball', () {
+    const upcoming = LiveScore(
+      matchId: 'match_mens_1',
+      team1: 'The Incredibles',
+      team2: 'AP 47',
+    );
+    const started = LiveScore(
+      matchId: 'match_mens_1',
+      team1: 'The Incredibles',
+      team2: 'AP 47',
+      status: 'live',
+      team1Runs: 1,
+    );
     expect(PredictorEngine.firstBallBowled(upcoming), isFalse);
     expect(PredictorEngine.firstBallBowled(started), isTrue);
   });

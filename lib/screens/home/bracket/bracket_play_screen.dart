@@ -10,6 +10,7 @@ import '../../../services/bracket_seed.dart';
 import '../../../services/bracket_service.dart';
 import '../../../services/live_score_service.dart';
 import '../../../services/points_table_calculator.dart';
+import '../../../services/predictor_engine.dart';
 import '../../../theme/app_theme.dart';
 import '../../../utils/match_teams.dart';
 
@@ -236,7 +237,7 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
                           ?.copyWith(fontWeight: FontWeight.w800),
                     ),
                     Text(
-                      'Tap a team to pick the winner. Correct +10, wrong −5.',
+                      'Tap a team to pick the winner. You can change a pick until the first ball of that match. Correct +10, wrong −5.',
                       style: theme.textTheme.bodySmall
                           ?.copyWith(color: Colors.grey[600]),
                     ),
@@ -302,7 +303,15 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
                               match: match,
                               selected: picks.matchWinners[match.id],
                               official: official,
-                              locked: config.locked || official != null,
+                              locked: config.locked ||
+                                  official != null ||
+                                  PredictorEngine.firstBallBowled(
+                                    BracketEngine.scoreFor(
+                                      match,
+                                      scores,
+                                      matches: schedule,
+                                    ),
+                                  ),
                               onPick: (team) {
                                 apply(BracketEngine.setMatchWinner(
                                   picks: picks,
@@ -338,6 +347,8 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
                         picks: displayPicks,
                         officialWinners: officialWinners,
                         locked: config.locked,
+                        scores: scores,
+                        schedule: schedule,
                         onPick: (slot, team) {
                           apply(BracketEngine.setWinner(
                             picks.copyWith(
@@ -769,6 +780,8 @@ class _KnockoutBracket extends StatelessWidget {
   final BracketPicks picks;
   final Map<String, String> officialWinners;
   final bool locked;
+  final Map<String, LiveScore> scores;
+  final List<BracketMatch> schedule;
   final void Function(BracketSlot slot, String team) onPick;
 
   const _KnockoutBracket({
@@ -776,8 +789,33 @@ class _KnockoutBracket extends StatelessWidget {
     required this.picks,
     required this.officialWinners,
     required this.locked,
+    required this.scores,
+    required this.schedule,
     required this.onPick,
   });
+
+  bool _slotLocked(BracketSlot slot) {
+    if (locked || officialWinners[slot.id] != null) return true;
+    final sides = BracketEngine.sidesFor(slot, picks.ranks, picks.winners);
+    if (sides[0].isEmpty || sides[1].isEmpty) return false;
+    for (final match in schedule) {
+      if (!matchHasTeams(match.team1, match.team2, sides[0], sides[1])) {
+        continue;
+      }
+      if (PredictorEngine.firstBallBowled(
+        BracketEngine.scoreFor(match, scores, matches: schedule),
+      )) {
+        return true;
+      }
+    }
+    for (final score in scores.values) {
+      if (matchHasTeams(score.team1, score.team2, sides[0], sides[1]) &&
+          PredictorEngine.firstBallBowled(score)) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -866,7 +904,7 @@ class _KnockoutBracket extends StatelessWidget {
                             slot: slot,
                             picks: picks,
                             official: officialWinners[slot.id],
-                            locked: locked,
+                            locked: _slotLocked(slot),
                             onPick: onPick,
                           ),
                           const SizedBox(height: 16),
@@ -903,7 +941,7 @@ class _KnockoutBracket extends StatelessWidget {
                           slot: finals.first,
                           picks: picks,
                           official: officialWinners[finals.first.id],
-                          locked: locked,
+                          locked: _slotLocked(finals.first),
                           onPick: onPick,
                         ),
                       ],

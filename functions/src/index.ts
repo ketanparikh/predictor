@@ -1,6 +1,7 @@
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onRequest } from 'firebase-functions/v2/https';
 import * as admin from 'firebase-admin';
+import { reconcileFantasyForLiveScore } from './fantasy_reconcile';
 
 const CRICHEROES_API = 'https://api.cricheroes.in/api/v1';
 const CRICHEROES_PATH =
@@ -134,6 +135,21 @@ export const reconcileMatchOutcome = onDocumentWritten(
       });
     }
   }
+);
+
+export const reconcileFantasyMatchScores = onDocumentWritten(
+  { document: 'liveScores/{matchId}', region: 'us-central1' },
+  async (event: any) => {
+    const after = event.data?.after?.data();
+    if (!after) {
+      console.log('Live score deleted; skipping fantasy reconcile');
+      return;
+    }
+    if (after.status !== 'completed') return;
+    const matchId = event.params.matchId as string;
+    const count = await reconcileFantasyForLiveScore(matchId, after);
+    console.log(`Reconciled ${count} fantasy teams for ${matchId}`);
+  },
 );
 
 /**

@@ -33,10 +33,11 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.cricheroesProxy = exports.resetJan18Matches = exports.reconcileMatchOutcome = void 0;
+exports.cricheroesProxy = exports.resetJan18Matches = exports.reconcileFantasyMatchScores = exports.reconcileMatchOutcome = void 0;
 const firestore_1 = require("firebase-functions/v2/firestore");
 const https_1 = require("firebase-functions/v2/https");
 const admin = __importStar(require("firebase-admin"));
+const fantasy_reconcile_1 = require("./fantasy_reconcile");
 const CRICHEROES_API = 'https://api.cricheroes.in/api/v1';
 const CRICHEROES_PATH = /^\/(scorecard\/(get-mini-scorecard|v2\/get-scorecard|v2\/get-commentary)|scoreCard\/get-scorecard)\/\d+$|^\/search\/v2\/global-search-all\/4\/[^/]+$|^\/match\/get-matches\/1\/-1\/-1(?:\?pageno=\d+)?$/;
 admin.initializeApp();
@@ -130,6 +131,18 @@ exports.reconcileMatchOutcome = (0, firestore_1.onDocumentWritten)({ document: '
             }, { merge: true });
         });
     }
+});
+exports.reconcileFantasyMatchScores = (0, firestore_1.onDocumentWritten)({ document: 'liveScores/{matchId}', region: 'us-central1' }, async (event) => {
+    const after = event.data?.after?.data();
+    if (!after) {
+        console.log('Live score deleted; skipping fantasy reconcile');
+        return;
+    }
+    if (after.status !== 'completed')
+        return;
+    const matchId = event.params.matchId;
+    const count = await (0, fantasy_reconcile_1.reconcileFantasyForLiveScore)(matchId, after);
+    console.log(`Reconciled ${count} fantasy teams for ${matchId}`);
 });
 /**
  * JCPL 3 match IDs are retired. This endpoint no longer resets those matches.

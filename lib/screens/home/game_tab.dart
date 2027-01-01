@@ -55,7 +55,7 @@ class GameTab extends StatelessWidget {
         _GameTile(
           icon: Icons.groups_3_outlined,
           title: 'Fantasy League',
-          subtitle: 'Build a Dream11-style XI for every match',
+          subtitle: 'Pick 8 players from either side, max 4 from one team',
           colors: const [Color(0xFF00C853), Color(0xFF071A2B)],
           onTap: () => _open(
             context,

@@ -8,7 +8,12 @@ class LiveScoreService {
   final String _collection = 'liveScores';
 
   LiveScore _fromDoc(String id, Map<String, dynamic> data) {
-    return ScoringEngine.rehydrate(LiveScore.fromMap(id, data));
+    final score = LiveScore.fromMap(id, data);
+    // CricHeroes documents already store the official batting and bowling
+    // figures from the live scorecard. Rebuilding those innings from
+    // commentary events would replace the scorecard stats Fantasy uses.
+    if (score.isCricHeroes) return score;
+    return ScoringEngine.rehydrate(score);
   }
 
   Stream<Map<String, LiveScore>> watchScores() {

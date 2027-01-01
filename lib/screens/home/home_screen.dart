@@ -9,6 +9,7 @@ import 'stats_tab.dart';
 import 'game_tab.dart';
 import 'live_scoring_tab.dart';
 import 'schedule_tab.dart';
+import '../admin/fantasy_scoring_admin_screen.dart';
 import '../admin/outcome_admin_screen.dart';
 import '../../widgets/coming_soon_view.dart';
 import '../../theme/app_theme.dart';
@@ -753,6 +754,21 @@ class _HomeScreenState extends State<HomeScreen> {
                       Navigator.of(context).push(
                         MaterialPageRoute(
                             builder: (_) => const OutcomeAdminScreen()),
+                      );
+                    },
+                  ),
+                  PopupMenuItem(
+                    child: const Row(
+                      children: [
+                        Icon(Icons.sports_cricket, size: 20),
+                        SizedBox(width: 12),
+                        Text('Fantasy scoring'),
+                      ],
+                    ),
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                            builder: (_) => const FantasyScoringAdminScreen()),
                       );
                     },
                   ),

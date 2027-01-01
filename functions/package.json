@@ -11,7 +11,8 @@
     "lint": "eslint --ext .ts src",
     "serve": "npm run build && firebase emulators:start --only functions,firestore",
     "deploy": "npm run build && firebase deploy --only functions",
-    "dev": "tsc -w -p tsconfig.json"
+    "dev": "tsc -w -p tsconfig.json",
+    "reconcile:fantasy": "npm run build && node scripts/reconcile_fantasy.js"
   },
   "dependencies": {
     "firebase-admin": "^12.5.0",

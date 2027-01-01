@@ -2,13 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../models/fantasy.dart';
+import '../../../models/fantasy_scoring_rules.dart';
 import '../../../models/live_score.dart';
 import '../../../models/tournament.dart';
+import '../../../providers/admin_provider.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/game_provider.dart';
+import '../../../screens/admin/fantasy_scoring_admin_screen.dart';
 import '../../../services/fantasy_engine.dart';
+import '../../../services/fantasy_reconcile_service.dart';
+import '../../../services/fantasy_scoring_service.dart';
 import '../../../services/fantasy_service.dart';
-import '../../../services/live_score_service.dart';
+import '../../../services/live_scorecard_feed.dart';
+import '../../../services/predictor_engine.dart';
 import '../../../utils/match_teams.dart';
 import 'fantasy_team_screen.dart';
 
@@ -20,9 +26,55 @@ class FantasyTab extends StatefulWidget {
 }
 
 class _FantasyTabState extends State<FantasyTab> {
-  final _scores = LiveScoreService();
   final _fantasy = FantasyService();
+  final _scoring = FantasyScoringService();
+  final _reconcile = FantasyReconcileService();
+  late final Stream<Map<String, LiveScore>> _scoreStream;
+  late final Stream<FantasyScoringRules> _rulesStream;
   String _filter = 'all';
+  final _reconciledMatchIds = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _scoreStream = LiveScorecardFeed().watch();
+    _rulesStream = _scoring.watchRules();
+  }
+
+  Future<void> _reconcileIfNeeded({
+    required bool isAdmin,
+    required List<MatchInfo> fixtures,
+    required Map<String, LiveScore> scores,
+    required FantasyScoringRules rules,
+  }) async {
+    if (!isAdmin) return;
+    final linked = PredictorEngine.linkedScores(
+      matches: fixtures,
+      scores: scores,
+    );
+    for (final fixture in fixtures) {
+      final score = linked[fixture.id] ?? scores[fixture.id];
+      if (score == null || !score.isComplete) continue;
+      if (!_reconciledMatchIds.add(fixture.id)) continue;
+      try {
+        await _fantasy.saveMatchMeta(
+          matchId: fixture.id,
+          team1: score.team1,
+          team2: score.team2,
+          date: fixture.date,
+          time: fixture.time,
+          liveMatchId: score.matchId,
+        );
+        await _reconcile.reconcileMatch(
+          matchId: fixture.id,
+          score: score,
+          rules: rules,
+        );
+      } catch (_) {
+        _reconciledMatchIds.remove(fixture.id);
+      }
+    }
+  }
 
   List<_FantasyMatch> _matches(List<Tournament> tournaments) {
     final items = <_FantasyMatch>[];
@@ -34,8 +86,15 @@ class _FantasyTabState extends State<FantasyTab> {
     return items;
   }
 
-  LiveScore _scoreFor(_FantasyMatch item, Map<String, LiveScore> scores) {
-    final existing = scores[item.match.id];
+  LiveScore _scoreFor(
+    _FantasyMatch item,
+    Map<String, LiveScore> scores, {
+    List<MatchInfo> matches = const [],
+  }) {
+    final linked = matches.isEmpty
+        ? scores
+        : PredictorEngine.linkedScores(matches: matches, scores: scores);
+    final existing = linked[item.match.id] ?? scores[item.match.id];
     if (existing != null) return existing;
     final parts = splitMatchTeams(item.match.name);
     return LiveScore(
@@ -52,24 +111,40 @@ class _FantasyTabState extends State<FantasyTab> {
     final theme = Theme.of(context);
     final game = Provider.of<GameProvider>(context);
     final auth = Provider.of<AuthProvider>(context);
+    final isAdmin = Provider.of<AdminProvider>(context).isAdmin;
 
     if (!game.tournamentsLoaded) {
       return const Center(child: CircularProgressIndicator());
     }
 
-    return StreamBuilder<Map<String, LiveScore>>(
-      stream: _scores.watchScores(),
+    return StreamBuilder<FantasyScoringRules>(
+      stream: _rulesStream,
+      builder: (context, rulesSnap) {
+        final rules = rulesSnap.data ?? FantasyScoringRules.defaults;
+        return StreamBuilder<Map<String, LiveScore>>(
+      stream: _scoreStream,
       builder: (context, snapshot) {
         final scores = snapshot.data ?? {};
+        final fixtures = [
+          for (final day in game.tournaments) ...day.matches,
+        ];
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _reconcileIfNeeded(
+            isAdmin: isAdmin,
+            fixtures: fixtures,
+            scores: scores,
+            rules: rules,
+          );
+        });
         final matches = _matches(game.tournaments).where((item) {
-          final score = _scoreFor(item, scores);
+          final score = _scoreFor(item, scores, matches: fixtures);
           if (_filter == 'all') return true;
           return score.status == _filter;
         }).toList()
           ..sort((a, b) {
             const order = {'live': 0, 'upcoming': 1, 'completed': 2};
-            final as = order[_scoreFor(a, scores).status] ?? 3;
-            final bs = order[_scoreFor(b, scores).status] ?? 3;
+            final as = order[_scoreFor(a, scores, matches: fixtures).status] ?? 3;
+            final bs = order[_scoreFor(b, scores, matches: fixtures).status] ?? 3;
             if (as != bs) return as.compareTo(bs);
             return a.match.date.compareTo(b.match.date);
           });
@@ -89,10 +164,33 @@ class _FantasyTabState extends State<FantasyTab> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Pick 11 players, 100 credits. Captain scores 2x, vice-captain 1.5x. Points follow live scoring.',
+                    'Pick 8 players from either side, max 4 from one team. You can edit until the first ball. Points follow the live scorecard.',
                     style: theme.textTheme.bodyMedium
                         ?.copyWith(color: Colors.grey[600]),
                   ),
+                  const SizedBox(height: 8),
+                  Text(
+                    rules.summary,
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: Colors.grey[600]),
+                  ),
+                  if (isAdmin) ...[
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const FantasyScoringAdminScreen(),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.tune),
+                        label: const Text('Change scoring points'),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -135,10 +233,11 @@ class _FantasyTabState extends State<FantasyTab> {
                       itemCount: matches.length,
                       itemBuilder: (context, index) {
                         final item = matches[index];
-                        final score = _scoreFor(item, scores);
+                        final score = _scoreFor(item, scores, matches: fixtures);
                         return _MatchCard(
                           item: item,
                           score: score,
+                          rules: rules,
                           userId: auth.user?.uid,
                           fantasy: _fantasy,
                           onOpen: () {
@@ -148,6 +247,7 @@ class _FantasyTabState extends State<FantasyTab> {
                                   match: item.match,
                                   dayName: item.day.name,
                                   score: score,
+                                  fixtures: fixtures,
                                 ),
                               ),
                             );
@@ -157,6 +257,8 @@ class _FantasyTabState extends State<FantasyTab> {
                     ),
             ),
           ],
+        );
+      },
         );
       },
     );
@@ -172,6 +274,7 @@ class _FantasyMatch {
 class _MatchCard extends StatelessWidget {
   final _FantasyMatch item;
   final LiveScore score;
+  final FantasyScoringRules rules;
   final String? userId;
   final FantasyService fantasy;
   final VoidCallback onOpen;
@@ -179,6 +282,7 @@ class _MatchCard extends StatelessWidget {
   const _MatchCard({
     required this.item,
     required this.score,
+    required this.rules,
     required this.userId,
     required this.fantasy,
     required this.onOpen,
@@ -257,13 +361,20 @@ class _MatchCard extends StatelessWidget {
                 Text(
                   mine == null
                       ? (score.status == 'upcoming'
-                          ? 'Pick your XI • 100 credits'
-                          : 'No XI submitted')
+                          ? 'Pick 8 players • max 4 from one team'
+                          : 'No team submitted')
                       : points == null
-                          ? 'XI saved • C: ${mine.captain}'
-                          : '${points.toStringAsFixed(1)} pts • C: ${mine.captain}',
+                          ? 'Team saved • ${mine.players.length}/8'
+                          : '${points.toStringAsFixed(0)} pts • ${mine.players.length}/8',
                   style: TextStyle(color: Colors.grey[700]),
                 ),
+                if (PredictorEngine.firstBallBowled(score)) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '${score.team1} ${score.team1Runs}/${score.team1Wickets}  •  ${score.team2} ${score.team2Runs}/${score.team2Wickets}',
+                    style: TextStyle(color: Colors.grey[600], fontSize: 12),
+                  ),
+                ],
               ],
             ),
           ),
@@ -278,10 +389,21 @@ class _MatchCard extends StatelessWidget {
       builder: (context, snap) {
         final mine = snap.data;
         double? points;
-        if (mine != null && score.hasStarted) {
-          points = FantasyEngine.score(score, mine).total;
+        if (mine != null && PredictorEngine.firstBallBowled(score)) {
+          points = FantasyEngine.score(score, mine, rules: rules).total;
         }
-        return body(mine: mine, points: points);
+        if (mine == null || !score.isComplete) {
+          return body(mine: mine, points: points);
+        }
+        return StreamBuilder<FantasyMatchScore?>(
+          stream: fantasy.watchScore(item.match.id, userId!),
+          builder: (context, scoreSnap) {
+            return body(
+              mine: mine,
+              points: scoreSnap.data?.total ?? points,
+            );
+          },
+        );
       },
     );
   }

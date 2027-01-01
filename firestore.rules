@@ -152,10 +152,11 @@ service cloud.firestore {
       }
     }
 
-    // Dream11-style fantasy: lock entries once the live match has started
+    // Fantasy League: lock entries once the live match has started
     match /fantasy/{matchId} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create, update: if isAdmin() || request.auth != null;
+      allow delete: if isAdmin();
       match /entries/{userId} {
         allow read: if true;
         allow create, update: if request.auth != null
@@ -166,6 +167,10 @@ service cloud.firestore {
             get(/databases/$(database)/documents/liveScores/$(matchId)).data.status == 'upcoming'
           );
         allow delete: if isAdmin() || (request.auth != null && request.auth.uid == userId);
+      }
+      match /scores/{userId} {
+        allow read: if true;
+        allow write: if isAdmin();
       }
     }
   }

@@ -2,13 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../models/fantasy.dart';
+import '../../../models/fantasy_scoring_rules.dart';
 import '../../../models/live_score.dart';
+import '../../../models/team.dart';
 import '../../../models/tournament.dart';
 import '../../../providers/auction_provider.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../services/fantasy_engine.dart';
+import '../../../services/fantasy_scoring_service.dart';
 import '../../../services/fantasy_service.dart';
-import '../../../services/live_score_service.dart';
+import '../../../services/live_scorecard_feed.dart';
+import '../../../services/predictor_engine.dart';
 import '../../../services/team_roster_service.dart';
 import '../../../widgets/game_page.dart';
 
@@ -16,12 +20,14 @@ class FantasyTeamScreen extends StatefulWidget {
   final MatchInfo match;
   final String dayName;
   final LiveScore score;
+  final List<MatchInfo> fixtures;
 
   const FantasyTeamScreen({
     super.key,
     required this.match,
     required this.dayName,
     required this.score,
+    this.fixtures = const [],
   });
 
   @override
@@ -30,18 +36,21 @@ class FantasyTeamScreen extends StatefulWidget {
 
 class _FantasyTeamScreenState extends State<FantasyTeamScreen> {
   final _fantasy = FantasyService();
-  final _scores = LiveScoreService();
+  final _scoring = FantasyScoringService();
   final _roster = TeamRosterService();
+  late final Stream<Map<String, LiveScore>> _scoreStream;
+  late final Stream<FantasyScoringRules> _rulesStream;
   FantasyEntry? _draft;
   List<FantasyPlayer> _pool = [];
   bool _loading = true;
   bool _saving = false;
-  String _roleFilter = 'ALL';
   String? _teamFilter;
 
   @override
   void initState() {
     super.initState();
+    _scoreStream = LiveScorecardFeed().watch();
+    _rulesStream = _scoring.watchRules();
     _boot();
   }
 
@@ -54,14 +63,7 @@ class _FantasyTeamScreenState extends State<FantasyTeamScreen> {
     final saved = await _fantasy.watchEntry(widget.match.id, uid).first;
     if (!mounted) return;
     final score = widget.score;
-    final pool = FantasyEngine.poolFor(
-      team1: score.team1,
-      team2: score.team2,
-      roster: _roster,
-      auctionTeams: auction.teams,
-      team1Squad: score.team1Squad,
-      team2Squad: score.team2Squad,
-    );
+    final pool = _poolFor(score, auction.teams);
     setState(() {
       _pool = pool;
       _draft = saved ??
@@ -74,68 +76,47 @@ class _FantasyTeamScreenState extends State<FantasyTeamScreen> {
     });
   }
 
-  FantasyPlayer _fromPool(FantasyPlayer player) {
-    for (final selected in _draft?.players ?? const <FantasyPlayer>[]) {
-      if (selected.name == player.name) return selected;
-    }
-    return player;
+  List<FantasyPlayer> _poolFor(LiveScore score, List<Team> auctionTeams) {
+    return FantasyEngine.poolFor(
+      team1: score.team1,
+      team2: score.team2,
+      roster: _roster,
+      auctionTeams: auctionTeams,
+      team1Squad: FantasyEngine.namesOnScorecard(score, score.team1),
+      team2Squad: FantasyEngine.namesOnScorecard(score, score.team2),
+    );
   }
 
   void _toggle(FantasyPlayer player) {
     final draft = _draft;
     if (draft == null) return;
-    final exists = draft.players.any((p) => p.name == player.name);
+    final exists =
+        draft.players.any((p) => FantasyEngine.samePlayer(p.name, player.name));
     var players = List<FantasyPlayer>.from(draft.players);
-    var captain = draft.captain;
-    var vc = draft.viceCaptain;
     if (exists) {
-      players.removeWhere((p) => p.name == player.name);
-      if (captain == player.name) captain = '';
-      if (vc == player.name) vc = '';
+      players.removeWhere((p) => FantasyEngine.samePlayer(p.name, player.name));
     } else {
       if (players.length >= FantasyEngine.squadSize) return;
+      final fromTeam =
+          players.where((p) => p.team == player.team).length;
+      if (fromTeam >= FantasyEngine.maxFromTeam) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Maximum ${FantasyEngine.maxFromTeam} players from ${player.team}',
+            ),
+          ),
+        );
+        return;
+      }
       players.add(player);
     }
     setState(() {
-      _draft = draft.copyWith(
-        players: players,
-        captain: captain,
-        viceCaptain: vc,
-      );
+      _draft = draft.copyWith(players: players);
     });
   }
 
-  void _setRole(FantasyPlayer player, String role) {
-    final draft = _draft;
-    if (draft == null) return;
-    setState(() {
-      _draft = draft.copyWith(
-        players: draft.players
-            .map((p) => p.name == player.name ? p.copyWith(role: role) : p)
-            .toList(),
-      );
-    });
-  }
-
-  void _setCaptain(String name, {required bool vice}) {
-    final draft = _draft;
-    if (draft == null) return;
-    setState(() {
-      if (vice) {
-        _draft = draft.copyWith(
-          viceCaptain: name,
-          captain: draft.captain == name ? '' : draft.captain,
-        );
-      } else {
-        _draft = draft.copyWith(
-          captain: name,
-          viceCaptain: draft.viceCaptain == name ? '' : draft.viceCaptain,
-        );
-      }
-    });
-  }
-
-  Future<void> _save() async {
+  Future<void> _save(LiveScore score) async {
     final draft = _draft;
     if (draft == null) return;
     final error = FantasyEngine.validate(draft);
@@ -145,15 +126,24 @@ class _FantasyTeamScreenState extends State<FantasyTeamScreen> {
     }
     setState(() => _saving = true);
     try {
-      await _fantasy.saveEntry(draft);
+      await _fantasy.saveEntry(
+        draft,
+        team1: score.team1,
+        team2: score.team2,
+        date: widget.match.date,
+        time: widget.match.time,
+        liveMatchId: score.matchId,
+      );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Fantasy XI saved')),
+        const SnackBar(
+          content: Text('Fantasy team saved. You can edit until the first ball.'),
+        ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not save XI: $e')),
+        SnackBar(content: Text('Could not save team: $e')),
       );
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -162,12 +152,26 @@ class _FantasyTeamScreenState extends State<FantasyTeamScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<LiveScore?>(
-      stream: _scores.watchScore(widget.match.id),
+    return StreamBuilder<FantasyScoringRules>(
+      stream: _rulesStream,
+      builder: (context, rulesSnap) {
+        final rules = rulesSnap.data ?? FantasyScoringRules.defaults;
+        return StreamBuilder<Map<String, LiveScore>>(
+      stream: _scoreStream,
       builder: (context, snap) {
-        final score = snap.data ?? widget.score;
-        final locked =
-            score.status == 'live' || score.status == 'completed';
+        final scores = snap.data ?? {};
+        final fixtures =
+            widget.fixtures.isEmpty ? [widget.match] : widget.fixtures;
+        final linked = PredictorEngine.linkedScores(
+          matches: fixtures,
+          scores: scores,
+        );
+        final score = linked[widget.match.id] ??
+            scores[widget.match.id] ??
+            widget.score;
+        final locked = PredictorEngine.firstBallBowled(score);
+        final auction = Provider.of<AuctionProvider>(context);
+        final pool = _loading ? _pool : _poolFor(score, auction.teams);
         return Scaffold(
           appBar: GameAppBar(
             title: '${score.team1} vs ${score.team2}',
@@ -180,6 +184,7 @@ class _FantasyTeamScreenState extends State<FantasyTeamScreen> {
                       score: score,
                       draft: _draft!,
                       locked: locked,
+                      rules: rules,
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
@@ -187,19 +192,6 @@ class _FantasyTeamScreenState extends State<FantasyTeamScreen> {
                         spacing: 8,
                         runSpacing: 4,
                         children: [
-                          ChoiceChip(
-                            label: const Text('All'),
-                            selected: _roleFilter == 'ALL',
-                            onSelected: (_) =>
-                                setState(() => _roleFilter = 'ALL'),
-                          ),
-                          for (final role in FantasyEngine.roles)
-                            ChoiceChip(
-                              label: Text(role),
-                              selected: _roleFilter == role,
-                              onSelected: (_) =>
-                                  setState(() => _roleFilter = role),
-                            ),
                           ChoiceChip(
                             label: Text(score.team1),
                             selected: _teamFilter == score.team1,
@@ -225,36 +217,31 @@ class _FantasyTeamScreenState extends State<FantasyTeamScreen> {
                               score: score,
                               draft: _draft!,
                               fantasy: _fantasy,
+                              rules: rules,
                             )
                           : Column(
                               children: [
-                                if (_pool.length < FantasyEngine.squadSize)
+                                if (pool.length < FantasyEngine.squadSize)
                                   Padding(
                                     padding: const EdgeInsets.fromLTRB(
                                         16, 8, 16, 0),
                                     child: Text(
-                                      'Only ${_pool.length} players listed for this match so far. Squads fill in from auction and the live scorecard.',
+                                      'Only ${pool.length} players listed for this match so far. Squads fill in from auction and the live scorecard.',
                                       style: TextStyle(color: Colors.grey[700]),
                                     ),
                                   ),
                                 Expanded(
                                   child: _PlayerList(
-                                    pool: _pool.where((p) {
+                                    pool: pool.where((p) {
                                       if (_teamFilter != null &&
                                           p.team != _teamFilter) {
                                         return false;
                                       }
-                                      if (_roleFilter == 'ALL') return true;
-                                      final selected = _draft!.players
-                                          .any((s) => s.name == p.name);
-                                      if (!selected) return true;
-                                      return _fromPool(p).role == _roleFilter;
+                                      return true;
                                     }).toList(),
                                     draft: _draft!,
                                     locked: locked,
                                     onToggle: _toggle,
-                                    onRole: _setRole,
-                                    onCaptain: _setCaptain,
                                   ),
                                 ),
                               ],
@@ -267,7 +254,7 @@ class _FantasyTeamScreenState extends State<FantasyTeamScreen> {
                           child: SizedBox(
                             width: double.infinity,
                             child: FilledButton.icon(
-                              onPressed: _saving ? null : _save,
+                              onPressed: _saving ? null : () => _save(score),
                               icon: _saving
                                   ? const SizedBox(
                                       width: 16,
@@ -277,13 +264,19 @@ class _FantasyTeamScreenState extends State<FantasyTeamScreen> {
                                       ),
                                     )
                                   : const Icon(Icons.save),
-                              label: const Text('Save XI'),
+                              label: Text(
+                                _draft!.players.length == FantasyEngine.squadSize
+                                    ? 'Save team'
+                                    : 'Pick ${FantasyEngine.squadSize} players',
+                              ),
                             ),
                           ),
                         ),
                       ),
                   ],
                 ),
+        );
+      },
         );
       },
     );
@@ -294,17 +287,24 @@ class _Header extends StatelessWidget {
   final LiveScore score;
   final FantasyEntry draft;
   final bool locked;
+  final FantasyScoringRules rules;
 
   const _Header({
     required this.score,
     required this.draft,
     required this.locked,
+    required this.rules,
   });
 
   @override
   Widget build(BuildContext context) {
-    final remaining = FantasyEngine.budget - draft.spent;
-    final result = score.hasStarted ? FantasyEngine.score(score, draft) : null;
+    final result = PredictorEngine.firstBallBowled(score)
+        ? FantasyEngine.score(score, draft, rules: rules)
+        : null;
+    final team1Count =
+        draft.players.where((player) => player.team == score.team1).length;
+    final team2Count =
+        draft.players.where((player) => player.team == score.team2).length;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -313,7 +313,7 @@ class _Header extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            locked ? 'TEAM LOCKED' : 'CREATE YOUR XI',
+            locked ? 'TEAM LOCKED' : 'CREATE YOUR TEAM',
             style: const TextStyle(
               color: Colors.white70,
               fontSize: 11,
@@ -321,20 +321,29 @@ class _Header extends StatelessWidget {
               fontWeight: FontWeight.bold,
             ),
           ),
+          if (PredictorEngine.firstBallBowled(score)) ...[
+            const SizedBox(height: 6),
+            Text(
+              '${score.team1} ${score.team1Runs}/${score.team1Wickets} (${score.team1Overs})  •  ${score.team2} ${score.team2Runs}/${score.team2Wickets} (${score.team2Overs})',
+              style: const TextStyle(color: Colors.white, fontSize: 12),
+            ),
+          ],
           const SizedBox(height: 8),
           Row(
             children: [
               _stat('${draft.players.length}/${FantasyEngine.squadSize}', 'Players'),
-              _stat(remaining.toStringAsFixed(1), 'Credits left'),
+              _stat('$team1Count-$team2Count', 'Team split'),
               _stat(
-                result == null ? '-' : result.total.toStringAsFixed(1),
+                result == null ? '-' : result.total.toStringAsFixed(0),
                 'Points',
               ),
             ],
           ),
           const SizedBox(height: 8),
           Text(
-            'WK 1-4 • BAT 3-6 • AR 1-4 • BOWL 3-6 • Max 7 from one team',
+            locked
+                ? 'Points update live from the Live scorecard'
+                : '8 players from either side • Max 4 from one team • Edit until the first ball',
             style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 11),
           ),
         ],
@@ -367,16 +376,12 @@ class _PlayerList extends StatelessWidget {
   final FantasyEntry draft;
   final bool locked;
   final ValueChanged<FantasyPlayer> onToggle;
-  final void Function(FantasyPlayer player, String role) onRole;
-  final void Function(String name, {required bool vice}) onCaptain;
 
   const _PlayerList({
     required this.pool,
     required this.draft,
     required this.locked,
     required this.onToggle,
-    required this.onRole,
-    required this.onCaptain,
   });
 
   @override
@@ -397,75 +402,22 @@ class _PlayerList extends StatelessWidget {
       itemCount: pool.length,
       itemBuilder: (context, index) {
         final player = pool[index];
-        final selected = draft.players.any((p) => p.name == player.name);
-        final current = selected
-            ? draft.players.firstWhere((p) => p.name == player.name)
-            : player;
+        final selected = draft.players
+            .any((p) => FantasyEngine.samePlayer(p.name, player.name));
         return Card(
           color: selected ? Colors.orange.shade50 : null,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-            child: Column(
-              children: [
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    player.name,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: Text('${player.team} • ${current.credits} cr'),
-                  trailing: IconButton(
-                    icon: Icon(
-                      selected ? Icons.remove_circle : Icons.add_circle,
-                      color: selected ? Colors.red : Colors.green,
-                    ),
-                    onPressed: locked ? null : () => onToggle(current),
-                  ),
-                ),
-                if (selected)
-                  Wrap(
-                    spacing: 4,
-                    runSpacing: 0,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      for (final role in FantasyEngine.roles)
-                        ChoiceChip(
-                          label: Text(role, style: const TextStyle(fontSize: 11)),
-                          selected: current.role == role,
-                          visualDensity: VisualDensity.compact,
-                          onSelected: locked ? null : (_) => onRole(current, role),
-                        ),
-                      TextButton(
-                        onPressed: locked
-                            ? null
-                            : () => onCaptain(current.name, vice: false),
-                        child: Text(
-                          draft.captain == current.name ? 'C' : 'Make C',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: draft.captain == current.name
-                                ? Colors.deepOrange
-                                : null,
-                          ),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: locked
-                            ? null
-                            : () => onCaptain(current.name, vice: true),
-                        child: Text(
-                          draft.viceCaptain == current.name ? 'VC' : 'Make VC',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: draft.viceCaptain == current.name
-                                ? Colors.indigo
-                                : null,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
+          child: ListTile(
+            title: Text(
+              player.name,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            subtitle: Text(player.team),
+            trailing: IconButton(
+              icon: Icon(
+                selected ? Icons.remove_circle : Icons.add_circle,
+                color: selected ? Colors.red : Colors.green,
+              ),
+              onPressed: locked ? null : () => onToggle(player),
             ),
           ),
         );
@@ -478,72 +430,95 @@ class _LockedView extends StatelessWidget {
   final LiveScore score;
   final FantasyEntry draft;
   final FantasyService fantasy;
+  final FantasyScoringRules rules;
 
   const _LockedView({
     required this.score,
     required this.draft,
     required this.fantasy,
+    required this.rules,
   });
 
   @override
   Widget build(BuildContext context) {
-    final result = FantasyEngine.score(score, draft);
-    return StreamBuilder<List<FantasyEntry>>(
-      stream: fantasy.watchEntries(score.matchId),
-      builder: (context, snap) {
-        final entries = [...(snap.data ?? [])];
-        entries.sort((a, b) {
-          final pa = FantasyEngine.score(score, a).total;
-          final pb = FantasyEngine.score(score, b).total;
-          return pb.compareTo(pa);
-        });
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text(
-              'Your XI  •  ${result.total.toStringAsFixed(1)} pts',
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-            ),
-            const SizedBox(height: 8),
-            ...draft.players.map((player) {
-              final pts = result.byPlayer[player.name];
-              final tag = player.name == draft.captain
-                  ? 'C'
-                  : player.name == draft.viceCaptain
-                      ? 'VC'
-                      : player.role;
-              return ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text('${player.name}  ($tag)'),
-                subtitle: Text(pts?.breakdown.join(' • ') ?? player.team),
-                trailing: Text(
-                  (pts?.points ?? 0).toStringAsFixed(1),
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+    final liveResult = FantasyEngine.score(score, draft, rules: rules);
+    return StreamBuilder<List<FantasyMatchScore>>(
+      stream: fantasy.watchScores(draft.matchId),
+      builder: (context, scoreSnap) {
+        final stored = {
+          for (final item in scoreSnap.data ?? const <FantasyMatchScore>[])
+            item.userId: item,
+        };
+        final useStored = score.isComplete && stored.isNotEmpty;
+        final yourTotal = useStored
+            ? (stored[draft.userId]?.total ?? liveResult.total)
+            : liveResult.total;
+        return StreamBuilder<List<FantasyEntry>>(
+          stream: fantasy.watchEntries(draft.matchId),
+          builder: (context, snap) {
+            final entries = [...(snap.data ?? [])];
+            entries.sort((a, b) {
+              final pa = useStored
+                  ? (stored[a.userId]?.total ??
+                      FantasyEngine.score(score, a, rules: rules).total)
+                  : FantasyEngine.score(score, a, rules: rules).total;
+              final pb = useStored
+                  ? (stored[b.userId]?.total ??
+                      FantasyEngine.score(score, b, rules: rules).total)
+                  : FantasyEngine.score(score, b, rules: rules).total;
+              return pb.compareTo(pa);
+            });
+            return ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Text(
+                  'Your team  •  ${yourTotal.toStringAsFixed(0)} pts',
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                 ),
-              );
-            }),
-            const SizedBox(height: 16),
-            const Text(
-              'Match leaderboard',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-            ),
-            const SizedBox(height: 8),
-            if (entries.isEmpty)
-              const Text('No other teams yet.')
-            else
-              ...entries.asMap().entries.map((row) {
-                final pts = FantasyEngine.score(score, row.value).total;
-                return ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: CircleAvatar(child: Text('${row.key + 1}')),
-                  title: Text(row.value.userName),
-                  trailing: Text(
-                    pts.toStringAsFixed(1),
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                );
-              }),
-          ],
+                const SizedBox(height: 8),
+                ...draft.players.map((player) {
+                  final pts = liveResult.byPlayer[player.name];
+                  final storedPts = stored[draft.userId]?.byPlayer[player.name];
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(player.name),
+                    subtitle: Text(pts?.breakdown.join(' • ') ?? player.team),
+                    trailing: Text(
+                      (useStored ? (storedPts ?? pts?.points ?? 0) : (pts?.points ?? 0))
+                          .toStringAsFixed(0),
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  );
+                }),
+                const SizedBox(height: 16),
+                const Text(
+                  'Match leaderboard',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                ),
+                const SizedBox(height: 8),
+                if (entries.isEmpty)
+                  const Text('No other teams yet.')
+                else
+                  ...entries.asMap().entries.map((row) {
+                    final pts = useStored
+                        ? (stored[row.value.userId]?.total ??
+                            FantasyEngine.score(score, row.value, rules: rules)
+                                .total)
+                        : FantasyEngine.score(score, row.value, rules: rules)
+                            .total;
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(child: Text('${row.key + 1}')),
+                      title: Text(row.value.userName),
+                      trailing: Text(
+                        pts.toStringAsFixed(0),
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    );
+                  }),
+              ],
+            );
+          },
         );
       },
     );

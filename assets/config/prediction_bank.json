@@ -113,14 +113,6 @@
       "category": "Dismissals"
     },
     {
-      "id": "pb_q15",
-      "question": "Will there be a maiden over in the match?",
-      "options": ["Yes", "No"],
-      "correctAnswer": "No",
-      "points": 10,
-      "category": "Bowling"
-    },
-    {
       "id": "pb_q16",
       "question": "Total extras (wides, no balls, byes) in the match?",
       "options": ["0-2", "3-5", "6-8","9+"],
@@ -229,14 +221,6 @@
       "question": "Will any player score 0 runs in the match?",
       "options": ["Yes", "No"],
       "correctAnswer": "No",
-      "points": 10,
-      "category": "Batting"
-    },
-    {
-      "id": "pb_q30",
-      "question": "Will there be back-to-back sixes in the match?",
-      "options": ["Yes", "No"],
-      "correctAnswer": "Yes",
       "points": 10,
       "category": "Batting"
     }

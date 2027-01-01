@@ -78,6 +78,28 @@ class LeaderboardService {
     }
   }
 
+  Stream<List<LeaderboardEntry>> watchPredictorLeaderboard() {
+    return _firestore.collection('predictorScores').snapshots().map((snapshot) {
+      final entries = snapshot.docs.map((doc) {
+        final data = doc.data();
+        final rawTime = data['timestamp'];
+        return LeaderboardEntry(
+          userId: data['userId'] as String? ?? doc.id,
+          userName: data['userName'] as String? ?? 'Player',
+          score: (data['score'] as num?)?.toInt() ?? 0,
+          timestamp: rawTime is Timestamp ? rawTime.toDate() : DateTime.now(),
+          tournamentId: 'overall',
+        );
+      }).toList()
+        ..sort((a, b) {
+          final scoreCompare = b.score.compareTo(a.score);
+          if (scoreCompare != 0) return scoreCompare;
+          return a.timestamp.compareTo(b.timestamp);
+        });
+      return entries;
+    });
+  }
+
   /// Returns a cumulative leaderboard across all tournaments,
   /// aggregating scores per userId.
   Future<List<LeaderboardEntry>> getCumulativeLeaderboard() async {

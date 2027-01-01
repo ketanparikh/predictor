@@ -80,11 +80,38 @@ export const reconcileMatchOutcome = onDocumentWritten(
       // Write per-match score for auditing
       await userScoreDocRef.set(
         {
+          userId,
+          matchId,
+          tournamentId,
           matchScore: newMatchScore,
           computedAt: admin.firestore.FieldValue.serverTimestamp(),
         },
         { merge: true }
       );
+
+      const overallRef = db.collection('predictorScores').doc(userId);
+      await db.runTransaction(async (trx) => {
+        const snap = await trx.get(overallRef);
+        const matches = {
+          ...((snap.data()?.matches as Record<string, number> | undefined) || {}),
+        };
+        matches[matchId] = newMatchScore;
+        const total = Object.values(matches).reduce(
+          (sum, value) => sum + (Number(value) || 0),
+          0,
+        );
+        trx.set(
+          overallRef,
+          {
+            userId,
+            userName: pred.userName || userId,
+            score: total,
+            matches,
+            timestamp: admin.firestore.FieldValue.serverTimestamp(),
+          },
+          { merge: true },
+        );
+      });
 
       // Transactionally update tournament leaderboard total
       const leaderboardId = `${tournamentId}_${userId}`;

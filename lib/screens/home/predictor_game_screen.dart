@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import '../../providers/game_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/admin_provider.dart';
+import '../../models/live_score.dart';
+import '../../services/live_score_service.dart';
 import '../../services/prediction_service.dart';
 import '../../models/tournament.dart';
 import '../leaderboard/leaderboard_screen.dart';
@@ -16,6 +18,10 @@ class PredictorGameScreen extends StatefulWidget {
 
 class _PredictorGameScreenState extends State<PredictorGameScreen> {
   bool _showGameMode = false;
+  final _liveScores = LiveScoreService();
+  late final Stream<Map<String, LiveScore>> _scoreStream =
+      _liveScores.watchScores();
+  String? _loadedUserId;
 
   void _startGame(BuildContext context) {
     final gameProvider = Provider.of<GameProvider>(context, listen: false);
@@ -31,7 +37,18 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
       return;
     }
     
-    // Game is enabled until the first match starts (no freeze check needed)
+    final match = gameProvider.selectedMatch;
+    if (match != null &&
+        gameProvider.isMatchLocked(match) &&
+        !gameProvider.isMatchCompleted(match.id)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('This match is locked after the first ball.'),
+        ),
+      );
+      return;
+    }
+
     gameProvider.startGame();
   }
 
@@ -41,17 +58,28 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
     final userName = authProvider.user?.displayName ??
         authProvider.user?.email?.split('@').first ??
         'User';
-    final tournamentId = Provider.of<GameProvider>(context, listen: false)
+    final selectedMatch =
+        Provider.of<GameProvider>(context, listen: false).selectedMatch;
+    final tournamentId = selectedMatch?.category ??
+        Provider.of<GameProvider>(context, listen: false)
             .selectedTournament
             ?.id ??
         'unknown';
-    final matchId =
-        Provider.of<GameProvider>(context, listen: false).selectedMatch?.id ??
-            'unknown';
+    final matchId = selectedMatch?.id ?? 'unknown';
 
     if (userId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Not signed in. Cannot submit.')),
+      );
+      return false;
+    }
+
+    final gpLock = Provider.of<GameProvider>(context, listen: false);
+    if (selectedMatch != null && gpLock.isMatchLocked(selectedMatch)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('This match is locked after the first ball.'),
+        ),
       );
       return false;
     }
@@ -67,6 +95,8 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
         matchId: matchId,
         answers: Map<String, String>.from(gp.userAnswers),
         submittedAt: DateTime.now(),
+        questionIds: gp.questions.map((q) => q.id).toList(),
+        category: selectedMatch?.category,
       );
       return true;
     } catch (e) {
@@ -82,18 +112,27 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
     final adminProvider = Provider.of<AdminProvider>(context);
 
     // Game is now available for all users
-    return Consumer<GameProvider>(
+    return StreamBuilder<Map<String, LiveScore>>(
+      stream: _scoreStream,
+      builder: (context, scoreSnap) {
+        final scores = scoreSnap.data ?? {};
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          Provider.of<GameProvider>(context, listen: false)
+              .updateLiveScores(scores);
+        });
+        return Consumer<GameProvider>(
       builder: (context, gameProvider, child) {
         // Ensure completed matches and playable tournaments are loaded for this user
         final auth = Provider.of<AuthProvider>(context);
-        if (auth.user != null && gameProvider.tournamentsLoaded) {
+        if (auth.user != null &&
+            gameProvider.tournamentsLoaded &&
+            _loadedUserId != auth.user!.uid) {
           WidgetsBinding.instance.addPostFrameCallback((_) async {
             final gp = Provider.of<GameProvider>(context, listen: false);
-            // Reload playable tournaments to get latest admin settings
             await gp.loadPlayableTournaments();
-            if (gp.completedMatchIds.isEmpty) {
-              await gp.loadCompletedMatchesForUser(auth.user!.uid);
-            }
+            await gp.loadCompletedMatchesForUser(auth.user!.uid);
+            if (mounted) _loadedUserId = auth.user!.uid;
           });
         }
 
@@ -102,11 +141,13 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
           return _buildMainMenu(context, gameProvider.tournamentsLoaded);
         }
 
-        // Step 1: Choose Tournament (when game mode is active)
+        // Step 1: Choose category from the JCPL 4 schedule
         if (gameProvider.selectedTournament == null) {
-          // Show all tournaments, but grey out non-playable ones for non-admin users
           return _buildTournamentList(
-              context, gameProvider.tournaments, gameProvider.tournamentsLoaded, adminProvider.isAdmin);
+              context,
+              gameProvider.predictorCategories,
+              gameProvider.tournamentsLoaded,
+              adminProvider.isAdmin);
         }
 
         // Step 2: Choose Match within Tournament
@@ -120,6 +161,8 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
         }
 
         return _buildGameScreen(context);
+      },
+        );
       },
     );
   }
@@ -512,7 +555,7 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
                 context,
                 Icons.lock_clock,
                 'Freeze Time',
-                'Game submissions are frozen before the first match of the day starts. Once the first match begins, you cannot submit new predictions for that day. Submit predictions for all matches of the day before the freeze time.',
+                'Each match locks after the first ball is recorded on the Live tab. Submit predictions for a match before that first ball.',
                 Colors.orange,
               ),
               const SizedBox(height: 16),
@@ -536,7 +579,7 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
                 context,
                 Icons.schedule,
                 'Match Selection',
-                'You can only play matches for days that are enabled by the admin. Days that have already started will be greyed out and unavailable.',
+                'Pick a category, then a match from the JCPL 4 schedule. Each match stays open until the first ball is recorded on the Live tab.',
                 Colors.blue,
               ),
               const SizedBox(height: 16),
@@ -544,7 +587,7 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
                 context,
                 Icons.quiz,
                 'Questions',
-                'Each match has 8 randomly selected questions.',
+                'Each match has 5 questions picked from the question bank. Every player sees the same 5 questions for that match.',
                 Colors.purple,
               ),
             ],
@@ -908,7 +951,7 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
                 onPressed: () => setState(() => _showGameMode = false),
               ),
               Text(
-                'Select Day',
+                'Select Category',
                 style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
@@ -924,13 +967,9 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
             itemCount: tournaments.length,
             itemBuilder: (context, index) {
               final t = tournaments[index];
-              final isPast = gameProvider.isTournamentFirstMatchPast(t);
-              
-              // Check if tournament is playable (for non-admin users)
-              final isPlayable = isAdmin || gameProvider.isTournamentPlayable(t);
-              
-              // Tournament should be greyed out if: past OR not playable
-              final shouldGreyOut = isPast || !isPlayable;
+              final isPast = false;
+              final isPlayable = true;
+              final shouldGreyOut = false;
               
               return Opacity(
                 opacity: shouldGreyOut ? 0.4 : 1.0, // More visible grey-out
@@ -1105,14 +1144,9 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
             itemBuilder: (context, index) {
               final m = tournament.matches[index];
               final completed = gameProvider.isMatchCompleted(m.id);
-              final hasStarted = gameProvider.isMatchStarted(m);
-              
-              // Allow play if match hasn't started (even if previously completed)
-              // This allows users to resubmit predictions until the match starts
-              final canPlay = !hasStarted;
-              
-              // Show "Done" only if completed AND match has started
-              final showDone = completed && hasStarted;
+              final hasStarted = gameProvider.isMatchLocked(m);
+              final canPlay = !hasStarted || completed;
+              final showDone = completed;
               
               // Debug logging
               print('[MatchList] ${m.id}: completed=$completed, started=$hasStarted, canPlay=$canPlay, showDone=$showDone');
@@ -1127,6 +1161,16 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
                           final gp =
                               Provider.of<GameProvider>(context, listen: false);
                           await gp.selectMatch(m);
+                          final uid = Provider.of<AuthProvider>(context,
+                                  listen: false)
+                              .user
+                              ?.uid;
+                          if (uid != null) {
+                            await gp.restoreSavedPrediction(
+                              userId: uid,
+                              match: m,
+                            );
+                          }
                         }
                       : null,
                   child: Padding(
@@ -1473,8 +1517,57 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
                                 ],
                               ),
                             ),
+                          if (gameProvider.isMatchCompleted(match.id)) ...[
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 16),
+                              child: Text(
+                                gameProvider.officialScoreFor(match.id) == null
+                                    ? 'Your predictions are saved and will stay after login. Official score updates when results are entered.'
+                                    : 'Official score: ${gameProvider.officialScoreFor(match.id)} points',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: Colors.green.shade700,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            ...gameProvider.questions.map((question) {
+                              final answer =
+                                  gameProvider.userAnswers[question.id];
+                              if (answer == null) {
+                                return const SizedBox.shrink();
+                              }
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    '${question.question}\n$answer',
+                                    style: TextStyle(
+                                      color: Colors.grey.shade800,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }),
+                          ]
+                          else if (gameProvider.isMatchLocked(match))
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 16),
+                              child: Text(
+                                'Locked after the first ball on the Live tab.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: Colors.orange.shade800,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
                           ElevatedButton.icon(
-                            onPressed: gameProvider.questions.isEmpty
+                            onPressed: gameProvider.questions.isEmpty ||
+                                    gameProvider.isMatchCompleted(match.id) ||
+                                    gameProvider.isMatchLocked(match)
                                 ? null
                                 : () => _startGame(context),
                             icon: const Icon(Icons.play_arrow, size: 28),

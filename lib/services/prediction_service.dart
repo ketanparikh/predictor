@@ -10,6 +10,8 @@ class PredictionService {
     required String matchId,
     required Map<String, String> answers,
     required DateTime submittedAt,
+    List<String> questionIds = const [],
+    String? category,
   }) async {
     // Store predictions under tournament/match for backend aggregation
     final predictionDoc = _db
@@ -31,6 +33,8 @@ class PredictionService {
         'tournamentId': tournamentId,
         'matchId': matchId,
         'answers': answers,
+        'questionIds': questionIds,
+        if (category != null) 'category': category,
         'submittedAt': Timestamp.fromDate(submittedAt),
       }, SetOptions(merge: true));
     } catch (e) {
@@ -38,6 +42,46 @@ class PredictionService {
       print('Failed to save prediction: $e');
       rethrow;
     }
+  }
+
+  Future<Map<String, String>?> loadUserPrediction({
+    required String tournamentId,
+    required String matchId,
+    required String userId,
+  }) async {
+    final snap = await _db
+        .collection('tournaments')
+        .doc(tournamentId)
+        .collection('matches')
+        .doc(matchId)
+        .collection('predictions')
+        .doc(userId)
+        .get();
+    if (!snap.exists) return null;
+    final raw = snap.data()?['answers'];
+    if (raw is! Map) return null;
+    return {
+      for (final entry in raw.entries) '${entry.key}': '${entry.value}',
+    };
+  }
+
+  Future<Map<String, String>?> loadOutcome({
+    required String tournamentId,
+    required String matchId,
+  }) async {
+    final snap = await _db
+        .collection('tournaments')
+        .doc(tournamentId)
+        .collection('matches')
+        .doc(matchId)
+        .collection('meta')
+        .doc('outcome')
+        .get();
+    final raw = snap.data()?['correctAnswers'];
+    if (raw is! Map) return null;
+    return {
+      for (final entry in raw.entries) '${entry.key}': '${entry.value}',
+    };
   }
 }
 

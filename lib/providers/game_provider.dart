@@ -1,13 +1,15 @@
 import 'dart:convert';
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../models/question.dart';
 import '../models/tournament.dart';
+import '../models/live_score.dart';
 import '../services/match_status_service.dart';
 import '../services/fixture_tournament_service.dart';
 import '../services/game_config_service.dart';
+import '../services/prediction_service.dart';
+import '../services/predictor_engine.dart';
 
 class GameProvider with ChangeNotifier {
   List<Question> _questions = [];
@@ -26,6 +28,9 @@ class GameProvider with ChangeNotifier {
   bool _testUnblock = false;
   Set<String> _playableTournamentIds = {}; // controlled by admin
   bool _playableTournamentsLoaded = false; // track if config has been loaded
+  Map<String, LiveScore> _liveScores = {};
+  final Map<String, int> _officialScores = {};
+  final PredictionService _predictionService = PredictionService();
 
   List<Question> get questions => _questions;
   Map<String, String> get userAnswers => _userAnswers;
@@ -46,6 +51,10 @@ class GameProvider with ChangeNotifier {
   bool get testUnblock => _testUnblock;
   Set<String> get playableTournamentIds => _playableTournamentIds;
   bool get playableTournamentsLoaded => _playableTournamentsLoaded;
+  List<Tournament> get predictorCategories =>
+      PredictorEngine.categoriesFromDays(_tournaments);
+  Map<String, LiveScore> get liveScores => _liveScores;
+  int? officialScoreFor(String matchId) => _officialScores[matchId];
 
   Future<void> loadTournaments() async {
     try {
@@ -224,9 +233,7 @@ class GameProvider with ChangeNotifier {
           .map((q) => Question.fromJson(q as Map<String, dynamic>))
           .toList();
 
-      // Randomly pick up to 8 questions from the bank for this match
-      rawQuestions.shuffle(Random(match.id.hashCode));
-      rawQuestions = rawQuestions.take(8).toList();
+      rawQuestions = PredictorEngine.pickForMatch(rawQuestions, match.id);
 
       if (team1Name == null && team2Name == null) {
         _questions = rawQuestions;
@@ -289,6 +296,71 @@ class GameProvider with ChangeNotifier {
   bool isMatchCompleted(String matchId) {
     if (_testUnblock) return false;
     return _completedMatchIds.contains(matchId);
+  }
+
+  void updateLiveScores(Map<String, LiveScore> scores) {
+    if (_sameLiveLocks(_liveScores, scores)) return;
+    _liveScores = scores;
+    notifyListeners();
+  }
+
+  bool _sameLiveLocks(
+    Map<String, LiveScore> previous,
+    Map<String, LiveScore> next,
+  ) {
+    if (previous.length != next.length) return false;
+    for (final entry in next.entries) {
+      final old = previous[entry.key];
+      if (old == null) return false;
+      if (PredictorEngine.firstBallBowled(old) !=
+          PredictorEngine.firstBallBowled(entry.value)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  bool isMatchLocked(MatchInfo match) {
+    final linked = PredictorEngine.linkedScores(
+      matches: [
+        for (final tournament in _tournaments) ...tournament.matches,
+      ],
+      scores: _liveScores,
+    );
+    return PredictorEngine.firstBallBowled(linked[match.id]);
+  }
+
+  Future<void> restoreSavedPrediction({
+    required String userId,
+    required MatchInfo match,
+  }) async {
+    final tournamentId = match.category ?? _selectedTournament?.id ?? '';
+    if (tournamentId.isEmpty) return;
+    try {
+      final saved = await _predictionService.loadUserPrediction(
+        tournamentId: tournamentId,
+        matchId: match.id,
+        userId: userId,
+      );
+      if (saved == null || saved.isEmpty) return;
+      _userAnswers = saved;
+      _completedMatchIds.add(match.id);
+      final outcome = await _predictionService.loadOutcome(
+        tournamentId: tournamentId,
+        matchId: match.id,
+      );
+      if (outcome != null && outcome.isNotEmpty) {
+        _officialScores[match.id] = PredictorEngine.scoreAnswers(
+          answers: saved,
+          correctAnswers: outcome,
+        );
+      } else {
+        _officialScores.remove(match.id);
+      }
+      notifyListeners();
+    } catch (e) {
+      print('Error restoring prediction for ${match.id}: $e');
+    }
   }
 
   /// Checks if a specific match has started (current time >= match start time).
@@ -363,10 +435,7 @@ class GameProvider with ChangeNotifier {
       if (userAnswer == null) continue;
 
       if (userAnswer == question.correctAnswer) {
-        // Correct prediction: +10
-        score += 10;
-      } else {
-        // Incorrect prediction: 0 (no negative scoring)
+        score += PredictorEngine.correctPoints;
       }
     }
     return score;

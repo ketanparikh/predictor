@@ -165,6 +165,16 @@ class _HomeScreenState extends State<HomeScreen> {
       }
       print('[CLEAR DATA] Deleted $deletedCount leaderboard entries');
 
+      print('[CLEAR DATA] Starting predictorScores cleanup...');
+      final predictorScores = await db.collection('predictorScores').get();
+      for (final doc in predictorScores.docs) {
+        try {
+          await doc.reference.delete();
+        } catch (e) {
+          print('[CLEAR DATA] Failed to delete predictorScores ${doc.id}: $e');
+        }
+      }
+
       print('[CLEAR DATA] Starting tournaments cleanup...');
       // Clean tournaments, matches, preds, outcomes, scores
       try {

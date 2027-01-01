@@ -103,7 +103,7 @@ class _OutcomeAdminScreenState extends State<OutcomeAdminScreen> {
   @override
   Widget build(BuildContext context) {
     final gameProvider = Provider.of<GameProvider>(context);
-    final tournaments = gameProvider.tournaments;
+    final tournaments = gameProvider.predictorCategories;
     final loaded = gameProvider.tournamentsLoaded;
     final theme = Theme.of(context);
 

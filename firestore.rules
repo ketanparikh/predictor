@@ -117,6 +117,12 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Predictor cumulative scores across every category
+    match /predictorScores/{userId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
     // Live match scores: everyone can read; only admins can write
     match /liveScores/{matchId} {
       allow read: if true;

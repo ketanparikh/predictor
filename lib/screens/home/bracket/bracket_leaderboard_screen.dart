@@ -54,9 +54,11 @@ class _BracketLeaderboardScreenState extends State<BracketLeaderboardScreen> {
     for (final layout in BracketLayout.categories) {
       final seed = _seed[layout.categoryId] ?? [];
       final matches = _matches[layout.categoryId] ?? const <BracketMatch>[];
-      final officialRanks = BracketEngine.officialRanks(
-        layout,
-        live[layout.categoryId] ?? seed,
+      final officialRanks = BracketEngine.knockoutRanks(
+        layout: layout,
+        standings: live[layout.categoryId] ?? seed,
+        matches: matches,
+        scores: scores,
       );
       final officialWinners = BracketEngine.officialWinners(
         layout: layout,

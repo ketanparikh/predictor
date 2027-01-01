@@ -146,9 +146,11 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
                   picks: picks.matchWinners,
                   scores: scores,
                 );
-                final officialRanks = BracketEngine.officialRanks(
-                  _layout,
-                  officialStandings,
+                final officialRanks = BracketEngine.knockoutRanks(
+                  layout: _layout,
+                  standings: officialStandings,
+                  matches: schedule,
+                  scores: scores,
                 );
                 final displayPicks = picks.copyWith(
                   matchWinners: {
@@ -325,8 +327,8 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
                       ),
                       Text(
                         _layout.hasSemis
-                            ? 'Semi-finalists come from the Schedule points table: A1 vs B2 and B1 vs A2.'
-                            : 'Finalists are the top 2 teams on the Schedule points table.',
+                            ? 'Semi-finals stay empty until the league finishes. Then A1 vs B2 and B1 vs A2 come from the Schedule points table.'
+                            : 'The final stays empty until the league finishes. Then the top 2 teams come from the Schedule points table.',
                         style: theme.textTheme.bodySmall
                             ?.copyWith(color: Colors.grey[600]),
                       ),

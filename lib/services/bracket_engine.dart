@@ -339,6 +339,38 @@ class BracketEngine {
     return ranks;
   }
 
+  static bool leagueStageComplete({
+    required List<BracketMatch> matches,
+    required Map<String, LiveScore> scores,
+  }) {
+    if (matches.isEmpty) return false;
+    final assigned = assignedScores(matches, scores);
+    for (final match in matches) {
+      final score = assigned[match.id];
+      if (score == null || !PointsTableCalculator.countsTowardTable(score)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Knockout places stay empty until every league match counts on the
+  /// Schedule points table. Then the top teams fill the semi-finals or final.
+  static Map<String, List<String>> knockoutRanks({
+    required BracketLayout layout,
+    required List<Map<String, dynamic>> standings,
+    required List<BracketMatch> matches,
+    required Map<String, LiveScore> scores,
+  }) {
+    if (!layout.hasKnockout ||
+        !leagueStageComplete(matches: matches, scores: scores)) {
+      return {
+        for (final group in layout.groups) group: <String>[],
+      };
+    }
+    return officialRanks(layout, standings);
+  }
+
   static Map<String, String> officialWinners({
     required BracketLayout layout,
     required Map<String, List<String>> ranks,

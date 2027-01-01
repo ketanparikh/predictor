@@ -26,12 +26,14 @@ class PointsTableCalculator {
     return out;
   }
 
-  static bool _isCountable(LiveScore score) {
+  static bool countsTowardTable(LiveScore score) {
     if (score.status != 'completed') return false;
     final first = score.inningsNumber(1);
     final second = score.inningsNumber(2);
     return first != null && second != null;
   }
+
+  static bool _isCountable(LiveScore score) => countsTowardTable(score);
 
   static void _applyScores(
     List<Map<String, dynamic>> teams,

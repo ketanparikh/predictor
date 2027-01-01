@@ -171,4 +171,95 @@ void main() {
     );
     expect(winners['final'], isNull);
   });
+
+  test('knockout stays empty until league matches count on the points table', () {
+    final schedule = TournamentScheduleParser.parse(
+      File('assets/tournament_schedule_with_full_team_names.xlsx')
+          .readAsBytesSync(),
+    );
+    final bracket = bracketScheduleFromParsed(schedule);
+    final mens = BracketLayout.forId('mens');
+    final matches = bracket.matches['mens']!;
+    final empty = BracketEngine.knockoutRanks(
+      layout: mens,
+      standings: bracket.seed['mens']!,
+      matches: matches,
+      scores: const {},
+    );
+    expect(empty['A'], isEmpty);
+    expect(empty['B'], isEmpty);
+    expect(
+      BracketEngine.sidesFor(mens.slots.first, empty, const {}),
+      ['', ''],
+    );
+
+    LiveScore completed(BracketMatch match) {
+      return LiveScore(
+        matchId: match.id,
+        team1: match.team1,
+        team2: match.team2,
+        status: 'completed',
+        result: '${match.team1} won',
+        dayName: match.date,
+        matchTime: match.time,
+        team1Runs: 80,
+        team2Runs: 60,
+        innings: [
+          Innings(
+            number: 1,
+            battingTeam: match.team1,
+            bowlingTeam: match.team2,
+            openingStriker: 'A',
+            openingNonStriker: 'B',
+            openingBowler: 'C',
+            runs: 80,
+            completed: true,
+          ),
+          Innings(
+            number: 2,
+            battingTeam: match.team2,
+            bowlingTeam: match.team1,
+            openingStriker: 'D',
+            openingNonStriker: 'E',
+            openingBowler: 'F',
+            runs: 60,
+            completed: true,
+          ),
+        ],
+      );
+    }
+
+    final partial = {
+      matches.first.id: completed(matches.first),
+    };
+    expect(
+      BracketEngine.knockoutRanks(
+        layout: mens,
+        standings: bracket.seed['mens']!,
+        matches: matches,
+        scores: partial,
+      )['A'],
+      isEmpty,
+    );
+
+    final allScores = {
+      for (final match in matches) match.id: completed(match),
+    };
+    final live = PointsTableCalculator.merge(
+      seedByCategory: bracket.seed,
+      scores: allScores.values,
+    );
+    final filled = BracketEngine.knockoutRanks(
+      layout: mens,
+      standings: live['mens']!,
+      matches: matches,
+      scores: allScores,
+    );
+    expect(filled['A'], isNotEmpty);
+    expect(filled['B'], isNotEmpty);
+    expect(
+      BracketEngine.sidesFor(mens.slots.first, filled, const {}),
+      [filled['A']!.first, filled['B']![1]],
+    );
+  });
 }

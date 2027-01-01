@@ -5,6 +5,7 @@ import '../../../theme/app_theme.dart';
 import '../../../widgets/game_page.dart';
 import 'bracket_leaderboard_screen.dart';
 import 'bracket_play_screen.dart';
+import 'bracket_rules_dialog.dart';
 
 class BracketTab extends StatefulWidget {
   const BracketTab({super.key});
@@ -156,6 +157,14 @@ class _BracketTabState extends State<BracketTab> {
             title: 'Bracket Leaderboard',
             body: const BracketLeaderboardScreen(),
           ),
+        ),
+        const SizedBox(height: 12),
+        _HubTile(
+          icon: Icons.rule,
+          title: 'Rules',
+          subtitle: 'How picks, scoring, and locks work',
+          colors: const [Color(0xFF2563EB), Color(0xFF1D4ED8)],
+          onTap: () => showBracketRulesDialog(context),
         ),
       ],
     );

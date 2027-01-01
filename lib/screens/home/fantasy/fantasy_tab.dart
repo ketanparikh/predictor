@@ -15,7 +15,11 @@ import '../../../services/fantasy_scoring_service.dart';
 import '../../../services/fantasy_service.dart';
 import '../../../services/live_scorecard_feed.dart';
 import '../../../services/predictor_engine.dart';
+import '../../../theme/app_theme.dart';
 import '../../../utils/match_teams.dart';
+import '../../../widgets/game_page.dart';
+import 'fantasy_leaderboard_screen.dart';
+import 'fantasy_rules_dialog.dart';
 import 'fantasy_team_screen.dart';
 
 class FantasyTab extends StatefulWidget {
@@ -108,7 +112,6 @@ class _FantasyTabState extends State<FantasyTab> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final game = Provider.of<GameProvider>(context);
     final auth = Provider.of<AuthProvider>(context);
     final isAdmin = Provider.of<AdminProvider>(context).isAdmin;
@@ -122,143 +125,220 @@ class _FantasyTabState extends State<FantasyTab> {
       builder: (context, rulesSnap) {
         final rules = rulesSnap.data ?? FantasyScoringRules.defaults;
         return StreamBuilder<Map<String, LiveScore>>(
-      stream: _scoreStream,
-      builder: (context, snapshot) {
-        final scores = snapshot.data ?? {};
-        final fixtures = [
-          for (final day in game.tournaments) ...day.matches,
-        ];
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          _reconcileIfNeeded(
-            isAdmin: isAdmin,
-            fixtures: fixtures,
-            scores: scores,
-            rules: rules,
-          );
-        });
-        final matches = _matches(game.tournaments).where((item) {
-          final score = _scoreFor(item, scores, matches: fixtures);
-          if (_filter == 'all') return true;
-          return score.status == _filter;
-        }).toList()
-          ..sort((a, b) {
-            const order = {'live': 0, 'upcoming': 1, 'completed': 2};
-            final as = order[_scoreFor(a, scores, matches: fixtures).status] ?? 3;
-            final bs = order[_scoreFor(b, scores, matches: fixtures).status] ?? 3;
-            if (as != bs) return as.compareTo(bs);
-            return a.match.date.compareTo(b.match.date);
-          });
+          stream: _scoreStream,
+          builder: (context, snapshot) {
+            final scores = snapshot.data ?? {};
+            final fixtures = [
+              for (final day in game.tournaments) ...day.matches,
+            ];
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              _reconcileIfNeeded(
+                isAdmin: isAdmin,
+                fixtures: fixtures,
+                scores: scores,
+                rules: rules,
+              );
+            });
+            final matches = _matches(game.tournaments).where((item) {
+              final score = _scoreFor(item, scores, matches: fixtures);
+              if (_filter == 'all') return true;
+              return score.status == _filter;
+            }).toList()
+              ..sort((a, b) {
+                const order = {'live': 0, 'upcoming': 1, 'completed': 2};
+                final as =
+                    order[_scoreFor(a, scores, matches: fixtures).status] ?? 3;
+                final bs =
+                    order[_scoreFor(b, scores, matches: fixtures).status] ?? 3;
+                if (as != bs) return as.compareTo(bs);
+                return a.match.date.compareTo(b.match.date);
+              });
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Fantasy League',
-                    style: theme.textTheme.headlineSmall
-                        ?.copyWith(fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Pick 8 players from either side, max 4 from one team. You can edit until the first ball. Points follow the live scorecard.',
-                    style: theme.textTheme.bodyMedium
-                        ?.copyWith(color: Colors.grey[600]),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    rules.summary,
-                    style: theme.textTheme.bodySmall
-                        ?.copyWith(color: Colors.grey[600]),
-                  ),
-                  if (isAdmin) ...[
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => const FantasyScoringAdminScreen(),
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.tune),
-                        label: const Text('Change scoring points'),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final filter in [
-                      ('all', 'All', null),
-                      ('upcoming', 'Open', Colors.orange),
-                      ('live', 'Live', Colors.red),
-                      ('completed', 'Completed', Colors.green),
-                    ])
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(filter.$2),
-                          selected: _filter == filter.$1,
-                          selectedColor: (filter.$3 ?? theme.colorScheme.primary)
-                              .withValues(alpha: 0.2),
-                          onSelected: (_) => setState(() => _filter = filter.$1),
-                        ),
-                      ),
+            return DecoratedBox(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0xFFEDE9FE),
+                    Color(0xFFF5F3FF),
+                    Color(0xFFEEF2FF),
                   ],
                 ),
               ),
-            ),
-            Expanded(
-              child: matches.isEmpty
-                  ? Center(
-                      child: Text(
-                        'No matches to show',
-                        style: TextStyle(color: Colors.grey[600]),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+                      decoration: BoxDecoration(
+                        gradient: AppTheme.stadiumGradient,
+                        borderRadius: BorderRadius.circular(24),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppTheme.midnight.withValues(alpha: 0.18),
+                            blurRadius: 18,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
                       ),
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                      itemCount: matches.length,
-                      itemBuilder: (context, index) {
-                        final item = matches[index];
-                        final score = _scoreFor(item, scores, matches: fixtures);
-                        return _MatchCard(
-                          item: item,
-                          score: score,
-                          rules: rules,
-                          userId: auth.user?.uid,
-                          fantasy: _fantasy,
-                          onOpen: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => FantasyTeamScreen(
-                                  match: item.match,
-                                  dayName: item.day.name,
-                                  score: score,
-                                  fixtures: fixtures,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'FANTASY LEAGUE',
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.4,
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Pick 8 players and name your captain',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 24,
+                              height: 1.15,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Max 4 from one team. Captain ${rules.captainMultiplier}x, vice-captain ${rules.viceCaptainMultiplier}x. Edit until the first ball.',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.8),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              FilledButton.tonalIcon(
+                                style: FilledButton.styleFrom(
+                                  foregroundColor: Colors.white,
+                                  backgroundColor:
+                                      Colors.white.withValues(alpha: 0.16),
                                 ),
+                                onPressed: () {
+                                  pushGamePage(
+                                    context,
+                                    title: 'Fantasy Leaderboard',
+                                    body: const FantasyLeaderboardScreen(),
+                                  );
+                                },
+                                icon: const Icon(Icons.emoji_events),
+                                label: const Text('Leaderboard'),
                               ),
-                            );
-                          },
-                        );
-                      },
+                              FilledButton.tonalIcon(
+                                style: FilledButton.styleFrom(
+                                  foregroundColor: Colors.white,
+                                  backgroundColor:
+                                      Colors.white.withValues(alpha: 0.16),
+                                ),
+                                onPressed: () =>
+                                    showFantasyRulesDialog(context, rules),
+                                icon: const Icon(Icons.rule),
+                                label: const Text('Rules'),
+                              ),
+                            ],
+                          ),
+                          if (isAdmin) ...[
+                            const SizedBox(height: 8),
+                            TextButton.icon(
+                              style: TextButton.styleFrom(
+                                foregroundColor: Colors.white,
+                              ),
+                              onPressed: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        const FantasyScoringAdminScreen(),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.tune),
+                              label: const Text('Change scoring points'),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-            ),
-          ],
-        );
-      },
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final filter in [
+                            ('all', 'All', null),
+                            ('upcoming', 'Open', Colors.orange),
+                            ('live', 'Live', Colors.red),
+                            ('completed', 'Completed', Colors.green),
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ChoiceChip(
+                                label: Text(filter.$2),
+                                selected: _filter == filter.$1,
+                                selectedColor:
+                                    (filter.$3 ?? AppTheme.primaryColor)
+                                        .withValues(alpha: 0.2),
+                                onSelected: (_) =>
+                                    setState(() => _filter = filter.$1),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: matches.isEmpty
+                        ? Center(
+                            child: Text(
+                              'No matches to show',
+                              style: TextStyle(color: Colors.grey[600]),
+                            ),
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                            itemCount: matches.length,
+                            itemBuilder: (context, index) {
+                              final item = matches[index];
+                              final score =
+                                  _scoreFor(item, scores, matches: fixtures);
+                              return _MatchCard(
+                                item: item,
+                                score: score,
+                                rules: rules,
+                                userId: auth.user?.uid,
+                                fantasy: _fantasy,
+                                onOpen: () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => FantasyTeamScreen(
+                                        match: item.match,
+                                        dayName: item.day.name,
+                                        score: score,
+                                        fixtures: fixtures,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            );
+          },
         );
       },
     );
@@ -290,7 +370,6 @@ class _MatchCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     Color statusColor;
     switch (score.status) {
       case 'live':
@@ -304,11 +383,22 @@ class _MatchCard extends StatelessWidget {
     }
 
     Widget body({FantasyEntry? mine, double? points}) {
-      return Card(
+      return Container(
         margin: const EdgeInsets.only(bottom: 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: [
+            BoxShadow(
+              color: AppTheme.midnight.withValues(alpha: 0.08),
+              blurRadius: 14,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
         child: InkWell(
           onTap: onOpen,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(22),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -318,7 +408,7 @@ class _MatchCard extends StatelessWidget {
                   children: [
                     Text(
                       item.day.name,
-                      style: theme.textTheme.bodySmall?.copyWith(
+                      style: TextStyle(
                         color: Colors.grey[600],
                         fontWeight: FontWeight.w600,
                       ),
@@ -327,8 +417,7 @@ class _MatchCard extends StatelessWidget {
                     if (item.match.time != null)
                       Text(
                         item.match.time!,
-                        style: theme.textTheme.bodySmall
-                            ?.copyWith(color: Colors.grey[600]),
+                        style: TextStyle(color: Colors.grey[600], fontSize: 12),
                       ),
                     const SizedBox(width: 8),
                     Container(
@@ -349,25 +438,78 @@ class _MatchCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  '${score.team1} vs ${score.team2}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 16,
-                  ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        score.team1,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primaryColor,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Text(
+                        'VS',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        score.team2,
+                        textAlign: TextAlign.right,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 Text(
                   mine == null
                       ? (score.status == 'upcoming'
-                          ? 'Pick 8 players • max 4 from one team'
+                          ? 'Pick 8 players, then captain and vice-captain'
                           : 'No team submitted')
                       : points == null
                           ? 'Team saved • ${mine.players.length}/8'
-                          : '${points.toStringAsFixed(0)} pts • ${mine.players.length}/8',
+                          : '${points.toStringAsFixed(points % 1 == 0 ? 0 : 1)} pts • ${mine.players.length}/8',
                   style: TextStyle(color: Colors.grey[700]),
                 ),
+                if (mine != null &&
+                    (mine.captain.isNotEmpty ||
+                        mine.viceCaptain.isNotEmpty)) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    [
+                      if (mine.captain.isNotEmpty) 'C: ${mine.captain}',
+                      if (mine.viceCaptain.isNotEmpty)
+                        'VC: ${mine.viceCaptain}',
+                    ].join('  •  '),
+                    style: const TextStyle(
+                      color: AppTheme.primaryColor,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
                 if (PredictorEngine.firstBallBowled(score)) ...[
                   const SizedBox(height: 4),
                   Text(

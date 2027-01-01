@@ -16,6 +16,8 @@ export interface FantasyScoringRules {
   catch3Bonus: number;
   stumping: number;
   runOut: number;
+  captainMultiplier: number;
+  viceCaptainMultiplier: number;
 }
 
 export const defaultFantasyRules: FantasyScoringRules = {
@@ -36,6 +38,8 @@ export const defaultFantasyRules: FantasyScoringRules = {
   catch3Bonus: 4,
   stumping: 12,
   runOut: 12,
+  captainMultiplier: 2,
+  viceCaptainMultiplier: 1.5,
 };
 
 export function rulesFromMap(map?: Record<string, unknown> | null): FantasyScoringRules {
@@ -62,6 +66,8 @@ export function rulesFromMap(map?: Record<string, unknown> | null): FantasyScori
     catch3Bonus: read('catch3Bonus'),
     stumping: read('stumping'),
     runOut: read('runOut'),
+    captainMultiplier: read('captainMultiplier'),
+    viceCaptainMultiplier: read('viceCaptainMultiplier'),
   };
 }
 
@@ -203,6 +209,13 @@ export function scoreFantasyEntry(
     let pts = 0;
     for (const [scoredName, value] of Object.entries(raw)) {
       if (samePlayer(scoredName, name)) pts += value;
+    }
+    const captain = `${entry.captain || ''}`;
+    const viceCaptain = `${entry.viceCaptain || ''}`;
+    if (captain && samePlayer(name, captain)) {
+      pts *= rules.captainMultiplier;
+    } else if (viceCaptain && samePlayer(name, viceCaptain)) {
+      pts *= rules.viceCaptainMultiplier;
     }
     byPlayer[name] = pts;
     total += pts;

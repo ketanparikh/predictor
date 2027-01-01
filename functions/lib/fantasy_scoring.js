@@ -21,6 +21,8 @@ exports.defaultFantasyRules = {
     catch3Bonus: 4,
     stumping: 12,
     runOut: 12,
+    captainMultiplier: 2,
+    viceCaptainMultiplier: 1.5,
 };
 function rulesFromMap(map) {
     if (!map)
@@ -47,6 +49,8 @@ function rulesFromMap(map) {
         catch3Bonus: read('catch3Bonus'),
         stumping: read('stumping'),
         runOut: read('runOut'),
+        captainMultiplier: read('captainMultiplier'),
+        viceCaptainMultiplier: read('viceCaptainMultiplier'),
     };
 }
 function playerKey(name) {
@@ -198,6 +202,14 @@ function scoreFantasyEntry(score, entry, rules) {
         for (const [scoredName, value] of Object.entries(raw)) {
             if (samePlayer(scoredName, name))
                 pts += value;
+        }
+        const captain = `${entry.captain || ''}`;
+        const viceCaptain = `${entry.viceCaptain || ''}`;
+        if (captain && samePlayer(name, captain)) {
+            pts *= rules.captainMultiplier;
+        }
+        else if (viceCaptain && samePlayer(name, viceCaptain)) {
+            pts *= rules.viceCaptainMultiplier;
         }
         byPlayer[name] = pts;
         total += pts;

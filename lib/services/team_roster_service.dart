@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 
 import '../models/team.dart';
+import '../utils/jcpl_team_names.dart';
 
 class TeamRosterService {
   List<_TeamProfile> _profiles = [];
@@ -27,15 +28,29 @@ class TeamRosterService {
     }
   }
 
-  List<String> playersFor(String teamName, {List<Team> auctionTeams = const []}) {
+  static bool isPlaceholderName(String name) {
+    final value = name.trim().toLowerCase();
+    if (value.isEmpty) return true;
+    if (RegExp(r'^player\s*\d+$').hasMatch(value)) return true;
+    return value == 'tba' ||
+        value == 'captain tba' ||
+        value == 'vice captain tba' ||
+        value.endsWith(' tba');
+  }
+
+  List<String> playersFor(
+    String teamName, {
+    List<Team> auctionTeams = const [],
+    String? category,
+  }) {
     final fromAuction = _auctionPlayers(teamName, auctionTeams);
-    final profile = _bestProfile(teamName);
+    final profile = _bestProfile(teamName, category: category);
     final players = <String>[];
 
     void addAll(Iterable<String> names) {
       for (final name in names) {
         final trimmed = name.trim();
-        if (trimmed.isEmpty) continue;
+        if (trimmed.isEmpty || isPlaceholderName(trimmed)) continue;
         if (!players.any((p) => p.toLowerCase() == trimmed.toLowerCase())) {
           players.add(trimmed);
         }
@@ -65,8 +80,10 @@ class TeamRosterService {
       return _TeamProfile(
         id: '${map['id'] ?? ''}',
         names: [
+          if (map['name'] != null) '${map['name']}',
           if (map['sponsor'] != null) '${map['sponsor']}',
           if (map['captain'] != null) '${map['captain']}',
+          if (map['name'] != null) JcplTeamNames.display('${map['name']}'),
         ],
         players: players,
       );
@@ -78,11 +95,13 @@ class TeamRosterService {
       final map = Map<String, dynamic>.from(item);
       final players = ((map['players'] as List?) ?? [])
           .map((e) => '$e'.trim())
-          .where((e) => e.isNotEmpty)
+          .where((e) => e.isNotEmpty && !isPlaceholderName(e))
           .toList();
       if (map['captain'] != null) {
         final captain = '${map['captain']}'.trim();
-        if (captain.isNotEmpty && !players.contains(captain)) {
+        if (captain.isNotEmpty &&
+            !isPlaceholderName(captain) &&
+            !players.contains(captain)) {
           players.insert(0, captain);
         }
       }
@@ -130,26 +149,44 @@ class TeamRosterService {
 
   List<String> _auctionPlayers(String teamName, List<Team> auctionTeams) {
     for (final team in auctionTeams) {
-      if (_score(teamName, team.name) >= 70) {
+      if (JcplTeamNames.same(teamName, team.name) ||
+          _score(teamName, team.name) >= 70) {
         return team.players;
       }
     }
     return const [];
   }
 
-  _TeamProfile? _bestProfile(String teamName) {
+  _TeamProfile? _bestProfile(String teamName, {String? category}) {
+    final wanted = JcplTeamNames.display(teamName);
     _TeamProfile? best;
     var bestScore = 0;
     for (final profile in _profiles) {
+      if (!_inCategory(profile, category)) continue;
       for (final name in profile.names) {
-        final score = _score(teamName, name);
+        if (JcplTeamNames.same(wanted, name)) return profile;
+        final score = _score(wanted, name);
         if (score > bestScore) {
           bestScore = score;
           best = profile;
         }
       }
     }
-    return bestScore >= 50 ? best : null;
+    return bestScore >= 80 ? best : null;
+  }
+
+  bool _inCategory(_TeamProfile profile, String? category) {
+    if (category == null || category.trim().isEmpty) return true;
+    switch (category) {
+      case 'womens':
+        return profile.id.startsWith('womens_');
+      case 'boys':
+        return profile.id.startsWith('boys_');
+      case 'girls':
+        return profile.id.startsWith('girls_');
+      default:
+        return profile.id.startsWith('team_');
+    }
   }
 
   int _score(String left, String right) {
@@ -167,7 +204,7 @@ class TeamRosterService {
     if (shorter.length >= 4 && longer.contains(shorter)) return 80;
     if (shorterC.length >= 5 && longerC.contains(shorterC)) return 80;
     final aTokens = a.split(' ').where((t) => t.length >= 4);
-    final bTokens = b.split(' ');
+    final bTokens = b.split(' ').where((t) => t.length >= 4);
     var score = 0;
     for (final token in aTokens) {
       final hit = bTokens.any((other) =>

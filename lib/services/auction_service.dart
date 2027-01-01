@@ -39,6 +39,30 @@ class AuctionService {
   // Stream teams for real-time updates from the live auction
   Stream<List<Team>> getTeamsStream() => watchCategory('mens');
 
+  /// One-shot roster for a schedule category.
+  Future<List<Team>> getCategoryTeams(String category) async {
+    try {
+      switch (category) {
+        case 'womens':
+          return _readCategory('womens');
+        case 'boys':
+          final snapshot = await _liveDoc('kids').get();
+          return _withJadeSyndicateAddition(
+            AuctionLiveMapper.fromFirestoreData(
+              snapshot.data(),
+              audience: AuctionRosterAudience.boys,
+            ),
+          );
+        case 'girls':
+          return _girlsTeams();
+        default:
+          return getTeams();
+      }
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// Live franchise roster for a Teams-tab category.
   /// The kids auction is boys only. Girls use the registered squads.
   Stream<List<Team>> watchCategory(String category) {

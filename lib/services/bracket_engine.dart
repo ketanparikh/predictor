@@ -354,7 +354,46 @@ class BracketEngine {
     return true;
   }
 
-  /// Knockout places stay empty until every league match counts on the
+  /// Predicted knockout places from the player's league winner picks.
+  /// Official completed results replace those picks as matches finish.
+  static Map<String, List<String>> predictedKnockoutRanks({
+    required BracketLayout layout,
+    required List<Map<String, dynamic>> seed,
+    required List<BracketMatch> matches,
+    required Map<String, String> matchWinners,
+    required Map<String, LiveScore> scores,
+  }) {
+    if (!layout.hasKnockout) {
+      return {
+        for (final group in layout.groups) group: <String>[],
+      };
+    }
+    final league = matches.where((match) {
+      return canonicalName(seed, match.team1) != null &&
+          canonicalName(seed, match.team2) != null;
+    }).toList();
+    final effective = effectiveMatchWinners(
+      matches: league,
+      picks: matchWinners,
+      scores: scores,
+    );
+    final allPicked = league.isNotEmpty &&
+        league.every((match) => (effective[match.id] ?? '').trim().isNotEmpty);
+    if (!allPicked) {
+      return {
+        for (final group in layout.groups) group: <String>[],
+      };
+    }
+    final table = predictedTable(
+      categoryId: layout.categoryId,
+      seed: seed,
+      matches: league,
+      matchWinners: effective,
+    );
+    return officialRanks(layout, table);
+  }
+
+  /// Official knockout places stay empty until every league match counts on the
   /// Schedule points table. Then the top teams fill the semi-finals or final.
   static Map<String, List<String>> knockoutRanks({
     required BracketLayout layout,

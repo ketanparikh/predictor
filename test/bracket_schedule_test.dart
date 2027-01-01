@@ -262,4 +262,48 @@ void main() {
       [filled['A']!.first, filled['B']![1]],
     );
   });
+
+  test('predicted knockout ranks follow the player league picks', () {
+    final schedule = TournamentScheduleParser.parse(
+      File('assets/tournament_schedule_with_full_team_names.xlsx')
+          .readAsBytesSync(),
+    );
+    final bracket = bracketScheduleFromParsed(schedule);
+    final mens = BracketLayout.forId('mens');
+    final matches = bracket.matches['mens']!;
+    final league = matches
+        .where((match) =>
+            BracketEngine.canonicalName(bracket.seed['mens']!, match.team1) !=
+                null &&
+            BracketEngine.canonicalName(bracket.seed['mens']!, match.team2) !=
+                null)
+        .toList();
+    expect(
+      BracketEngine.predictedKnockoutRanks(
+        layout: mens,
+        seed: bracket.seed['mens']!,
+        matches: matches,
+        matchWinners: const {},
+        scores: const {},
+      )['A'],
+      isEmpty,
+    );
+
+    final picks = {
+      for (final match in league) match.id: match.team1,
+    };
+    final predicted = BracketEngine.predictedKnockoutRanks(
+      layout: mens,
+      seed: bracket.seed['mens']!,
+      matches: matches,
+      matchWinners: picks,
+      scores: const {},
+    );
+    expect(predicted['A'], isNotEmpty);
+    expect(predicted['B'], isNotEmpty);
+    expect(
+      BracketEngine.sidesFor(mens.slots.first, predicted, const {}),
+      [predicted['A']!.first, predicted['B']![1]],
+    );
+  });
 }

@@ -23,8 +23,14 @@ void main() {
         _player('B3', 'Team B'),
         _player('B4', 'Team B'),
       ],
+      captain: 'A1',
+      viceCaptain: 'B1',
     );
     expect(FantasyEngine.validate(valid), isNull);
+    expect(
+      FantasyEngine.validate(valid.copyWith(captain: '', viceCaptain: 'B1')),
+      'Pick a captain',
+    );
 
     final tooMany = valid.copyWith(
       players: [
@@ -287,5 +293,56 @@ void main() {
     const rules = FantasyScoringRules(run: 2, milestone10: 10);
     final result = FantasyEngine.score(score, entry, rules: rules);
     expect(result.byPlayer['A1']!.points, 20 + 10);
+  });
+
+  test('captain scores 2x and vice-captain scores 1.5x', () {
+    const score = LiveScore(
+      matchId: 'match_mens_1',
+      team1: 'Team A',
+      team2: 'Team B',
+      status: 'live',
+      innings: [
+        Innings(
+          number: 1,
+          battingTeam: 'Team A',
+          bowlingTeam: 'Team B',
+          openingStriker: 'A1',
+          openingNonStriker: 'A2',
+          openingBowler: 'B1',
+          batters: [
+            BatterInnings(name: 'A1', runs: 10, balls: 8),
+            BatterInnings(name: 'A2', runs: 8, balls: 6),
+          ],
+        ),
+      ],
+    );
+    final entry = FantasyEntry(
+      userId: 'u1',
+      userName: 'A',
+      matchId: 'match_mens_1',
+      players: [
+        _player('A1', 'Team A'),
+        _player('A2', 'Team A'),
+        _player('A3', 'Team A'),
+        _player('A4', 'Team A'),
+        _player('B1', 'Team B'),
+        _player('B2', 'Team B'),
+        _player('B3', 'Team B'),
+        _player('B4', 'Team B'),
+      ],
+      captain: 'A1',
+      viceCaptain: 'A2',
+    );
+
+    final result = FantasyEngine.score(score, entry);
+    expect(result.byPlayer['A1']!.points, (10 + 4) * 2);
+    expect(result.byPlayer['A2']!.points, 8 * 1.5);
+    expect(result.total, (10 + 4) * 2 + 8 * 1.5);
+  });
+
+  test('fantasy pool drops placeholder Player 1-7 names', () {
+    expect(FantasyEngine.isPlaceholderName('Player 1'), isTrue);
+    expect(FantasyEngine.isPlaceholderName('Player 7'), isTrue);
+    expect(FantasyEngine.isPlaceholderName('Vedant Chaudhari'), isFalse);
   });
 }

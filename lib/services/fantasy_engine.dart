@@ -55,6 +55,9 @@ class FantasyEngine {
     return names;
   }
 
+  static bool isPlaceholderName(String name) =>
+      TeamRosterService.isPlaceholderName(name);
+
   static List<FantasyPlayer> poolFor({
     required String team1,
     required String team2,
@@ -62,16 +65,21 @@ class FantasyEngine {
     List<Team> auctionTeams = const [],
     List<String> team1Squad = const [],
     List<String> team2Squad = const [],
+    String? category,
   }) {
     final players = <FantasyPlayer>[];
     void addTeam(String team, List<String> extra) {
       final names = [
-        ...roster.playersFor(team, auctionTeams: auctionTeams),
+        ...roster.playersFor(
+          team,
+          auctionTeams: auctionTeams,
+          category: category,
+        ),
         ...extra,
       ];
       for (final name in names) {
         final trimmed = name.trim();
-        if (trimmed.isEmpty) continue;
+        if (trimmed.isEmpty || isPlaceholderName(trimmed)) continue;
         if (players.any((p) => samePlayer(p.name, trimmed))) {
           continue;
         }
@@ -104,6 +112,22 @@ class FantasyEngine {
     }
     if (byTeam.values.any((count) => count > maxFromTeam)) {
       return 'Maximum $maxFromTeam players from one team';
+    }
+    if (entry.captain.trim().isEmpty) {
+      return 'Pick a captain';
+    }
+    if (entry.viceCaptain.trim().isEmpty) {
+      return 'Pick a vice-captain';
+    }
+    if (samePlayer(entry.captain, entry.viceCaptain)) {
+      return 'Captain and vice-captain must be different players';
+    }
+    final picked = entry.players.map((player) => player.name);
+    if (!picked.any((name) => samePlayer(name, entry.captain))) {
+      return 'Captain must be one of your 8 players';
+    }
+    if (!picked.any((name) => samePlayer(name, entry.viceCaptain))) {
+      return 'Vice-captain must be one of your 8 players';
     }
     return null;
   }
@@ -246,11 +270,35 @@ class FantasyEngine {
     final byPlayer = <String, FantasyPoints>{};
     var total = 0.0;
     for (final player in entry.players) {
-      final result = forPlayer(player);
-      byPlayer[player.name] = result;
-      total += result.points;
+      final base = forPlayer(player);
+      var pts = base.points;
+      final breakdown = [...base.breakdown];
+      if (entry.captain.trim().isNotEmpty &&
+          samePlayer(player.name, entry.captain)) {
+        pts *= rules.captainMultiplier;
+        breakdown.add('Captain ${_multiplierLabel(rules.captainMultiplier)}');
+      } else if (entry.viceCaptain.trim().isNotEmpty &&
+          samePlayer(player.name, entry.viceCaptain)) {
+        pts *= rules.viceCaptainMultiplier;
+        breakdown.add(
+          'Vice-captain ${_multiplierLabel(rules.viceCaptainMultiplier)}',
+        );
+      }
+      byPlayer[player.name] = FantasyPoints(
+        player: player.name,
+        points: pts,
+        breakdown: breakdown,
+      );
+      total += pts;
     }
     return FantasyResult(total: total, byPlayer: byPlayer);
+  }
+
+  static String _multiplierLabel(double value) {
+    final text = value == value.roundToDouble()
+        ? value.toStringAsFixed(0)
+        : value.toString();
+    return '${text}x';
   }
 
   static String? _wicketKind(String? raw) {

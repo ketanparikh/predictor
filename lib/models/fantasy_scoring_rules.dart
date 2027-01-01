@@ -16,6 +16,8 @@ class FantasyScoringRules {
   final double catch3Bonus;
   final double stumping;
   final double runOut;
+  final double captainMultiplier;
+  final double viceCaptainMultiplier;
 
   const FantasyScoringRules({
     this.run = 1,
@@ -35,6 +37,8 @@ class FantasyScoringRules {
     this.catch3Bonus = 4,
     this.stumping = 12,
     this.runOut = 12,
+    this.captainMultiplier = 2,
+    this.viceCaptainMultiplier = 1.5,
   });
 
   static const defaults = FantasyScoringRules();
@@ -61,6 +65,10 @@ class FantasyScoringRules {
       catch3Bonus: read('catch3Bonus', defaults.catch3Bonus),
       stumping: read('stumping', defaults.stumping),
       runOut: read('runOut', defaults.runOut),
+      captainMultiplier:
+          read('captainMultiplier', defaults.captainMultiplier),
+      viceCaptainMultiplier:
+          read('viceCaptainMultiplier', defaults.viceCaptainMultiplier),
     );
   }
 
@@ -82,6 +90,8 @@ class FantasyScoringRules {
         'catch3Bonus': catch3Bonus,
         'stumping': stumping,
         'runOut': runOut,
+        'captainMultiplier': captainMultiplier,
+        'viceCaptainMultiplier': viceCaptainMultiplier,
       };
 
   FantasyScoringRules copyWith({
@@ -102,6 +112,8 @@ class FantasyScoringRules {
     double? catch3Bonus,
     double? stumping,
     double? runOut,
+    double? captainMultiplier,
+    double? viceCaptainMultiplier,
   }) {
     return FantasyScoringRules(
       run: run ?? this.run,
@@ -121,6 +133,9 @@ class FantasyScoringRules {
       catch3Bonus: catch3Bonus ?? this.catch3Bonus,
       stumping: stumping ?? this.stumping,
       runOut: runOut ?? this.runOut,
+      captainMultiplier: captainMultiplier ?? this.captainMultiplier,
+      viceCaptainMultiplier:
+          viceCaptainMultiplier ?? this.viceCaptainMultiplier,
     );
   }
 
@@ -132,6 +147,7 @@ class FantasyScoringRules {
         'duck ${n(duck)}. Dot ball +${n(dotBall)}, wicket +${n(wicket)}, '
         '2/3/4/5 wickets +${n(wicket2)}/+${n(wicket3)}/+${n(wicket4)}/+${n(wicket5)}, '
         'maiden +${n(maiden)}. Catch +${n(catchPoints)}, 3 catches +${n(catch3Bonus)}, '
-        'stumping +${n(stumping)}, run out +${n(runOut)}.';
+        'stumping +${n(stumping)}, run out +${n(runOut)}. '
+        'Captain ${n(captainMultiplier)}x, vice-captain ${n(viceCaptainMultiplier)}x.';
   }
 }

@@ -22,31 +22,37 @@ void pushGamePage(
 /// (theme icons are white; a plain surface AppBar made them disappear).
 class GameAppBar extends StatelessWidget implements PreferredSizeWidget {
   final String title;
+  final Widget? titleWidget;
   final List<Widget>? actions;
+  final double toolbarHeight;
 
   const GameAppBar({
     super.key,
     required this.title,
+    this.titleWidget,
     this.actions,
+    this.toolbarHeight = kToolbarHeight,
   });
 
   @override
-  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+  Size get preferredSize => Size.fromHeight(toolbarHeight);
 
   @override
   Widget build(BuildContext context) {
     return AppBar(
       automaticallyImplyLeading: false,
+      toolbarHeight: toolbarHeight,
       leading: IconButton(
         icon: const Icon(Icons.arrow_back, color: Colors.white),
         tooltip: 'Back',
         onPressed: () => Navigator.of(context).maybePop(),
       ),
-      title: Text(
-        title,
-        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        overflow: TextOverflow.ellipsis,
-      ),
+      title: titleWidget ??
+          Text(
+            title,
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+            overflow: TextOverflow.ellipsis,
+          ),
       actions: actions,
       flexibleSpace: const IgnorePointer(
         child: DecoratedBox(

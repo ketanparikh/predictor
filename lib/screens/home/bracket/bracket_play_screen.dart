@@ -153,15 +153,22 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
                   matches: schedule,
                   scores: scores,
                 );
+                final predictedRanks = BracketEngine.predictedKnockoutRanks(
+                  layout: _layout,
+                  seed: _seed[widget.categoryId] ?? const [],
+                  matches: schedule,
+                  matchWinners: picks.matchWinners,
+                  scores: scores,
+                );
                 final displayPicks = picks.copyWith(
                   matchWinners: {
                     ...picks.matchWinners,
                     ...effectiveWinners,
                   },
-                  ranks: officialRanks,
+                  ranks: predictedRanks,
                   winners: BracketEngine.pruneWinners(
                     picks.winners,
-                    officialRanks,
+                    predictedRanks,
                     _layout,
                   ),
                 );
@@ -336,8 +343,8 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
                       ),
                       Text(
                         _layout.hasSemis
-                            ? 'Semi-finals stay empty until the league finishes. Then A1 vs B2 and B1 vs A2 come from the Schedule points table.'
-                            : 'The final stays empty until the league finishes. Then the top 2 teams come from the Schedule points table.',
+                            ? 'Semi-finalists and finalists fill from your group match picks. A1 vs B2 and B1 vs A2.'
+                            : 'The finalists fill from your league match picks. The top 2 teams play the final.',
                         style: theme.textTheme.bodySmall
                             ?.copyWith(color: Colors.grey[600]),
                       ),
@@ -352,13 +359,13 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
                         onPick: (slot, team) {
                           apply(BracketEngine.setWinner(
                             picks.copyWith(
-                              ranks: officialRanks,
+                              ranks: predictedRanks,
                               winners: displayPicks.winners,
                             ),
                             _layout,
                             slot.id,
                             team,
-                            ranks: officialRanks,
+                            ranks: predictedRanks,
                           ));
                         },
                       ),

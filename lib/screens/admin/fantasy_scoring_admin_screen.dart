@@ -41,6 +41,8 @@ class _FantasyScoringAdminScreenState extends State<FantasyScoringAdminScreen> {
     ('catch3Bonus', '3 catches bonus'),
     ('stumping', 'Stumping'),
     ('runOut', 'Run out'),
+    ('captainMultiplier', 'Captain multiplier'),
+    ('viceCaptainMultiplier', 'Vice-captain multiplier'),
   ];
 
   @override

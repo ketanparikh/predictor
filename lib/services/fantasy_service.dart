@@ -84,6 +84,16 @@ class FantasyService {
         .toList();
   }
 
+  Future<List<FantasyMatchScore>> fetchScores(String matchId) async {
+    final snapshot = await _scores(matchId).get();
+    return snapshot.docs
+        .map((doc) => FantasyMatchScore.fromMap(matchId, {
+              ...doc.data(),
+              'userId': doc.id,
+            }))
+        .toList();
+  }
+
   Stream<FantasyMatchScore?> watchScore(String matchId, String userId) {
     return _scores(matchId).doc(userId).snapshots().map((doc) {
       if (!doc.exists || doc.data() == null) return null;

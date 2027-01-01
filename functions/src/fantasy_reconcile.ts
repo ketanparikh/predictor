@@ -23,6 +23,36 @@ function matchHasTeams(team1: string, team2: string, a: string, b: string): bool
     (sameTeam(team1, b) && sameTeam(team2, a));
 }
 
+function parseIsoDate(raw: string): string {
+  const value = raw.trim();
+  if (!value) return '';
+  const iso = /^(\d{4}-\d{2}-\d{2})/.exec(value);
+  if (iso) return iso[1];
+  const parsed = Date.parse(value);
+  if (!Number.isNaN(parsed) && /[A-Za-z]{3}/.test(value) && /\d{4}/.test(value)) {
+    return new Date(parsed).toISOString().slice(0, 10);
+  }
+  return '';
+}
+
+function sameFantasySlot(data: Record<string, any>, score: Record<string, any>): boolean {
+  const fantasyDate = parseIsoDate(`${data.date || ''}`);
+  const scoreDate = parseIsoDate(`${score.matchDate || ''}`) || parseIsoDate(`${score.dayName || ''}`);
+  if (fantasyDate && scoreDate && fantasyDate !== scoreDate) {
+    return false;
+  }
+  const fantasyTime = `${data.time || ''}`.toLowerCase().replace(/[–—]/g, '-').replace(/\s+/g, '');
+  const scoreTime = `${score.matchTime || ''}`.toLowerCase().replace(/[–—]/g, '-').replace(/\s+/g, '');
+  if (fantasyTime && scoreTime && fantasyTime !== scoreTime && !fantasyTime.includes('-') && !scoreTime.includes('-')) {
+    return false;
+  }
+  if (fantasyDate && scoreDate) return true;
+  if (!fantasyDate || !scoreDate) {
+    return !fantasyTime || !scoreTime || fantasyTime === scoreTime || fantasyTime.includes('-') || scoreTime.includes('-');
+  }
+  return true;
+}
+
 async function fantasyMatchIdsForScore(
   liveMatchId: string,
   score: Record<string, any>,
@@ -41,7 +71,7 @@ async function fantasyMatchIdsForScore(
     const team1 = `${data.team1 || ''}`;
     const team2 = `${data.team2 || ''}`;
     if (team1 && team2 && matchHasTeams(team1, team2, `${score.team1 || ''}`, `${score.team2 || ''}`)) {
-      ids.add(doc.id);
+      if (sameFantasySlot(data, score)) ids.add(doc.id);
     }
   }
 

@@ -1787,6 +1787,32 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
       return const Center(child: CircularProgressIndicator());
     }
 
+    final selectedMatch = gameProvider.selectedMatch;
+    if (selectedMatch != null && gameProvider.isMatchLocked(selectedMatch)) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'This match locked after the first ball.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: gameProvider.clearMatchSelection,
+                child: const Text('Back to matches'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Column(
       children: [
         // Back button header
@@ -2162,12 +2188,11 @@ class _PredictorGameScreenState extends State<PredictorGameScreen> {
                         } else {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                                content: Text(
-                                    'Submission failed! Cleared local state for retry.')),
+                              content: Text(
+                                'Submission failed. Your answers are still here so you can retry.',
+                              ),
+                            ),
                           );
-                          gameProvider.resetGame();
-                          Provider.of<GameProvider>(context, listen: false)
-                              .clearTournamentSelection();
                         }
                       }
                     },

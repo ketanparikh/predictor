@@ -68,9 +68,18 @@ void main() {
       (f) => f.team1 == 'The Incredibles' && f.team2 == 'AP 47',
     );
     expect(opener.date, '2027-01-09');
-    expect(opener.time, '8–9 AM');
+    expect(opener.time, '7–8 AM');
     expect(opener.venue, 'Ground A');
     expect(opener.category, 'mens');
+
+    final second = schedule.fixtures.firstWhere(
+      (f) =>
+          f.team1 == 'LD Clinic Jade Jaguars' && f.team2 == 'Inergy Strikers',
+    );
+    expect(second.date, '2027-01-09');
+    expect(second.time, '8–9 AM');
+    expect(second.venue, 'Ground A');
+    expect(second.category, 'mens');
 
     final added = schedule.fixtures.firstWhere(
       (f) => f.team1 == 'LD Clinic Jade Jaguars' && f.team2 == 'AP 47',

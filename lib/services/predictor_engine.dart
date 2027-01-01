@@ -199,7 +199,7 @@ class PredictorEngine {
 
   static bool firstBallBowled(LiveScore? score) {
     if (score == null) return false;
-    if (score.isLive || score.isComplete) return true;
+    if (score.isComplete) return true;
     if (score.team1Runs > 0 ||
         score.team2Runs > 0 ||
         score.team1Wickets > 0 ||

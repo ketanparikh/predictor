@@ -306,4 +306,101 @@ void main() {
       [predicted['A']!.first, predicted['B']![1]],
     );
   });
+
+  test('womens final still scores when the same teams met in the league', () {
+    final schedule = TournamentScheduleParser.parse(
+      File('assets/tournament_schedule_with_full_team_names.xlsx')
+          .readAsBytesSync(),
+    );
+    final bracket = bracketScheduleFromParsed(schedule);
+    final layout = BracketLayout.forId('womens');
+    final matches = bracket.matches['womens']!;
+    final league = matches.first;
+    final scores = {
+      league.id: LiveScore(
+        matchId: league.id,
+        team1: league.team1,
+        team2: league.team2,
+        status: 'completed',
+        result: '${league.team1} won',
+        innings: [
+          Innings(
+            number: 1,
+            battingTeam: league.team1,
+            bowlingTeam: league.team2,
+            openingStriker: 'A',
+            openingNonStriker: 'B',
+            openingBowler: 'C',
+            runs: 80,
+            completed: true,
+          ),
+          Innings(
+            number: 2,
+            battingTeam: league.team2,
+            bowlingTeam: league.team1,
+            openingStriker: 'D',
+            openingNonStriker: 'E',
+            openingBowler: 'F',
+            runs: 60,
+            completed: true,
+          ),
+        ],
+      ),
+      'womens-final': LiveScore(
+        matchId: 'womens-final',
+        team1: league.team1,
+        team2: league.team2,
+        status: 'completed',
+        result: '${league.team2} won',
+        innings: [
+          Innings(
+            number: 1,
+            battingTeam: league.team1,
+            bowlingTeam: league.team2,
+            openingStriker: 'A',
+            openingNonStriker: 'B',
+            openingBowler: 'C',
+            runs: 50,
+            completed: true,
+          ),
+          Innings(
+            number: 2,
+            battingTeam: league.team2,
+            bowlingTeam: league.team1,
+            openingStriker: 'D',
+            openingNonStriker: 'E',
+            openingBowler: 'F',
+            runs: 51,
+            completed: true,
+          ),
+        ],
+      ),
+    };
+    final ranks = {
+      'all': [league.team1, league.team2],
+    };
+    final official = BracketEngine.officialWinners(
+      layout: layout,
+      ranks: ranks,
+      scores: scores.values,
+      adminWinners: const {},
+      matches: matches,
+    );
+    expect(official['final'], league.team2);
+
+    final scored = BracketEngine.scorePicks(
+      layout: layout,
+      picks: BracketPicks(
+        userId: 'u1',
+        userName: 'Player',
+        winners: {'final': league.team2},
+      ),
+      officialRankMap: ranks,
+      officialWinnerMap: official,
+      matches: matches,
+      scores: scores,
+    );
+    expect(scored.correct, 1);
+    expect(scored.points, 10);
+  });
 }

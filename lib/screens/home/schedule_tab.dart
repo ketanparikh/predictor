@@ -9,6 +9,7 @@ import '../../models/live_score.dart';
 import '../../providers/admin_provider.dart';
 import '../../services/game_config_service.dart';
 import '../../services/live_score_service.dart';
+import '../../services/live_match_linker.dart';
 import '../../services/points_table_calculator.dart';
 import '../../services/tournament_schedule_parser.dart';
 import '../../widgets/coming_soon_view.dart';
@@ -204,6 +205,7 @@ class _ScheduleScreenState extends State<ScheduleTab> {
                   categories: pointsCategories,
                   seed: _seedPoints(schedule.teams),
                   liveScores: _liveScores,
+                  leagueFixtures: _leagueFixtures(schedule),
                 ),
                 _FixturesView(
                   categories: fixtureCategories,
@@ -232,6 +234,31 @@ class _ScheduleScreenState extends State<ScheduleTab> {
       });
     }
     return seed;
+  }
+
+  Map<String, List<LiveFixtureRef>> _leagueFixtures(
+    TournamentSchedule schedule,
+  ) {
+    final fixtures = <String, List<LiveFixtureRef>>{};
+    for (final fixture in schedule.fixtures) {
+      if (fixture.team2.trim().isEmpty) continue;
+      if (fixture.category != 'mens' &&
+          fixture.category != 'womens' &&
+          fixture.category != 'boys' &&
+          fixture.category != 'girls') {
+        continue;
+      }
+      fixtures.putIfAbsent(fixture.category, () => []).add(
+            LiveFixtureRef(
+              id: fixture.id,
+              team1: fixture.team1,
+              team2: fixture.team2,
+              date: fixture.date,
+              time: fixture.time,
+            ),
+          );
+    }
+    return fixtures;
   }
 
   Widget _buildHeader(BuildContext context, TournamentSchedule schedule) {
@@ -533,11 +560,13 @@ class _PointsView extends StatelessWidget {
   final List<_CategoryStyle> categories;
   final Map<String, List<Map<String, dynamic>>> seed;
   final LiveScoreService liveScores;
+  final Map<String, List<LiveFixtureRef>> leagueFixtures;
 
   const _PointsView({
     required this.categories,
     required this.seed,
     required this.liveScores,
+    required this.leagueFixtures,
   });
 
   @override
@@ -552,6 +581,7 @@ class _PointsView extends StatelessWidget {
         final tables = PointsTableCalculator.merge(
           seedByCategory: seed,
           scores: snapshot.data?.values ?? const [],
+          leagueFixtures: leagueFixtures,
         );
         final hasLiveResults =
             (snapshot.data?.values ?? const []).any((s) => s.isComplete);

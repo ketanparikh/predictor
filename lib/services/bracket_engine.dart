@@ -5,6 +5,19 @@ import '../utils/match_teams.dart';
 import 'live_match_linker.dart';
 import 'points_table_calculator.dart';
 
+List<LiveFixtureRef> bracketFixtureRefs(List<BracketMatch> matches) {
+  return [
+    for (final match in matches)
+      LiveFixtureRef(
+        id: match.id,
+        team1: match.team1,
+        team2: match.team2,
+        date: match.date,
+        time: match.time,
+      ),
+  ];
+}
+
 class BracketEngine {
   static const correctPoints = 10;
   static const wrongPoints = -5;
@@ -169,8 +182,13 @@ class BracketEngine {
   }) {
     final winners = Map<String, String>.from(picks);
     for (final match in matches) {
+      final score = scoreFor(match, scores, matches: matches);
       final official = officialMatchWinner(match, scores, matches: matches);
-      if (official != null) winners[match.id] = official;
+      if (official != null) {
+        winners[match.id] = official;
+      } else if (score != null && score.isComplete) {
+        winners.remove(match.id);
+      }
     }
     return winners;
   }
@@ -180,6 +198,7 @@ class BracketEngine {
     required List<Map<String, dynamic>> seed,
     required List<BracketMatch> matches,
     required Map<String, String> matchWinners,
+    Map<String, LiveScore> scores = const {},
   }) {
     final teams = seed.map((team) {
       final copy = Map<String, dynamic>.from(team);
@@ -199,11 +218,33 @@ class BracketEngine {
     }
 
     for (final match in matches) {
-      final winner = matchWinners[match.id];
-      if (winner == null || winner.isEmpty) continue;
       final home = find(match.team1);
       final away = find(match.team2);
       if (home == null || away == null) continue;
+      final score = scores.isEmpty
+          ? null
+          : scoreFor(match, scores, matches: matches);
+      if (score != null && score.isComplete) {
+        home['played'] = (home['played'] as int) + 1;
+        away['played'] = (away['played'] as int) + 1;
+        final winner = officialMatchWinner(match, scores, matches: matches);
+        if (winner != null && sameTeam(winner, match.team1)) {
+          home['won'] = (home['won'] as int) + 1;
+          home['points'] = (home['points'] as int) + 2;
+          away['lost'] = (away['lost'] as int) + 1;
+        } else if (winner != null && sameTeam(winner, match.team2)) {
+          away['won'] = (away['won'] as int) + 1;
+          away['points'] = (away['points'] as int) + 2;
+          home['lost'] = (home['lost'] as int) + 1;
+        } else {
+          home['points'] = (home['points'] as int) + 1;
+          away['points'] = (away['points'] as int) + 1;
+        }
+        _applyPredictedNrr(home, away, score);
+        continue;
+      }
+      final winner = matchWinners[match.id];
+      if (winner == null || winner.isEmpty) continue;
       home['played'] = (home['played'] as int) + 1;
       away['played'] = (away['played'] as int) + 1;
       if (sameTeam(winner, match.team1)) {
@@ -217,8 +258,54 @@ class BracketEngine {
       }
     }
 
+    for (final team in teams) {
+      final oversFor = (team['_oversFor'] as num?)?.toDouble() ?? 0;
+      final oversAgainst = (team['_oversAgainst'] as num?)?.toDouble() ?? 0;
+      if (oversFor > 0 && oversAgainst > 0) {
+        final runsFor = (team['_runsFor'] as num?)?.toDouble() ?? 0;
+        final runsAgainst = (team['_runsAgainst'] as num?)?.toDouble() ?? 0;
+        team['nrr'] = (runsFor / oversFor) - (runsAgainst / oversAgainst);
+      }
+      team.remove('_runsFor');
+      team.remove('_oversFor');
+      team.remove('_runsAgainst');
+      team.remove('_oversAgainst');
+    }
+
     PointsTableCalculator.sortTeams(categoryId, teams);
     return teams;
+  }
+
+  static void _applyPredictedNrr(
+    Map<String, dynamic> home,
+    Map<String, dynamic> away,
+    LiveScore score,
+  ) {
+    final first = score.inningsNumber(1);
+    final second = score.inningsNumber(2);
+    if (first == null || second == null) return;
+    final maxOvers = score.maxOvers <= 0 ? 20 : score.maxOvers;
+    final maxWickets = score.maxWickets <= 0 ? 10 : score.maxWickets;
+    void add(Innings innings) {
+      final battingHome = sameTeam(innings.battingTeam, '${home['name']}');
+      final batting = battingHome ? home : away;
+      final bowling = battingHome ? away : home;
+      final overs = innings.wickets >= maxWickets
+          ? maxOvers.toDouble()
+          : innings.legalBalls / 6.0;
+      if (overs <= 0) return;
+      batting['_runsFor'] =
+          ((batting['_runsFor'] as num?)?.toDouble() ?? 0) + innings.runs;
+      batting['_oversFor'] =
+          ((batting['_oversFor'] as num?)?.toDouble() ?? 0) + overs;
+      bowling['_runsAgainst'] =
+          ((bowling['_runsAgainst'] as num?)?.toDouble() ?? 0) + innings.runs;
+      bowling['_oversAgainst'] =
+          ((bowling['_oversAgainst'] as num?)?.toDouble() ?? 0) + overs;
+    }
+
+    add(first);
+    add(second);
   }
 
   static String? teamForKey(
@@ -292,6 +379,7 @@ class BracketEngine {
       seed: seed,
       matches: matches,
       matchWinners: effective,
+      scores: scores,
     );
     final ranks = officialRanks(layout, table);
     return picks.copyWith(
@@ -378,7 +466,11 @@ class BracketEngine {
       scores: scores,
     );
     final allPicked = league.isNotEmpty &&
-        league.every((match) => (effective[match.id] ?? '').trim().isNotEmpty);
+        league.every((match) {
+          if ((effective[match.id] ?? '').trim().isNotEmpty) return true;
+          final score = scoreFor(match, scores, matches: league);
+          return score != null && score.isComplete;
+        });
     if (!allPicked) {
       return {
         for (final group in layout.groups) group: <String>[],
@@ -389,6 +481,7 @@ class BracketEngine {
       seed: seed,
       matches: league,
       matchWinners: effective,
+      scores: scores,
     );
     return officialRanks(layout, table);
   }
@@ -418,6 +511,16 @@ class BracketEngine {
     List<BracketMatch> matches = const [],
   }) {
     final winners = <String, String>{};
+    final scoreMap = {
+      for (final score in scores) score.matchId: score,
+    };
+    final leagueLiveIds = matches.isEmpty
+        ? <String>{}
+        : assignedScores(matches, scoreMap)
+            .values
+            .map((score) => score.matchId)
+            .toSet();
+    final leagueIds = {for (final match in matches) match.id};
     for (final slot in layout.slots) {
       if (adminWinners[slot.id]?.isNotEmpty == true) {
         winners[slot.id] = adminWinners[slot.id]!;
@@ -431,9 +534,10 @@ class BracketEngine {
         if (!matchHasTeams(score.team1, score.team2, sides[0], sides[1])) {
           continue;
         }
-        final leagueGame = matches.any((match) =>
-            matchHasTeams(match.team1, match.team2, score.team1, score.team2));
-        if (leagueGame) continue;
+        if (leagueIds.contains(score.matchId) ||
+            leagueLiveIds.contains(score.matchId)) {
+          continue;
+        }
         if (chosen == null ||
             (chosen.winnerName == null && score.winnerName != null)) {
           chosen = score;
@@ -488,12 +592,6 @@ class BracketEngine {
       layout,
     );
     for (final slot in layout.slots) {
-      final sides = sidesFor(slot, officialRankMap, officialWinnerMap);
-      final duplicate = matches.any((match) =>
-          sides[0].isNotEmpty &&
-          sides[1].isNotEmpty &&
-          matchHasTeams(match.team1, match.team2, sides[0], sides[1]));
-      if (duplicate) continue;
       scorePick(knockoutPicks[slot.id], officialWinnerMap[slot.id]);
     }
 

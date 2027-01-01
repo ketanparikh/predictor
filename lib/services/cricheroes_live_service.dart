@@ -490,6 +490,9 @@ LiveScore mapLiveScore({
     status: status,
     result: status == 'completed' && resultText.isNotEmpty ? resultText : null,
     dayName: '${card['tournament_name'] ?? mini['tournament_name'] ?? 'CricHeroes'}',
+    matchDate: start == null
+        ? null
+        : '${start.toLocal().year.toString().padLeft(4, '0')}-${start.toLocal().month.toString().padLeft(2, '0')}-${start.toLocal().day.toString().padLeft(2, '0')}',
     matchTime: start == null ? null : _formatTime(start.toLocal()),
     maxOvers: (card['overs'] as num?)?.toInt() ??
         (mini['overs'] as num?)?.toInt() ??

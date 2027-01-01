@@ -48,6 +48,21 @@ class _BracketLeaderboardScreenState extends State<BracketLeaderboardScreen> {
     final live = PointsTableCalculator.merge(
       seedByCategory: _seed,
       scores: scores.values,
+      leagueFixtures: {
+        for (final entry in _matches.entries)
+          entry.key: bracketFixtureRefs(
+            entry.value.where((match) {
+              final seed = _seed[entry.key] ?? const [];
+              final team1 = BracketEngine.canonicalName(seed, match.team1);
+              final team2 = BracketEngine.canonicalName(seed, match.team2);
+              if (team1 == null || team2 == null) return false;
+              final layout = BracketLayout.forId(entry.key);
+              if (!layout.grouped) return true;
+              return BracketEngine.groupOf(seed, team1) ==
+                  BracketEngine.groupOf(seed, team2);
+            }).toList(),
+          ),
+      },
     );
     final totals = <String, _BoardRow>{};
 

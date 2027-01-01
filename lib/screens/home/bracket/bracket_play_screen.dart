@@ -82,10 +82,34 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
         final scores = scoreSnap.data ?? {};
         final seed = _seed[widget.categoryId] ?? [];
         final schedule = _matches[widget.categoryId] ?? const <BracketMatch>[];
-        final league = schedule;
+        final league = schedule.where((match) {
+          final team1 = BracketEngine.canonicalName(seed, match.team1);
+          final team2 = BracketEngine.canonicalName(seed, match.team2);
+          if (team1 == null || team2 == null) return false;
+          if (!_layout.grouped) return true;
+          return BracketEngine.groupOf(seed, team1) ==
+              BracketEngine.groupOf(seed, team2);
+        }).toList();
         final live = PointsTableCalculator.merge(
           seedByCategory: _seed,
           scores: scores.values,
+          leagueFixtures: {
+            for (final entry in _matches.entries)
+              entry.key: bracketFixtureRefs(
+                entry.value.where((match) {
+                  final categorySeed = _seed[entry.key] ?? const [];
+                  final team1 =
+                      BracketEngine.canonicalName(categorySeed, match.team1);
+                  final team2 =
+                      BracketEngine.canonicalName(categorySeed, match.team2);
+                  if (team1 == null || team2 == null) return false;
+                  final layout = BracketLayout.forId(entry.key);
+                  if (!layout.grouped) return true;
+                  return BracketEngine.groupOf(categorySeed, team1) ==
+                      BracketEngine.groupOf(categorySeed, team2);
+                }).toList(),
+              ),
+          },
         );
         final officialStandings = live[widget.categoryId] ?? seed;
 
@@ -160,15 +184,19 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
                   matchWinners: picks.matchWinners,
                   scores: scores,
                 );
+                final officialReady =
+                    officialRanks.values.any((rank) => rank.isNotEmpty);
+                final displayRanks =
+                    officialReady ? officialRanks : predictedRanks;
                 final displayPicks = picks.copyWith(
                   matchWinners: {
                     ...picks.matchWinners,
                     ...effectiveWinners,
                   },
-                  ranks: predictedRanks,
+                  ranks: displayRanks,
                   winners: BracketEngine.pruneWinners(
                     picks.winners,
-                    predictedRanks,
+                    displayRanks,
                     _layout,
                   ),
                 );
@@ -356,16 +384,17 @@ class _BracketPlayScreenState extends State<BracketPlayScreen> {
                         locked: config.locked,
                         scores: scores,
                         schedule: schedule,
+                        leagueIds: {for (final match in league) match.id},
                         onPick: (slot, team) {
                           apply(BracketEngine.setWinner(
                             picks.copyWith(
-                              ranks: predictedRanks,
+                              ranks: displayRanks,
                               winners: displayPicks.winners,
                             ),
                             _layout,
                             slot.id,
                             team,
-                            ranks: predictedRanks,
+                            ranks: displayRanks,
                           ));
                         },
                       ),
@@ -657,7 +686,7 @@ class _LeagueMatchTile extends StatelessWidget {
         children: [
           Row(
             children: [
-              if (match.group.isNotEmpty)
+              if (match.group.isNotEmpty && match.group != 'all')
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -789,6 +818,7 @@ class _KnockoutBracket extends StatelessWidget {
   final bool locked;
   final Map<String, LiveScore> scores;
   final List<BracketMatch> schedule;
+  final Set<String> leagueIds;
   final void Function(BracketSlot slot, String team) onPick;
 
   const _KnockoutBracket({
@@ -798,6 +828,7 @@ class _KnockoutBracket extends StatelessWidget {
     required this.locked,
     required this.scores,
     required this.schedule,
+    required this.leagueIds,
     required this.onPick,
   });
 
@@ -805,7 +836,16 @@ class _KnockoutBracket extends StatelessWidget {
     if (locked || officialWinners[slot.id] != null) return true;
     final sides = BracketEngine.sidesFor(slot, picks.ranks, picks.winners);
     if (sides[0].isEmpty || sides[1].isEmpty) return false;
+    final league = [
+      for (final match in schedule)
+        if (leagueIds.contains(match.id)) match,
+    ];
+    final leagueLiveIds = BracketEngine.assignedScores(league, scores)
+        .values
+        .map((score) => score.matchId)
+        .toSet();
     for (final match in schedule) {
+      if (leagueIds.contains(match.id)) continue;
       if (!matchHasTeams(match.team1, match.team2, sides[0], sides[1])) {
         continue;
       }
@@ -816,6 +856,10 @@ class _KnockoutBracket extends StatelessWidget {
       }
     }
     for (final score in scores.values) {
+      if (leagueIds.contains(score.matchId) ||
+          leagueLiveIds.contains(score.matchId)) {
+        continue;
+      }
       if (matchHasTeams(score.team1, score.team2, sides[0], sides[1]) &&
           PredictorEngine.firstBallBowled(score)) {
         return true;

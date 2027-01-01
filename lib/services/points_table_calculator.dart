@@ -1,10 +1,12 @@
 import '../models/live_score.dart';
 import '../utils/match_teams.dart';
+import 'live_match_linker.dart';
 
 class PointsTableCalculator {
   static Map<String, List<Map<String, dynamic>>> merge({
     required Map<String, List<Map<String, dynamic>>> seedByCategory,
     required Iterable<LiveScore> scores,
+    Map<String, List<LiveFixtureRef>>? leagueFixtures,
   }) {
     final completed = scores.where(_isCountable).toList();
     final out = <String, List<Map<String, dynamic>>>{};
@@ -19,11 +21,72 @@ class PointsTableCalculator {
         copy['nrr'] = 0.0;
         return copy;
       }).toList();
-      _applyScores(teams, completed);
+      _applyScores(
+        teams,
+        _leagueScores(
+          categoryId: entry.key,
+          teams: teams,
+          scores: completed,
+          fixtures: leagueFixtures?[entry.key],
+        ),
+      );
       sortTeams(entry.key, teams);
       out[entry.key] = teams;
     }
     return out;
+  }
+
+  static List<LiveScore> _leagueScores({
+    required String categoryId,
+    required List<Map<String, dynamic>> teams,
+    required List<LiveScore> scores,
+    List<LiveFixtureRef>? fixtures,
+  }) {
+    if (fixtures == null) return scores;
+    final scoreMap = {for (final score in scores) score.matchId: score};
+    final linked = linkLiveScores(fixtures, scoreMap);
+    final used = <String>{};
+    final selected = <LiveScore>[];
+    final quotas = <String, int>{};
+    for (final fixture in fixtures) {
+      final key = _pairKey(fixture.team1, fixture.team2);
+      quotas[key] = (quotas[key] ?? 0) + 1;
+    }
+    for (final fixture in fixtures) {
+      final score = linked[fixture.id];
+      if (score == null || used.contains(score.matchId)) continue;
+      selected.add(score);
+      used.add(score.matchId);
+      final key = _pairKey(fixture.team1, fixture.team2);
+      quotas[key] = (quotas[key] ?? 1) - 1;
+    }
+    for (final score in scores) {
+      if (used.contains(score.matchId)) continue;
+      if (_findTeam(teams, score.team1) == null ||
+          _findTeam(teams, score.team2) == null) {
+        continue;
+      }
+      if (categoryId == 'mens' &&
+          _groupOf(teams, score.team1) != _groupOf(teams, score.team2)) {
+        continue;
+      }
+      final key = _pairKey(score.team1, score.team2);
+      if ((quotas[key] ?? 0) <= 0) continue;
+      selected.add(score);
+      used.add(score.matchId);
+      quotas[key] = (quotas[key] ?? 1) - 1;
+    }
+    return selected;
+  }
+
+  static String _pairKey(String team1, String team2) {
+    final keys = [canonicalTeamKey(team1), canonicalTeamKey(team2)]..sort();
+    return keys.join('|');
+  }
+
+  static String _groupOf(List<Map<String, dynamic>> teams, String name) {
+    final team = _findTeam(teams, name);
+    return '${team?.team['group'] ?? ''}'.toUpperCase();
   }
 
   static bool countsTowardTable(LiveScore score) {

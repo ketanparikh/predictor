@@ -2,6 +2,7 @@ import '../models/fantasy.dart';
 import '../models/fantasy_scoring_rules.dart';
 import '../models/live_score.dart';
 import '../models/team.dart';
+import '../utils/jcpl_team_names.dart';
 import 'team_roster_service.dart';
 
 class FantasyEngine {
@@ -29,24 +30,27 @@ class FantasyEngine {
       names.add(trimmed);
     }
 
-    final teamKey = team.trim().toLowerCase();
-    if (score.team1.trim().toLowerCase() == teamKey) {
+    bool sameSide(String value) =>
+        JcplTeamNames.same(value, team) ||
+        value.trim().toLowerCase() == team.trim().toLowerCase();
+
+    if (sameSide(score.team1)) {
       for (final name in score.team1Squad) {
         add(name);
       }
     }
-    if (score.team2.trim().toLowerCase() == teamKey) {
+    if (sameSide(score.team2)) {
       for (final name in score.team2Squad) {
         add(name);
       }
     }
     for (final innings in score.innings) {
-      if (innings.battingTeam.trim().toLowerCase() == teamKey) {
+      if (sameSide(innings.battingTeam)) {
         for (final batter in innings.batters) {
           add(batter.name);
         }
       }
-      if (innings.bowlingTeam.trim().toLowerCase() == teamKey) {
+      if (sameSide(innings.bowlingTeam)) {
         for (final bowler in innings.bowlers) {
           add(bowler.name);
         }
@@ -333,10 +337,14 @@ class FantasyEngine {
     ).firstMatch(text);
     if (stumped != null) return (stumped.group(1)!.trim(), 'stumped');
     final runOut = RegExp(
-      r'run\s*out\s*\((.+?)\)',
+      r'run\s*out\s*\((.+?)\)|run\s*out\s+(.+)$',
       caseSensitive: false,
     ).firstMatch(text);
-    if (runOut != null) return (runOut.group(1)!.trim(), 'runOut');
+    if (runOut != null) {
+      final fielders = (runOut.group(1) ?? runOut.group(2) ?? '').trim();
+      final first = fielders.split(RegExp(r'\s*/\s*|\s+and\s+')).first.trim();
+      if (first.isNotEmpty) return (first, 'runOut');
+    }
     return null;
   }
 }

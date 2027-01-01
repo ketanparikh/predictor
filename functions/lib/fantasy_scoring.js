@@ -90,9 +90,13 @@ function fieldingFromDismissal(dismissal) {
     const stumped = /^st\s+(.+?)\s+b\s+/i.exec(text);
     if (stumped)
         return [stumped[1].trim(), 'stumped'];
-    const runOut = /run\s*out\s*\((.+?)\)/i.exec(text);
-    if (runOut)
-        return [runOut[1].trim(), 'runOut'];
+    const runOut = /run\s*out\s*\((.+?)\)|run\s*out\s+(.+)$/i.exec(text);
+    if (runOut) {
+        const fielders = `${runOut[1] || runOut[2] || ''}`.trim();
+        const first = fielders.split(/\s*\/\s*|\s+and\s+/i)[0]?.trim() || '';
+        if (first)
+            return [first, 'runOut'];
+    }
     return null;
 }
 function scoreFantasyEntry(score, entry, rules) {

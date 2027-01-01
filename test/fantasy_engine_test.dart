@@ -345,4 +345,51 @@ void main() {
     expect(FantasyEngine.isPlaceholderName('Player 7'), isTrue);
     expect(FantasyEngine.isPlaceholderName('Vedant Chaudhari'), isFalse);
   });
+
+  test('CricHeroes run-out text still awards fielding points', () {
+    const score = LiveScore(
+      matchId: 'match_boys_1',
+      team1: 'Team A',
+      team2: 'Team B',
+      status: 'completed',
+      innings: [
+        Innings(
+          number: 1,
+          battingTeam: 'Team B',
+          bowlingTeam: 'Team A',
+          openingStriker: 'B1',
+          openingNonStriker: 'B2',
+          openingBowler: 'A1',
+          batters: [
+            BatterInnings(
+              name: 'B1',
+              runs: 4,
+              balls: 3,
+              out: true,
+              dismissal: 'run out A3',
+            ),
+          ],
+        ),
+      ],
+    );
+    final entry = FantasyEntry(
+      userId: 'u1',
+      userName: 'A',
+      matchId: 'match_boys_1',
+      players: [
+        _player('A1', 'Team A'),
+        _player('A2', 'Team A'),
+        _player('A3', 'Team A'),
+        _player('A4', 'Team A'),
+        _player('B1', 'Team B'),
+        _player('B2', 'Team B'),
+        _player('B3', 'Team B'),
+        _player('B4', 'Team B'),
+      ],
+      captain: 'A3',
+      viceCaptain: 'A1',
+    );
+    final result = FantasyEngine.score(score, entry);
+    expect(result.byPlayer['A3']!.points, 12 * 2);
+  });
 }

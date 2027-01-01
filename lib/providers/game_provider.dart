@@ -30,6 +30,7 @@ class GameProvider with ChangeNotifier {
   Map<String, LiveScore> _liveScores = {};
   final Map<String, int> _officialScores = {};
   final PredictionService _predictionService = PredictionService();
+  int _selectGeneration = 0;
 
   List<Question> get questions => _questions;
   Map<String, String> get userAnswers => _userAnswers;
@@ -195,9 +196,11 @@ class GameProvider with ChangeNotifier {
   }
 
   Future<void> selectMatch(MatchInfo match) async {
+    final generation = ++_selectGeneration;
     _selectedMatch = match;
     _currentQuestionIndex = 0;
     _userAnswers = {};
+    _questions = [];
     _gameStarted = false;
     _gameCompleted = false;
     notifyListeners();
@@ -217,6 +220,9 @@ class GameProvider with ChangeNotifier {
 
     await _loadQuestionsForMatch(match,
         team1Name: team1Name, team2Name: team2Name);
+    if (generation != _selectGeneration || _selectedMatch?.id != match.id) {
+      return;
+    }
   }
 
   Future<void> _loadQuestionsForMatch(
@@ -234,6 +240,7 @@ class GameProvider with ChangeNotifier {
 
       rawQuestions = PredictorEngine.pickForMatch(rawQuestions, match.id);
 
+      if (_selectedMatch?.id != match.id) return;
       if (team1Name == null && team2Name == null) {
         _questions = rawQuestions;
       } else {
@@ -341,6 +348,7 @@ class GameProvider with ChangeNotifier {
         matchId: match.id,
         userId: userId,
       );
+      if (_selectedMatch?.id != match.id) return;
       if (saved == null || saved.isEmpty) return;
       _userAnswers = saved;
       _completedMatchIds.add(match.id);
@@ -348,6 +356,7 @@ class GameProvider with ChangeNotifier {
         tournamentId: tournamentId,
         matchId: match.id,
       );
+      if (_selectedMatch?.id != match.id) return;
       if (outcome != null && outcome.isNotEmpty) {
         _officialScores[match.id] = PredictorEngine.scoreAnswers(
           answers: saved,

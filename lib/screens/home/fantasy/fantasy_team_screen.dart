@@ -542,7 +542,11 @@ class _Header extends StatelessWidget {
                   'Players'),
               _stat('$team1Count-$team2Count', 'Team split'),
               _stat(
-                result == null ? '-' : result.total.toStringAsFixed(0),
+                result == null
+                    ? '-'
+                    : result.total.toStringAsFixed(
+                        result.total % 1 == 0 ? 0 : 1,
+                      ),
                 'Points',
               ),
             ],

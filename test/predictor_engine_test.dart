@@ -127,6 +127,26 @@ void main() {
     expect(PredictorEngine.firstBallBowled(started), isTrue);
   });
 
+  test('innings start with no ball does not lock the match', () {
+    const started = LiveScore(
+      matchId: 'match_mens_1',
+      team1: 'The Incredibles',
+      team2: 'AP 47',
+      status: 'live',
+      innings: [
+        Innings(
+          number: 1,
+          battingTeam: 'The Incredibles',
+          bowlingTeam: 'AP 47',
+          openingStriker: 'A',
+          openingNonStriker: 'B',
+          openingBowler: 'C',
+        ),
+      ],
+    );
+    expect(PredictorEngine.firstBallBowled(started), isFalse);
+  });
+
   test('submitted picks stay editable until the first live ball', () {
     const upcoming = LiveScore(
       matchId: 'match_mens_1',

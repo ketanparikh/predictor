@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 
 import '../models/live_score.dart';
 import '../utils/jcpl_match_ids.dart';
+import '../utils/jcpl_team_names.dart';
 import '../utils/match_teams.dart';
 
 class LiveFixtureRef {
@@ -83,7 +84,7 @@ LiveScore? _bestUnusedScore(
   LiveScore? best;
   for (final score in scores) {
     if (used.contains(score.matchId)) continue;
-    if (!matchHasTeams(score.team1, score.team2, fixture.team1, fixture.team2)) {
+    if (!_sameFixtureTeams(score, fixture)) {
       continue;
     }
     if (datedOnly) {
@@ -115,34 +116,109 @@ int _statusRank(String status) {
   }
 }
 
+bool _sameFixtureTeams(LiveScore score, LiveFixtureRef fixture) {
+  if (matchHasTeams(score.team1, score.team2, fixture.team1, fixture.team2)) {
+    return true;
+  }
+  return (JcplTeamNames.same(score.team1, fixture.team1) &&
+          JcplTeamNames.same(score.team2, fixture.team2)) ||
+      (JcplTeamNames.same(score.team1, fixture.team2) &&
+          JcplTeamNames.same(score.team2, fixture.team1));
+}
+
 bool _slotConflicts(LiveFixtureRef fixture, LiveScore score) {
   final fixtureDate = _normalizeDate(fixture.date);
-  final scoreDate = _normalizeDate(score.dayName);
+  final scoreDate = _scoreDate(score);
   if (fixtureDate != null && scoreDate != null && fixtureDate != scoreDate) {
     return true;
   }
-  final fixtureTime = _normalizeTime(fixture.time);
-  final scoreTime = _normalizeTime(score.matchTime);
-  return fixtureTime.isNotEmpty &&
-      scoreTime.isNotEmpty &&
-      fixtureTime != scoreTime;
+  return !_timesCompatible(fixture.time, score.matchTime);
 }
 
 bool _sameSlot(LiveFixtureRef fixture, LiveScore score) {
   final fixtureDate = _normalizeDate(fixture.date);
-  final scoreDate = _normalizeDate(score.dayName);
+  final scoreDate = _scoreDate(score);
   if (fixtureDate != null && scoreDate != null && fixtureDate != scoreDate) {
+    return false;
+  }
+  if (!_timesCompatible(fixture.time, score.matchTime)) {
     return false;
   }
   final fixtureTime = _normalizeTime(fixture.time);
   final scoreTime = _normalizeTime(score.matchTime);
-  if (fixtureTime.isNotEmpty &&
-      scoreTime.isNotEmpty &&
-      fixtureTime != scoreTime) {
-    return false;
-  }
   return (fixtureDate != null && scoreDate != null) ||
       (fixtureTime.isNotEmpty && scoreTime.isNotEmpty);
+}
+
+String? _scoreDate(LiveScore score) {
+  return _normalizeDate(score.matchDate) ?? _normalizeDate(score.dayName);
+}
+
+bool _timesCompatible(String? fixtureTime, String? scoreTime) {
+  final fixture = _normalizeTime(fixtureTime);
+  final score = _normalizeTime(scoreTime);
+  if (fixture.isEmpty || score.isEmpty) return true;
+  if (fixture == score) return true;
+  final fixtureRange = _minuteRange(fixtureTime);
+  final scoreClock = _clockMinutes(scoreTime);
+  if (fixtureRange != null && scoreClock != null) {
+    return scoreClock >= fixtureRange.$1 && scoreClock <= fixtureRange.$2;
+  }
+  final scoreRange = _minuteRange(scoreTime);
+  final fixtureClock = _clockMinutes(fixtureTime);
+  if (scoreRange != null && fixtureClock != null) {
+    return fixtureClock >= scoreRange.$1 && fixtureClock <= scoreRange.$2;
+  }
+  return fixture.contains('-') || score.contains('-');
+}
+
+int? _clockMinutes(String? raw) {
+  final value = (raw ?? '').trim();
+  if (value.isEmpty) return null;
+  final clock = RegExp(
+    r'^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)$',
+    caseSensitive: false,
+  ).firstMatch(value);
+  if (clock == null) return null;
+  var hour = int.parse(clock.group(1)!);
+  final minute = int.tryParse(clock.group(2) ?? '') ?? 0;
+  final meridiem = clock.group(3)!.toUpperCase();
+  if (meridiem == 'PM' && hour != 12) hour += 12;
+  if (meridiem == 'AM' && hour == 12) hour = 0;
+  return hour * 60 + minute;
+}
+
+(int, int)? _minuteRange(String? raw) {
+  final value = (raw ?? '').trim();
+  if (value.isEmpty) return null;
+  final split = RegExp(
+    r'^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\s*[–-]\s*(\d{1,2})(?::(\d{2}))?\s*(AM|PM)$',
+    caseSensitive: false,
+  ).firstMatch(value);
+  if (split != null) {
+    final start = _clockMinutes(
+      '${split.group(1)}:${split.group(2) ?? '00'} ${split.group(3)}',
+    );
+    final end = _clockMinutes(
+      '${split.group(4)}:${split.group(5) ?? '00'} ${split.group(6)}',
+    );
+    if (start == null || end == null) return null;
+    return (start, end);
+  }
+  final shared = RegExp(
+    r'^(\d{1,2})(?::(\d{2}))?\s*[–-]\s*(\d{1,2})(?::(\d{2}))?\s*(AM|PM)$',
+    caseSensitive: false,
+  ).firstMatch(value);
+  if (shared == null) return null;
+  final meridiem = shared.group(5)!;
+  final start = _clockMinutes(
+    '${shared.group(1)}:${shared.group(2) ?? '00'} $meridiem',
+  );
+  final end = _clockMinutes(
+    '${shared.group(3)}:${shared.group(4) ?? '00'} $meridiem',
+  );
+  if (start == null || end == null) return null;
+  return (start, end);
 }
 
 String? _normalizeDate(String? raw) {

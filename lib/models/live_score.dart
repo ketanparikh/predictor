@@ -350,6 +350,7 @@ class LiveScore {
   final String status;
   final String? result;
   final String? dayName;
+  final String? matchDate;
   final String? matchTime;
   final int maxOvers;
   final int maxWickets;
@@ -379,6 +380,7 @@ class LiveScore {
     this.status = 'upcoming',
     this.result,
     this.dayName,
+    this.matchDate,
     this.matchTime,
     this.maxOvers = 20,
     this.maxWickets = 10,
@@ -558,6 +560,7 @@ class LiveScore {
       status: map['status'] as String? ?? 'upcoming',
       result: map['result'] as String?,
       dayName: map['dayName'] as String?,
+      matchDate: map['matchDate'] as String?,
       matchTime: map['matchTime'] as String?,
       maxOvers: (map['maxOvers'] as num?)?.toInt() ?? 20,
       maxWickets: (map['maxWickets'] as num?)?.toInt() ?? 10,
@@ -591,6 +594,7 @@ class LiveScore {
       'status': status,
       'result': result,
       'dayName': dayName,
+      if (matchDate != null) 'matchDate': matchDate,
       'matchTime': matchTime,
       'maxOvers': maxOvers,
       'maxWickets': maxWickets,
@@ -622,6 +626,7 @@ class LiveScore {
     String? result,
     bool clearResult = false,
     String? dayName,
+    String? matchDate,
     String? matchTime,
     int? maxOvers,
     int? maxWickets,
@@ -652,6 +657,7 @@ class LiveScore {
       status: status ?? this.status,
       result: clearResult ? null : (result ?? this.result),
       dayName: dayName ?? this.dayName,
+      matchDate: matchDate ?? this.matchDate,
       matchTime: matchTime ?? this.matchTime,
       maxOvers: maxOvers ?? this.maxOvers,
       maxWickets: maxWickets ?? this.maxWickets,
